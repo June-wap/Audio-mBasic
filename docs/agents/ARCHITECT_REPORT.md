@@ -50,13 +50,12 @@
 
 ## 4. Kết quả Kiểm thử
 
-1. **Baseline hiện có (`pytest -q`):** `76 passed, 1 warning` (cảnh báo `StarletteDeprecationWarning` đã ghi nhận từ Phase 1–2).
-2. **Bộ kiểm thử Contract mới (`pytest tests/contract/test_story_quality_audio_contract.py -v`):** **`23 passed`** trong `1.60s`:
-   - Luồng live `Story → Quality → Approval Gate Tier 1 → Audio Entry Gate Tier 2 → Chapter Edit Invalidation` (`409` standard error envelope).
-   - Xác thực schema `AudioManifestV11` (valid, reject subtitle overflow, reject absolute path, reject `simulation`/`mode` mismatch).
-   - Xác thực đủ 16 trạng thái của `Unified Production Status Machine`.
-   - Xác thực DDL đề xuất của migration `006_audio` trên SQLite in-memory với `PRAGMA foreign_keys=ON` (chặn `mode` sai và chặn export `video.mp4`).
-   - Xác thực `docs/SCOPE_V1_1.md` đánh dấu Phase 6 là `REMOVED_FROM_SCOPE`.
+1. **Toàn bộ bộ kiểm thử (`pytest -q` trong một lượt chạy):** **`100 passed, 1 warning`** (`142.09s`), gồm `76` regression tests + `24` contract tests (cảnh báo `StarletteDeprecationWarning` đã ghi nhận từ Phase 1–2).
+2. **Frontend build (`npm run build`):** Đạt (`tsc --noEmit && vite build`, `3.72s`).
+3. **Bảo mật:** `0` mẫu secret/API key trong 6 file Architect; kiểm thử chống path traversal cho cả `chunks[*].path` và `files[*]`, chống leo thang `MOCK → LIVE`, và kiểm tra pre-publish binding.
+4. **Chi tiết 24 Contract Tests (`tests/contract/test_story_quality_audio_contract.py`):**
+   - **Runtime Contract (`test_runtime_*`):** Luồng live `Story → Quality → Approval Gate Tier 1 → MOCK→LIVE rejection → Audio Entry Gate Tier 2 (enqueue & pre-publish) → Chapter Edit Invalidation` (`409` standard error envelope).
+   - **Spec Contract (`test_spec_*`):** Xác thực schema `AudioManifestV11` (valid, reject subtitle overflow, reject absolute chunk path, reject manifest `files` traversal, reject `simulation`/`mode` mismatch), 16 trạng thái `Unified Production Status Machine`, DDL đề xuất `006_audio` trên SQLite in-memory với `PRAGMA foreign_keys=ON`, và bất biến `Phase 6 = REMOVED_FROM_SCOPE`.
 
 ---
 
