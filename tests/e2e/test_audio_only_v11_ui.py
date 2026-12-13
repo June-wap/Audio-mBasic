@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import socket
 import subprocess
 import time
 
@@ -13,7 +14,9 @@ from playwright.sync_api import expect, sync_playwright
 
 @pytest.fixture
 def server_8003(tmp_path):
-    port = "8003"
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = str(sock.getsockname()[1])
     data_dir = tmp_path / "asf_e2e_data"
     data_dir.mkdir(parents=True, exist_ok=True)
     env = dict(
