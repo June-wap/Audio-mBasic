@@ -23,12 +23,13 @@ TROPES = [
     "Cuộc đua sinh tồn",
     "Giải mã manh mối",
 ]
-TASKS = tuple(f"P{i:02}" for i in range(1, 12))
+TASKS = tuple(f"P{i:02}" for i in range(1, 14))
 TOKEN = re.compile(r"\{\{(\w+)\}\}")
 
 
 class StoryBatch(Batch):
     engine: Literal["story_mock"] = "story_mock"
+    mode: Literal["manual", "semi", "auto"] = "semi"
     trope: str = Field("Tự động", min_length=1, max_length=80)
     seed: int | None = Field(None, ge=0, le=2**31 - 1)
 
@@ -61,12 +62,14 @@ def init(q):
     from .schemas import OUTPUT
 
     for task in TASKS:
+        if task not in PARTS:
+            continue
         if not q("SELECT 1 FROM prompts WHERE task=?", task).first():
             q(
                 "INSERT INTO prompts(task,version,template,schema_json) VALUES(?,1,?,?)",
                 task,
                 PARTS["SYSTEM_COMMON"] + "\n" + PARTS[task],
-                json.dumps(OUTPUT[task].model_json_schema()),
+                json.dumps(OUTPUT[task].model_json_schema() if task in OUTPUT else {"type": "object"}),
             )
 
 
@@ -77,7 +80,7 @@ def settings(q):
         prompts=[
             dict(r)
             for r in q("""SELECT id,task,version,template FROM prompts
-            WHERE task IN ('P01','P02','P03','P04','P05','P06','P07','P08','P09','P10','P11') ORDER BY task,version DESC""")
+            WHERE task IN ('P01','P02','P03','P04','P05','P06','P07','P08','P09','P10','P11','P12','P13') ORDER BY task,version DESC""")
         ],
     )
 

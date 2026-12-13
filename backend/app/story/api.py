@@ -57,16 +57,16 @@ def create(
 
 
 @router.get("/stories")
-def library():
-    with transaction() as q:
-        return [
-            dict(r)
-            for r in q("""SELECT s.id,s.title,s.script_version AS version,j.id job_id,j.status,
+def library(limit: int | None = None, offset: int = 0):
+    sql = """SELECT s.id,s.title,s.script_version AS version,j.id job_id,j.status,
               j.progress,j.stage,json_extract(s.genre_json,'$.genre') genre,
               json_extract(s.genre_json,'$.trope') trope,json_extract(j.config_snapshot,'$.duration') duration
               FROM stories s JOIN jobs j ON j.story_id=s.id
-              WHERE json_extract(j.config_snapshot,'$.engine')='story_mock' ORDER BY j.created_at DESC""")
-        ]
+              WHERE json_extract(j.config_snapshot,'$.engine')='story_mock' ORDER BY j.created_at DESC"""
+    with transaction() as q:
+        if limit is not None:
+            return [dict(r) for r in q(sql + " LIMIT ? OFFSET ?", max(1, min(200, limit)), max(0, offset))]
+        return [dict(r) for r in q(sql)]
 
 
 @router.get("/stories/{sid}")

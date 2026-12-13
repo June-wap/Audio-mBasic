@@ -1,12 +1,25 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Header
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.audio import service
 from backend.app.audio.service import AudioRunRequest, VoiceProfileInput
 
 router = APIRouter()
+
+
+class VoicePreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(default="Xin chào, đây là mẫu kiểm tra giọng đọc truyện audio.", min_length=1, max_length=400)
+
+
+class AudioEstimateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    story_id: str = Field(min_length=1, max_length=120)
+    voice_profile_id: str = Field(min_length=1, max_length=120)
+    mode: str = Field(default="MOCK")
 
 _MEDIA_TYPES = {
     "master.mp3": "audio/mpeg",
@@ -75,3 +88,18 @@ def export_audio_file(audio_run_id: str, filename: str):
 @router.get("/tts-usage")
 def get_tts_usage(story_id: str | None = None):
     return service.list_tts_usage(story_id)
+
+
+@router.post("/voices/{voice_id}/preview")
+def preview_voice(voice_id: str, payload: VoicePreviewRequest):
+    wav_bytes = service.preview_voice(voice_id, payload.text)
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={"Content-Disposition": f'inline; filename="preview-{voice_id}.wav"'},
+    )
+
+
+@router.post("/audio/estimate")
+def estimate_audio_cost(payload: AudioEstimateRequest):
+    return service.estimate_story_audio(payload.story_id, payload.voice_profile_id, payload.mode)

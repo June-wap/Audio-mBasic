@@ -767,6 +767,69 @@ def list_tts_usage(story_id: str | None = None) -> dict[str, Any]:
     }
 
 
+def preview_voice(voice_id: str, text: str) -> bytes:
+    """Generate a short offline WAV preview for MOCK voices (FE-GAP-006). Blocks LIVE without consent."""
+    with transaction(write=True) as q:
+        ensure_default_voices(q)
+        row = q("SELECT * FROM voice_profiles WHERE id=?", voice_id).first()
+    if not row:
+        raise Fault("not_found", "Không tìm thấy hồ sơ giọng đọc.", 404)
+    voice = _row_to_voice_dict(row)
+    if voice["provider"] not in ("mock", "mock_tts"):
+        raise Fault("live_not_approved", "Nghe thử trực tiếp chỉ hỗ trợ giọng MOCK ngoại tuyến.", 403)
+    provider = MockTTSProvider(duration_scale=0.04)
+    req = TTSRequest(
+        text=text,
+        provider="mock",
+        model=voice["model"],
+        voice_id=voice["voice_id"],
+        language=voice["language"],
+        speaking_rate=voice["speaking_rate"],
+        pitch=voice["pitch"],
+        sample_rate_hz=voice["sample_rate"],
+        output_format="wav",
+        execution_mode="MOCK",
+        live_approved=False,
+        segment_index=0,
+    )
+    return provider.synthesize(req).audio_bytes
+
+
+def estimate_story_audio(story_id: str, voice_profile_id: str, mode: str = "MOCK") -> dict[str, Any]:
+    """Estimate segment count, characters, and TTS cost for a story (FE-GAP-006)."""
+    eff_mode: Literal["MOCK", "LIVE"] = "LIVE" if mode == "LIVE" else "MOCK"
+    with transaction(write=True) as q:
+        ensure_default_voices(q)
+        voice_row = q("SELECT * FROM voice_profiles WHERE id=?", voice_profile_id).first()
+        if not voice_row:
+            raise Fault("not_found", "Không tìm thấy hồ sơ giọng đọc.", 404)
+        chapters = [
+            dict(r)
+            for r in q("SELECT ordinal, text FROM chapters WHERE story_id=? ORDER BY ordinal", story_id)
+        ]
+        if not chapters:
+            raise Fault("not_found", "Không tìm thấy chương kịch bản cho truyện này.", 404)
+    voice = _row_to_voice_dict(voice_row)
+    provider_kind = _normalize_provider_kind(voice["provider"])
+    provider = _build_provider(voice)
+    seg_result = AudioSegmenter(max_chars=min(1200, provider.capabilities.max_chars_per_request)).segment_chapters(
+        [ScriptChapter(ordinal=int(c["ordinal"]), title="", text=c["text"]) for c in chapters]
+    )
+    total_chars = sum(len(s.text) for s in seg_result.segments)
+    est = provider.estimate_cost("".join(s.text for s in seg_result.segments), voice["model"], eff_mode)
+    return {
+        "story_id": story_id,
+        "voice_profile_id": voice_profile_id,
+        "provider": voice["provider"],
+        "model": voice["model"],
+        "mode": eff_mode,
+        "simulation": eff_mode == "MOCK" or provider_kind == "mock",
+        "segments": len(seg_result.segments),
+        "characters": total_chars,
+        "estimated_cost_microusd": 0 if eff_mode == "MOCK" else est.cost_microusd,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Worker Claim, Lease, Fencing & Step-by-step Execution (No DB lock during IO)
 # ---------------------------------------------------------------------------

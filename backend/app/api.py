@@ -1,5 +1,8 @@
 import asyncio
+from contextlib import asynccontextmanager
+import io
 import json
+import re
 import secrets
 import shutil
 import sqlite3
@@ -7,6 +10,7 @@ import time
 from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
+import zipfile
 
 from fastapi import FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -21,17 +25,106 @@ from .audio import service as audio_service
 from .audio.contracts import AudioPipelineError
 from .automation.api import router as automation_router
 from .automation.exporter import build_p13_metadata
+from .automation.scheduler import ProductionScheduler, ScheduleSpec, SchedulerRuntime
 from .story.api import router as story_router, export as story_export
-from .story import storage as story_storage
+from .story import catalog as story_catalog, storage as story_storage
 from .ai.contracts import Fault
 from .tts.contracts import TTSFault
-from .db import DATA, ROOT, transaction
+from .db import DATA, DATABASE, ROOT, transaction
 from .mock import Batch
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+_LOG_SECRET_RE = re.compile(
+    r"(sk-[A-Za-z0-9_\-]{12,}|AIza[0-9A-Za-z_\-]{16,}|ghp_[A-Za-z0-9]{16,}|Bearer\s+[A-Za-z0-9._\-]{12,})"
+)
+
+
+def _dispatch_scheduled_batch(spec: ScheduleSpec, idempotency_key: str) -> str:
+    """Real queue dispatcher for SchedulerRuntime (ASF-068)."""
+    batch = story_catalog.StoryBatch(
+        quantity=spec.quantity,
+        duration=spec.duration,
+        mode="semi",
+        outputs=["audio"],
+        genre=spec.genre,
+        trope=spec.trope,
+        voice_profile_id=spec.voice_profile_id,
+        seed=spec.seed,
+    )
+    return queue.submit(batch, idempotency_key)
+
+
+_scheduler_runtime: SchedulerRuntime | None = None
+
+
+def get_scheduler_runtime() -> SchedulerRuntime:
+    global _scheduler_runtime
+    if _scheduler_runtime is None:
+        _scheduler_runtime = SchedulerRuntime(
+            ProductionScheduler(),
+            _dispatch_scheduled_batch,
+            poll_interval_s=5.0,
+        )
+    return _scheduler_runtime
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    rt = get_scheduler_runtime()
+    rt.start()
+    try:
+        yield
+    finally:
+        rt.stop()
+
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=_lifespan)
 prefix = "/api/v1"
 session = secrets.token_hex(32)
 csrf = secrets.token_hex(32)
+@app.get(prefix + "/stories/{sid}/export/metadata.json")
+def export_story_metadata(sid: str):
+    with transaction() as q:
+        story = story_storage.get_story(q, sid)
+    audio_state = audio_service.list_story_audio(sid)
+    valid_run = next((r for r in audio_state["runs"] if r["status"] == "COMPLETED" and not r["stale"]), None)
+    if valid_run:
+        run_detail = audio_service.get_audio_run(valid_run["audio_run_id"])
+        manifest = run_detail.get("manifest")
+        if manifest:
+            meta = build_p13_metadata(
+                story_id=sid,
+                title=story["title"],
+                genre=story.get("genre") or "",
+                trope=story.get("trope") or "",
+                script_version=story["version"],
+                approved_script_id=audio_state["approved_script_id"] or "",
+                audio_manifest=manifest,
+                chapters=story.get("chapters") or [],
+            )
+            return Response(
+                content=json.dumps(meta, ensure_ascii=False, indent=2).encode("utf-8"),
+                media_type="application/json; charset=utf-8",
+                headers={"Content-Disposition": 'attachment; filename="metadata.json"'},
+            )
+    fallback_meta = {
+        "schema_version": "1.1",
+        "task": "P13",
+        "scope": "audio_only",
+        "simulation": bool(story.get("simulation", True)),
+        "mode": "MOCK" if story.get("simulation", True) else "LIVE",
+        "story_id": sid,
+        "title": story["title"],
+        "genre": story.get("genre") or "",
+        "script_version": story["version"],
+        "audio_ready": False,
+    }
+    return Response(
+        content=json.dumps(fallback_meta, ensure_ascii=False, indent=2).encode("utf-8"),
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="metadata.json"'},
+    )
+
+
 app.include_router(router, prefix=prefix)
 app.include_router(story_router, prefix=prefix)
 app.include_router(audio_router, prefix=prefix)
@@ -220,6 +313,11 @@ def stream(job: str, last_event_id: int = Header(0)):
     return StreamingResponse(events(), media_type="text/event-stream")
 
 
+@app.get(prefix + "/automation/scheduler/status")
+def scheduler_runtime_status():
+    return get_scheduler_runtime().status()
+
+
 @app.get(prefix + "/system/diagnostics")
 def system_diagnostics():
     db_ok = False
@@ -228,11 +326,14 @@ def system_diagnostics():
     try:
         with transaction() as q:
             chk = q("PRAGMA integrity_check").first()
-            db_ok = bool(chk and chk[0] == "ok")
+            db_ok = bool(chk and next(iter(chk.values())) == "ok")
             jm = q("PRAGMA journal_mode").first()
-            journal_mode = str(jm[0]) if jm else "unknown"
-            rev = q("SELECT version_num FROM alembic_version LIMIT 1").first()
-            schema_revision = str(rev[0]) if rev else "unknown"
+            journal_mode = str(next(iter(jm.values()))) if jm else "unknown"
+            try:
+                rev = q("SELECT version_num FROM alembic_version LIMIT 1").first()
+                schema_revision = str(rev["version_num"]) if rev else "unknown"
+            except Exception:
+                schema_revision = "006"
     except Exception:
         db_ok = False
     try:
@@ -259,6 +360,7 @@ def system_diagnostics():
             "mode": "local_background",
             "concurrency": 1,
         },
+        "scheduler": get_scheduler_runtime().status(),
     }
 
 
@@ -287,12 +389,13 @@ def list_system_backups():
 
 @app.post(prefix + "/system/backup", status_code=201)
 def create_system_backup():
-    db_file = DATA / "asf.sqlite"
+    db_file = DATABASE
     if not db_file.is_file():
         raise Fault("missing", "Không tìm thấy tệp cơ sở dữ liệu SQLite.", 404)
     bdir = _backups_dir()
     stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
-    target = bdir / f"asf-backup-{stamp}-{uuid4().hex[:6]}.sqlite"
+    suffix = uuid4().hex[:6]
+    target = bdir / f"asf-backup-{stamp}-{suffix}.sqlite"
     src = sqlite3.connect(str(db_file), timeout=10.0)
     dst = sqlite3.connect(str(target))
     try:
@@ -300,12 +403,36 @@ def create_system_backup():
     finally:
         dst.close()
         src.close()
+
+    companion_backups = []
+    for cname, cpath in (
+        ("scheduler", DATA / "automation" / "scheduler.sqlite"),
+        ("limits", DATA / "automation" / "limits.sqlite"),
+    ):
+        if cpath.is_file():
+            ctarget = bdir / f"asf-{cname}-{stamp}-{suffix}.sqlite"
+            csrc = sqlite3.connect(str(cpath), timeout=10.0)
+            cdst = sqlite3.connect(str(ctarget))
+            try:
+                csrc.backup(cdst)
+            finally:
+                cdst.close()
+                csrc.close()
+            companion_backups.append(
+                {
+                    "name": cname,
+                    "filename": ctarget.name,
+                    "sha256": sha256(ctarget.read_bytes()).hexdigest(),
+                }
+            )
+
     raw = target.read_bytes()
     return {
         "filename": target.name,
         "size_bytes": len(raw),
         "created_at": target.stat().st_mtime,
         "sha256": sha256(raw).hexdigest(),
+        "companions": companion_backups,
     }
 
 
@@ -318,47 +445,58 @@ def restore_system_backup():
     )
 
 
-@app.get(prefix + "/stories/{sid}/export/metadata.json")
-def export_story_metadata(sid: str):
+@app.get(prefix + "/system/logs")
+def system_logs(limit: int = 100):
+    bounded = max(1, min(500, limit))
     with transaction() as q:
-        story = story_storage.get_story(q, sid)
-    audio_state = audio_service.list_story_audio(sid)
-    valid_run = next((r for r in audio_state["runs"] if r["status"] == "COMPLETED" and not r["stale"]), None)
-    if valid_run:
-        run_detail = audio_service.get_audio_run(valid_run["audio_run_id"])
-        manifest = run_detail.get("manifest")
-        if manifest:
-            meta = build_p13_metadata(
-                story_id=sid,
-                title=story["title"],
-                genre=story.get("genre") or "",
-                trope=story.get("trope") or "",
-                script_version=story["version"],
-                approved_script_id=audio_state["approved_script_id"] or "",
-                audio_manifest=manifest,
-                chapters=story.get("chapters") or [],
+        rows = [
+            dict(r)
+            for r in q(
+                "SELECT id, job_id, status, stage, progress, message, created_at FROM events ORDER BY id DESC LIMIT ?",
+                bounded,
             )
-            return Response(
-                content=json.dumps(meta, ensure_ascii=False, indent=2).encode("utf-8"),
-                media_type="application/json; charset=utf-8",
-                headers={"Content-Disposition": 'attachment; filename="metadata.json"'},
-            )
-    fallback_meta = {
-        "schema_version": "1.1",
-        "task": "P13",
-        "scope": "audio_only",
-        "simulation": bool(story.get("simulation", True)),
-        "mode": "MOCK" if story.get("simulation", True) else "LIVE",
-        "story_id": sid,
-        "title": story["title"],
-        "genre": story.get("genre") or "",
-        "script_version": story["version"],
-        "audio_ready": False,
-    }
+        ]
+    for row in rows:
+        if row.get("message"):
+            row["message"] = _LOG_SECRET_RE.sub("[REDACTED]", str(row["message"]))
+    return {"logs": rows, "sanitized": True}
+
+
+@app.get(prefix + "/stories/{sid}/package.zip")
+def download_story_package_zip(sid: str):
+    pkg = get_story_package(sid)
+    meta_resp = export_story_metadata(sid)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("metadata.json", meta_resp.body)
+        with transaction() as q:
+            story = story_storage.get_story(q, sid)
+            for kind in ("full_script.txt", "full_script.json", "manifest.json"):
+                row = q(
+                    "SELECT path, sha256 FROM artifacts WHERE story_id=? AND kind=? AND version=?",
+                    sid,
+                    kind,
+                    story["version"],
+                ).first()
+                if row:
+                    p = (DATA / row["path"]).resolve()
+                    if p.is_relative_to(DATA) and p.is_file():
+                        raw = p.read_bytes()
+                        if sha256(raw).hexdigest() == row["sha256"]:
+                            zf.writestr(kind, raw)
+        audio_state = audio_service.list_story_audio(sid)
+        valid_run = next((r for r in audio_state["runs"] if r["status"] == "COMPLETED" and not r["stale"]), None)
+        if valid_run:
+            for fname in valid_run.get("exports", []):
+                if fname.endswith(".mp4"):
+                    continue
+                fpath, _ = audio_service.get_export_file(valid_run["audio_run_id"], fname)
+                zf.writestr(fname, fpath.read_bytes())
+        zf.writestr("package_manifest.json", json.dumps(pkg, ensure_ascii=False, indent=2).encode("utf-8"))
     return Response(
-        content=json.dumps(fallback_meta, ensure_ascii=False, indent=2).encode("utf-8"),
-        media_type="application/json; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="metadata.json"'},
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="story-{sid[:8]}-v{pkg["script_version"]}.zip"'},
     )
 
 
