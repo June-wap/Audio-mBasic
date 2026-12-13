@@ -714,9 +714,16 @@ export function StoryLibraryPage({
                         label={detail.approved ? "Đã duyệt MOCK" : "Chưa duyệt"}
                       />
                       {audioState && (
-                        <StatusBadge
-                          status={audioState.audio_stale ? "AUDIO_STALE" : audioState.production_status}
-                        />
+                        <>
+                          <StatusBadge
+                            status={audioState.audio_stale ? "AUDIO_STALE" : audioState.production_status}
+                          />
+                          {audioState.action_label && (
+                            <span className="text-[var(--text-secondary)]">
+                              · {audioState.action_label}
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>

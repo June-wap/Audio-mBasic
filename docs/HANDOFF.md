@@ -1,3 +1,11 @@
+# Bàn giao Hotfix ASF-079 · Story LIVE Production Status (`integration/audio-only-v1.1`)
+
+- **Trạng thái ASF-079:** **DONE** (đã sửa, kiểm thử hồi quy, cập nhật OpenAPI `docs/openapi_v1.1.json`, build Frontend và push lên `integration/audio-only-v1.1`).
+- **Thay đổi API `GET /api/v1/stories/{story_id}/audio`:** giữ nguyên 100% các trường cũ, bổ sung 4 trường metadata (`production_stage`, `waiting_reason`, `next_action`, `action_label`) để Frontend phân biệt `AI_COST_CONSENT`, `QUALITY_REVIEW_REQUIRED` và `FINAL_SCRIPT_APPROVAL` mà không thêm trạng thái ngoài Contract V1.1.
+- **Lưu ý:** Không gọi API trả phí, không merge `main`, sẵn sàng tiếp tục Full System QA Milestone 05.
+
+---
+
 # Bàn giao Integration Milestone 04 · Full Audio-Only V1.1 + Frontend (`integration/audio-only-v1.1`)
 
 - **Nhánh tích hợp chính thức:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).

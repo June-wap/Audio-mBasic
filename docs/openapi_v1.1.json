@@ -1005,7 +1005,22 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "story_id": { "type": "string" },
+                    "current_script_version": { "type": "integer" },
+                    "approved_script_id": { "type": ["string", "null"] },
+                    "latest_valid_run_id": { "type": ["string", "null"] },
+                    "audio_stale": { "type": "boolean" },
+                    "production_status": { "type": "string" },
+                    "production_stage": { "type": ["string", "null"] },
+                    "waiting_reason": { "type": ["string", "null"] },
+                    "next_action": { "type": ["string", "null"] },
+                    "action_label": { "type": ["string", "null"] },
+                    "runs": { "type": "array", "items": { "type": "object" } }
+                  }
+                }
               }
             }
           },

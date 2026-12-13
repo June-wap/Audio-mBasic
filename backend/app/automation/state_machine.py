@@ -130,6 +130,8 @@ def resolve_production_status(
         return "QUEUED"
     if job_status == "RUNNING":
         return "WRITING"
+    if job_status == "WAITING_APPROVAL":
+        return "WAITING_APPROVAL"
 
     if audio_run:
         bound = (
@@ -156,7 +158,7 @@ def resolve_production_status(
 
     if stale_from is not None or quality_stage == "UNCHECKED":
         return "NEEDS_QUALITY_CHECK"
-    if quality_stage == "CHECK":
+    if quality_stage in ("CHECK", "LIVE_CHECK"):
         return "QUALITY_CHECKING"
     if quality_stage == "REWRITE":
         return "REWRITING"

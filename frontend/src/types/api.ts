@@ -302,6 +302,10 @@ export interface StoryAudioState {
   latest_valid_run_id?: string | null;
   audio_stale: boolean;
   production_status: ProductionStatus | string;
+  production_stage?: string | null;
+  waiting_reason?: string | null;
+  next_action?: string | null;
+  action_label?: string | null;
   runs: AudioRunSummary[];
 }
 

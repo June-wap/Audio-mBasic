@@ -1,5 +1,15 @@
 # Trạng thái ngày 13/12/2026
 
+## Hotfix ASF-079 · Story LIVE Production Status (`integration/audio-only-v1.1`)
+
+Đã sửa lỗi ánh xạ `production_status` khi Story LIVE đang dừng ở `WAITING_APPROVAL` chờ xác nhận chi phí AI (ví dụ bước `SELECTION` hoặc `P01`):
+- Ưu tiên `job_status == "WAITING_APPROVAL"` trong cả `backend/app/audio/service.py:resolve_production_status()` và `backend/app/automation/state_machine.py:resolve_production_status()`, tuân thủ Contract V1.1 (không thêm trạng thái mới ngoài Contract).
+- Bổ sung `resolve_production_action()` trả metadata `production_stage`, `waiting_reason`, `next_action`, `action_label` trên `GET /api/v1/stories/{story_id}/audio` và `docs/openapi_v1.1.json`, phân biệt rõ: chờ xác nhận chi phí AI (`AI_COST_CONSENT` / `CONFIRM_AI_COST`), chờ Quality Review (`QUALITY_REVIEW_REQUIRED` / `RUN_QUALITY_CHECK`), và chờ duyệt kịch bản cuối (`FINAL_SCRIPT_APPROVAL` / `APPROVE_FINAL_SCRIPT`).
+- Cập nhật UI (`AudioStudioPage.tsx`, `StoryLibraryPage.tsx`, `types/api.ts`) hiển thị đúng bước và hành động cần thực hiện.
+- Không hạ Approval Gate, không tự chuyển job chờ consent sang `QUEUED`, không gửi request LIVE khi thiếu consent.
+
+---
+
 ## Integration Milestone 04 · Agent D Final Hardening + Agent E Frontend V1.1 (`integration/audio-only-v1.1`)
 
 Hoàn tất **Integration Milestone 03 & 04** trên nhánh tích hợp `integration/audio-only-v1.1` (**chưa merge `main`**, **chưa tuyên bố LIVE production ready**):

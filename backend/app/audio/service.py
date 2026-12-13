@@ -482,6 +482,8 @@ def resolve_production_status(
         return "QUEUED"
     if job_status == "RUNNING":
         return "WRITING"
+    if job_status == "WAITING_APPROVAL":
+        return "WAITING_APPROVAL"
 
     if audio_run:
         bound = (
@@ -508,7 +510,7 @@ def resolve_production_status(
 
     if stale_from is not None or quality_stage == "UNCHECKED":
         return "NEEDS_QUALITY_CHECK"
-    if quality_stage == "CHECK":
+    if quality_stage in ("CHECK", "LIVE_CHECK"):
         return "QUALITY_CHECKING"
     if quality_stage == "REWRITE":
         return "REWRITING"
@@ -519,6 +521,124 @@ def resolve_production_status(
     if approved_script_id is not None:
         return "APPROVED"
     return "NEEDS_QUALITY_CHECK"
+
+
+def resolve_production_action(
+    *,
+    production_status: str,
+    job_status: str,
+    job_stage: str,
+    quality_stage: str,
+    stale_from: int | None,
+    approved_script_id: str | None,
+    audio_run: dict[str, Any] | None = None,
+) -> dict[str, str | None]:
+    """
+    ASF-079: Distinguish waiting contexts without inventing non-contract statuses.
+    Separates AI cost consent, Quality Review, and Final Script Approval via metadata.
+    """
+    if job_status == "WAITING_APPROVAL":
+        stage = job_stage or "SELECTION"
+        if stage == "SELECTION":
+            return {
+                "production_stage": stage,
+                "waiting_reason": "LIVE_STEP_SELECTION",
+                "next_action": "ADVANCE_SELECTION",
+                "action_label": "Xác nhận bước SELECTION để chuẩn bị kịch bản LIVE",
+            }
+        return {
+            "production_stage": stage,
+            "waiting_reason": "AI_COST_CONSENT",
+            "next_action": "CONFIRM_AI_COST",
+            "action_label": f"Chờ xác nhận chi phí AI cho bước {stage}",
+        }
+
+    if production_status == "WAITING_APPROVAL" and quality_stage == "READY" and approved_script_id is None:
+        return {
+            "production_stage": "FINAL_APPROVAL",
+            "waiting_reason": "FINAL_SCRIPT_APPROVAL",
+            "next_action": "APPROVE_FINAL_SCRIPT",
+            "action_label": "Chờ duyệt kịch bản cuối để mở khóa Audio",
+        }
+
+    if production_status == "NEEDS_QUALITY_CHECK":
+        return {
+            "production_stage": "QUALITY_CHECK",
+            "waiting_reason": "APPROVAL_STALE" if stale_from is not None else "QUALITY_CHECK_REQUIRED",
+            "next_action": "RUN_QUALITY_CHECK",
+            "action_label": "Chờ chạy kiểm duyệt Quality Engine",
+        }
+
+    if production_status == "NEEDS_REVIEW":
+        return {
+            "production_stage": "QUALITY_REVIEW",
+            "waiting_reason": "QUALITY_REVIEW_REQUIRED",
+            "next_action": "REVIEW_QUALITY",
+            "action_label": "Chờ rà soát và xử lý lỗi Quality Review",
+        }
+
+    if production_status == "QUALITY_CHECKING":
+        return {
+            "production_stage": quality_stage,
+            "waiting_reason": "QUALITY_IN_PROGRESS",
+            "next_action": "WAIT_QUALITY",
+            "action_label": "Đang chạy kiểm duyệt chất lượng",
+        }
+
+    if production_status == "REWRITING":
+        return {
+            "production_stage": "REWRITE",
+            "waiting_reason": "QUALITY_REWRITE_IN_PROGRESS",
+            "next_action": "WAIT_REWRITE",
+            "action_label": "Đang sửa chương theo báo cáo Quality",
+        }
+
+    if production_status == "AUDIO_STALE":
+        return {
+            "production_stage": "SCRIPT_EDITED",
+            "waiting_reason": "APPROVAL_STALE",
+            "next_action": "RECHECK_QUALITY",
+            "action_label": "Kịch bản đã sửa — kiểm duyệt và duyệt lại để tạo Audio mới",
+        }
+
+    if production_status == "APPROVED":
+        return {
+            "production_stage": "AUDIO_READY",
+            "waiting_reason": None,
+            "next_action": "START_AUDIO",
+            "action_label": "Kịch bản đã duyệt — sẵn sàng tạo Audio",
+        }
+
+    if production_status in ("AUDIO_QUEUED", "AUDIO_RUNNING"):
+        return {
+            "production_stage": audio_run["status"] if audio_run else "AUDIO",
+            "waiting_reason": None,
+            "next_action": "WAIT_AUDIO",
+            "action_label": "Đang tổng hợp Audio và phụ đề",
+        }
+
+    if production_status == "COMPLETED":
+        return {
+            "production_stage": "EXPORT_READY",
+            "waiting_reason": None,
+            "next_action": "DOWNLOAD_EXPORTS",
+            "action_label": "Hoàn tất — sẵn sàng tải MP3/WAV/SRT/ASS",
+        }
+
+    if production_status in ("QUEUED", "WRITING"):
+        return {
+            "production_stage": job_stage or "WRITING",
+            "waiting_reason": None,
+            "next_action": "WAIT_STORY",
+            "action_label": "Đang sinh kịch bản",
+        }
+
+    return {
+        "production_stage": job_stage or (audio_run["status"] if audio_run else production_status),
+        "waiting_reason": None,
+        "next_action": "INSPECT_STATUS",
+        "action_label": None,
+    }
 
 
 def _run_is_stale(run: dict[str, Any], story: dict[str, Any]) -> bool:
@@ -610,7 +730,7 @@ def list_story_audio(story_id: str) -> dict[str, Any]:
             raise Fault("not_found", "Không tìm thấy truyện.", 404)
         story = dict(story_row)
         job_row = q(
-            "SELECT status FROM jobs WHERE story_id=? ORDER BY created_at DESC LIMIT 1",
+            "SELECT status, stage FROM jobs WHERE story_id=? ORDER BY created_at DESC LIMIT 1",
             story_id,
         ).first()
         qrun_row = q("SELECT stage FROM quality_runs WHERE story_id=?", story_id).first()
@@ -631,9 +751,22 @@ def list_story_audio(story_id: str) -> dict[str, Any]:
         )
         audio_stale = has_stale_completed and latest_valid is None
 
+        job_status = job_row["status"] if job_row else "COMPLETED"
+        job_stage = job_row["stage"] if job_row else "EXPORT"
+        quality_stage = qrun_row["stage"] if qrun_row else "UNCHECKED"
+
         prod_status = resolve_production_status(
-            job_status=job_row["status"] if job_row else "COMPLETED",
-            quality_stage=qrun_row["stage"] if qrun_row else "UNCHECKED",
+            job_status=job_status,
+            quality_stage=quality_stage,
+            stale_from=story["stale_from"],
+            approved_script_id=story["approved_script_id"],
+            audio_run=run_rows[0] if run_rows else None,
+        )
+        action_meta = resolve_production_action(
+            production_status=prod_status,
+            job_status=job_status,
+            job_stage=job_stage,
+            quality_stage=quality_stage,
             stale_from=story["stale_from"],
             approved_script_id=story["approved_script_id"],
             audio_run=run_rows[0] if run_rows else None,
@@ -674,6 +807,10 @@ def list_story_audio(story_id: str) -> dict[str, Any]:
             "latest_valid_run_id": latest_valid,
             "audio_stale": audio_stale,
             "production_status": prod_status,
+            "production_stage": action_meta["production_stage"],
+            "waiting_reason": action_meta["waiting_reason"],
+            "next_action": action_meta["next_action"],
+            "action_label": action_meta["action_label"],
             "runs": summaries,
         }
 

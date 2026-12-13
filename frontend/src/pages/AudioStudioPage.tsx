@@ -306,11 +306,18 @@ export function AudioStudioPage({
           <div className="mt-3 pt-3 border-t border-[var(--border)] flex flex-wrap items-center gap-2 text-xs">
             <span>Trạng thái sản xuất:</span>
             <StatusBadge status={audioState.production_status} />
+            {audioState.production_stage && (
+              <span>· Bước: <strong>{audioState.production_stage}</strong></span>
+            )}
             <span>· Kịch bản hiện hành: v{audioState.current_script_version}</span>
             <span>·</span>
             <StatusBadge
               status={audioState.approved_script_id ? "APPROVED" : "WAITING_APPROVAL"}
-              label={audioState.approved_script_id ? "Đã duyệt Quality Gate" : "Chưa duyệt Quality Gate"}
+              label={
+                audioState.approved_script_id
+                  ? "Đã duyệt Quality Gate"
+                  : audioState.action_label || "Chưa duyệt Quality Gate"
+              }
             />
             {audioState.audio_stale && (
               <StatusBadge status="AUDIO_STALE" label="AUDIO CŨ (STALE)" />

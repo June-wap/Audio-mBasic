@@ -1,4 +1,14 @@
 # Kiểm thử
+## Hotfix ASF-079 · Story LIVE Production Status · 13/12/2026
+
+- **Bộ hồi quy ASF-079 + Story LIVE + Story + Quality + Contract V1.1 + Automation Core:** **83/83 PASSED** (75/75 `test_asf079_live_production_status.py`, `test_story_live.py`, `test_story_handoff.py`, `test_story.py`, `test_quality.py`, `tests/contract/` trong 133,10s + 8/8 `test_automation_core.py` trong 1,90s; 0 fail, 0 skipped, 0 cuộc gọi API trả phí).
+- **Kịch bản đã xác minh:**
+  1. LIVE P01 thiếu consent: `jobs.status == WAITING_APPROVAL`, `jobs.stage == P01`, `production_status == WAITING_APPROVAL` (không còn `NEEDS_QUALITY_CHECK`), `waiting_reason == AI_COST_CONSENT`, `next_action == CONFIRM_AI_COST`, 0 provider usage, 0 HTTP request, `worker.tick()` không tự chạy.
+  2. LIVE P01 đã consent nhưng provider tắt: bị chặn sạch (0 HTTP request), job giữ `WAITING_APPROVAL`.
+  3. LIVE P01 thành công qua HTTPX `MockTransport`: tiến sang `P02`, cursor cũ bị từ chối `409` (cursor fencing nguyên vẹn).
+  4. Story ở `NEEDS_QUALITY_CHECK`, `NEEDS_REVIEW`, `WAITING_APPROVAL` (`FINAL_SCRIPT_APPROVAL`), `APPROVED`, sửa chương làm `APPROVAL_STALE`, và vòng đời MOCK Story giữ nguyên 100%.
+- **Frontend build:** `npm.cmd --prefix frontend run build` (`tsc --noEmit && vite build`) **PASSED** (3,05s).
+
 ## Integration Milestone 04 · Full Audio-Only V1.1 + Agent D (ASF-054..059) + Agent E Frontend · 13/12/2026
 
 - **Backend, Contract, Integration, Hardening, Security & Benchmarks (5/10/20):** **208/208 PASSED**
