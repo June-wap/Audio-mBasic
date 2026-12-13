@@ -1,15 +1,15 @@
 import hashlib
 import json
-from . import simulation as sim
+from .context import count, context
+from .execution import Execution, MockExecution
 from .catalog import history, render
 from .schemas import OUTPUT, Selection, Script, Manifest
-from ..ai.gateway import Gateway
 from ..db import transaction
 
 
 def stages(duration):
     seq = ["SELECTION", "P01", "P02", "P03", "P04", "P05"]
-    for i in range(1, sim.count(duration) + 1):
+    for i in range(1, count(duration) + 1):
         seq.extend(f"{name}-{i:02}" for name in ("CONTEXT", "P06", "P08", "P07"))
     return seq + ["ASSEMBLY", "EXPORT"]
 
@@ -26,21 +26,36 @@ def assemble(texts):
     return Script(full_script=script, units=len(script.split()), chapters=len(texts))
 
 
-def manifest(story, version, script, prompts):
+def accounting(q, sid):
+    return [
+        dict(r)
+        for r in q(
+            """SELECT provider,model,SUM(input_tokens) input_tokens,SUM(output_tokens) output_tokens,SUM(cost_microusd) cost_microusd FROM usage WHERE story_id=? GROUP BY provider,model ORDER BY provider,model""",
+            sid,
+        )
+    ]
+
+
+def manifest(story, version, script, prompts, usage):
+    mode = "LIVE" if any(u["provider"] != "mock" for u in usage) else "MOCK"
     return Manifest(
-        simulation=True,
+        simulation=mode == "MOCK",
+        mode=mode,
+        usage=usage,
         story_id=story,
         version=version,
         chapters=script.chapters,
         units=script.units,
         prompt_versions={k: v["version"] for k, v in prompts.items()},
-        cost_microusd=0,
+        cost_microusd=sum(u["cost_microusd"] for u in usage),
         files=["full_script.txt", "full_script.json", "manifest.json"],
         sha256=hashlib.sha256(script.full_script.encode()).hexdigest(),
     )
 
 
-def execute(task, records):
+def execute(task, records, executor: Execution | None = None):
+    executor = executor or MockExecution()
+    args = ()
     cfg = json.loads(task["config_snapshot"])
     stage = task["stage"]
     name, _, num = stage.partition("-")
@@ -66,38 +81,48 @@ def execute(task, records):
             duration=duration,
             genre_rules=choice.rule,
         )
-        result = sim.ideas(choice)
+        args = (choice,)
     elif name == "P02":
         inputs = dict(
             ideas=data["P01"].model_dump()["ideas"], recent_matches=cfg["recent"]
         )
-        result = sim.rank(data["P01"], choice.seed)
+        args = (
+            data["P01"],
+            choice.seed,
+        )
     elif name in ("P03", "P04", "P05"):
         idea = next(i for i in data["P01"].ideas if i.id == data["P02"].recommended_id)
         if name == "P03":
             inputs = dict(selected_idea=idea.model_dump(), genre_rules=choice.rule)
-            result = sim.bible(choice, idea)
+            args = (
+                choice,
+                idea,
+            )
         elif name == "P04":
             inputs = dict(
                 bible=data["P03"].model_dump(),
                 idea=idea.model_dump(),
                 target_units=duration * 230,
             )
-            result = sim.outline(data["P03"], idea, duration)
+            args = (
+                data["P03"],
+                idea,
+                duration,
+            )
         else:
             inputs = dict(
                 idea=idea.model_dump(),
                 bible=data["P03"].model_dump(),
                 outline=data["P04"].model_dump(),
             )
-            result = sim.hooks(idea)
+            args = (idea,)
     elif num:
         i = int(num)
         book = data["P03"]
         plan = data["P04"].chapters[i - 1]
         state = book.initial_state if i == 1 else data[f"P07-{i - 1:02}"].state
         if name == "CONTEXT":
-            result = sim.context(
+            result = context(
                 book,
                 plan,
                 state,
@@ -107,7 +132,7 @@ def execute(task, records):
         elif name == "P06":
             ctx = data["CONTEXT-" + num]
             inputs = ctx.model_dump()
-            result = sim.write(ctx)
+            args = (ctx,)
         elif name == "P08":
             chapter = data["P06-" + num]
             inputs = dict(
@@ -116,7 +141,11 @@ def execute(task, records):
                 fixed_bible=book.fixed.model_dump(),
                 previous_state=state.model_dump(),
             )
-            result = sim.inspect_chapter(chapter, plan, book)
+            args = (
+                chapter,
+                plan,
+                book,
+            )
         else:
             if not data["P08-" + num].passed:
                 raise ValueError("Chương không khớp hồ sơ hoặc dàn ý MOCK.")
@@ -126,30 +155,37 @@ def execute(task, records):
                 accepted_chapter=chapter.model_dump(),
                 fixed_bible=book.fixed.model_dump(),
             )
-            result = sim.remember(state, chapter, book, plan)
+            args = (
+                state,
+                chapter,
+                book,
+                plan,
+            )
     elif name == "ASSEMBLY":
-        total = sim.count(duration)
+        total = count(duration)
         last = data[f"P07-{total:02}"].state
         if last.open_threads or last.revealed != data["P03"].planned_reveals:
             raise ValueError("Còn nút thắt chưa giải quyết.")
         result = assemble([data[f"P06-{i:02}"].text for i in range(1, total + 1)])
     elif name == "EXPORT":
         with transaction() as q:
-            result = manifest(story, 1, data["ASSEMBLY"], history(q, story))
+            result = manifest(
+                story, 1, data["ASSEMBLY"], history(q, story), accounting(q, story)
+            )
     else:
         raise ValueError("Bước không hợp lệ.")
     if inputs:
         with transaction() as q:
             source = history(q, story)[name]
         text = render(source["template"], inputs)
-        result, usage = Gateway.story_mock(name, text, OUTPUT[name], result)
+        result, usage = executor.run(name, text, OUTPUT[name], args)
         prompt = dict(
             task=name,
             version=source["version"],
             sha256=hashlib.sha256(text.encode()).hexdigest(),
         )
     output = dict(
-        simulation=True,
+        simulation=executor.mode == "MOCK",
         stage=stage,
         data=OUTPUT[name].model_validate(result).model_dump(),
         prompt=prompt,

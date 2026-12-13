@@ -1,6 +1,5 @@
 # Trạng thái ngày 13/12/2026
-Phase 2 được chấp thuận trong phạm vi MOCK/offline tại e41e8a0. Phase 3 triển khai trên feature/phase-3-story-engine từ đúng commit này. Hai nhánh chưa merge. PR Phase 2 chưa tạo vì quyền trình duyệt đã lưu chặn GitHub.
 
-Đã triển khai Story Engine MOCK, phiên bản prompt, hàng đợi, lưu chương và trạng thái, kho truyện, chỉnh sửa, duyệt mô phỏng và xuất TXT/JSON. DB cục bộ sao lưu trước khi nâng lên 004. Build, Ruff trong phạm vi thay đổi và 62 bài kiểm thử cục bộ đạt. Xem TEST_REPORT.md và README.md.
+Phase 4 Quality Engine MOCK trên feature/phase-4-quality-engine từ 2b300f87356dbaa792ea2fa0ce5c8bd5a57aa1e4, chờ Project Owner review. Phase 2 được duyệt offline. Phase 2 và 3 chưa merge. Bản nháp riêng trong [PR 2](pr/PHASE_2.md) và [PR 3](pr/PHASE_3.md).
 
-Chưa nghiệm thu LIVE, chưa đánh giá chất lượng sáng tác, chưa đo audio. Chờ review Phase 3, không chuyển Phase 4 hoặc merge.
+Đã bổ sung kiểm tra chương và toàn truyện, đối chiếu kho cục bộ, sửa có giới hạn và duyệt theo phiên bản. DB 005 đã được sao lưu trước nâng cấp. Xem TEST_REPORT.md và HANDOFF.md. Chưa nghiệm thu LIVE, chưa đánh giá sáng tác hay âm thanh. Dừng trước Phase 5.

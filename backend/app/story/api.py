@@ -6,7 +6,7 @@ from pydantic import Field
 from ..db import DATA, transaction
 from ..ai.contracts import Fault, Input
 from .. import queue
-from . import catalog, storage
+from . import catalog, storage, quality
 
 router = APIRouter()
 
@@ -72,6 +72,7 @@ def library():
 def story(sid: str):
     with transaction() as q:
         result = storage.get_story(q, sid)
+        result["quality"] = quality.view(q, sid, result["version"])
         result["prompts"] = catalog.history(q, sid)
         result["versions"] = [
             dict(r)
@@ -112,9 +113,28 @@ class Approval(Input):
     script_version: int = Field(ge=1)
 
 
+class ReviewRequest(Approval):
+    rewrite: bool = False
+
+
+@router.post("/stories/{sid}/quality")
+def review(sid: str, data: ReviewRequest):
+    return quality.run(sid, data.script_version, data.rewrite)
+
+
 @router.post("/stories/{sid}/approve")
 def approve(sid: str, data: Approval):
+    with transaction() as q:
+        story = quality.current(q, sid, data.script_version)
+        initial = (
+            data.script_version == 1
+            and not story["stale_from"]
+            and quality.view(q, sid, 1)["stage"] == "UNCHECKED"
+        )
+    if initial:
+        quality.run(sid, 1)
     with transaction(True) as q:
+        quality.gate(q, sid, data.script_version)
         result = q(
             """UPDATE stories SET approved_script_id=(SELECT id FROM artifacts
             WHERE story_id=? AND version=? AND kind='full_script.json')

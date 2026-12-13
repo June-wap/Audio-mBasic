@@ -1,3 +1,4 @@
+import { Quality, type QualityData } from "./Quality";
 import { useState, useEffect, useRef, type FormEvent } from "react";
 import {
   BookOpen,
@@ -27,6 +28,7 @@ type Chapter = { id: string; ordinal: number; text: string; version: number };
 type Detail = Row & {
   chapters: Chapter[];
   approved: boolean;
+  quality: QualityData;
   stale_from: number | null;
   versions: { version: number }[];
   error: string | null;
@@ -589,7 +591,14 @@ export default function Stories({
                       </button>
                       <button
                         className="outlineBtn"
-                        disabled={busy || dirty || detail.approved}
+                        disabled={
+                          busy ||
+                          dirty ||
+                          detail.approved ||
+                          !!detail.stale_from ||
+                          detail.quality.stage !== "READY" ||
+                          detail.quality.report?.version !== detail.version
+                        }
                         onClick={() =>
                           act(async () => {
                             await api("/stories/" + id + "/approve", {
@@ -603,6 +612,26 @@ export default function Stories({
                         Duyệt bản MOCK
                       </button>
                     </div>
+                    <Quality
+                      data={detail.quality}
+                      disabled={busy || dirty}
+                      edit={(i) => {
+                        open(detail, i);
+                        document
+                          .querySelector<HTMLTextAreaElement>(".editor")
+                          ?.focus();
+                      }}
+                      review={(rewrite) =>
+                        act(async () => {
+                          await api("/stories/" + id + "/quality", {
+                            script_version: detail.version,
+                            rewrite,
+                          });
+                          open(await api("/stories/" + id), index);
+                          return "Đã kiểm tra chất lượng MOCK.";
+                        })
+                      }
+                    />
                     <div className="actions">
                       <select
                         aria-label="Bản xuất"

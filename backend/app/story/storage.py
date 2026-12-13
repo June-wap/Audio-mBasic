@@ -5,7 +5,7 @@ from uuid import uuid4
 from ..db import DATA
 from ..ai.contracts import Fault
 from .catalog import history
-from .pipeline import assemble, manifest
+from .pipeline import assemble, manifest, accounting
 
 
 def cost(q, story):
@@ -18,23 +18,30 @@ def cost(q, story):
     )
 
 
+def record_usage(q, sid, step, stage, usage):
+    if usage:
+        q(
+            """INSERT INTO usage(story_id,step_id,attempt_id,provider,model,task,input_tokens,output_tokens,
+            cost_microusd,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,'ok',?)""",
+            sid,
+            step,
+            uuid4().hex,
+            usage["provider"],
+            usage["model"],
+            stage,
+            usage["input_tokens"],
+            usage["output_tokens"],
+            usage["cost_microusd"],
+            time(),
+        )
+
+
 def save(q, task, output, aid):
     sid = task["story_id"]
     stage = task["stage"]
     data = output["data"]
     usage = output["usage"]
-    if usage:
-        q(
-            """INSERT INTO usage(story_id,step_id,attempt_id,provider,model,task,input_tokens,output_tokens,
-            cost_microusd,status,created_at) VALUES(?,?,?,'mock','fixture',?,?,?,0,'ok',?)""",
-            sid,
-            task["id"],
-            uuid4().hex,
-            stage,
-            usage["input_tokens"],
-            usage["output_tokens"],
-            time(),
-        )
+    record_usage(q, sid, task["id"], stage, usage)
     if stage == "P02":
         idea = output["selected"]
         q("UPDATE stories SET title=? WHERE id=?", idea["title"], sid)
@@ -99,7 +106,7 @@ def get_story(q, sid):
             )
         ],
         cost=cost(q, sid),
-        simulation=True,
+        simulation=not any(x["provider"] != "mock" for x in accounting(q, sid)),
     )
 
 
@@ -108,7 +115,7 @@ def publish(q, sid, parent, expected=None):
     version = story["version"] + 1
     script = assemble([c["text"] for c in story["chapters"]])
     prompts = history(q, sid)
-    meta = manifest(sid, version, script, prompts).model_dump()
+    meta = manifest(sid, version, script, prompts, accounting(q, sid)).model_dump()
     if expected and expected != meta:
         raise ValueError("Nội dung khác checkpoint ghép kịch bản.")
     meta.update(
@@ -120,7 +127,8 @@ def publish(q, sid, parent, expected=None):
         "full_script.txt": script.full_script,
         "full_script.json": json.dumps(
             dict(
-                simulation=True,
+                simulation=meta["simulation"],
+                mode=meta["mode"],
                 story_id=sid,
                 version=version,
                 title=story["title"],
@@ -138,10 +146,8 @@ def publish(q, sid, parent, expected=None):
     }
     for name, text in files.items():
         path = folder / name
-        tmp = path.with_suffix(".tmp")
         raw = text.encode()
-        tmp.write_bytes(raw)
-        tmp.rename(path)
+        q.write_new(path, raw)
         artifact = uuid4().hex
         q(
             "INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?)",

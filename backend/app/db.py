@@ -26,5 +26,24 @@ def transaction(write=False):
         def query(sql, *params):
             return conn.exec_driver_sql(sql, params).mappings()
 
-        yield query
-        conn.commit()
+        created = []
+
+        def write_new(path, raw):
+            if not write or not path.resolve().is_relative_to(DATA):
+                raise ValueError("Đường dẫn ghi không hợp lệ")
+            with path.open("xb") as f:
+                created.append(path)
+                f.write(raw)
+
+        query.write_new = write_new
+        try:
+            yield query
+            conn.commit()
+        except BaseException:
+            for path in reversed(created):
+                path.unlink(missing_ok=True)
+                try:
+                    path.parent.rmdir()
+                except OSError:
+                    pass
+            raise

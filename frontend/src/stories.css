@@ -60,3 +60,41 @@
     max-height: 190px;
   }
 }
+
+.quality {
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid #dedbf3;
+  border-radius: 14px;
+  background: #fafaff;
+  overflow-wrap: anywhere;
+}
+.quality p,
+.quality blockquote {
+  margin: 8px 0;
+  font-size: 14px;
+}
+.quality blockquote {
+  color: #635978;
+  border-left: 3px solid #c2b8fb;
+  padding-left: 10px;
+}
+.criteria {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+  font-size: 13px;
+}
+.criteria progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: #6148cc;
+}
+.finding {
+  margin: 12px 0;
+  padding: 12px;
+  background: white;
+  border-left: 3px solid #c7552e;
+}

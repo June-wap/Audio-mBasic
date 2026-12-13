@@ -158,7 +158,9 @@ class Script(Input):
 
 
 class Manifest(Input):
-    simulation: Literal[True]
+    simulation: bool
+    mode: Literal["MOCK", "LIVE"] = "MOCK"
+    usage: list[dict] = Field(default_factory=list)
     story_id: str
     version: int
     chapters: int
@@ -169,7 +171,37 @@ class Manifest(Input):
     cost_microusd: int
 
 
+class Finding(ChapterIssue):
+    chapter_id: int
+    description: str
+    location: str
+    id: str
+
+
+class GlobalCheck(Input):
+    scores: dict[str, int]
+    issues: list[Finding]
+    coverage: str
+    passed: bool
+
+
+class Revision(Input):
+    text: str
+    resolved_issue_ids: list[str]
+    remaining_issues: list[str]
+
+
+class Comparison(Input):
+    decision: Literal["distinct", "review", "reject"]
+    similarities: list[str]
+    differences: list[str]
+    reason: str
+
+
 OUTPUT = {
+    "P09": GlobalCheck,
+    "P10": Revision,
+    "P11": Comparison,
     "SELECTION": Selection,
     "P01": Ideas,
     "P02": Ranking,

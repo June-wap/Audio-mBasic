@@ -1,4 +1,12 @@
-# Bàn giao Phase 3
+# Bàn giao Phase 4 · MOCK
+
+Từ START.bat, vào Kho truyện, chọn truyện hoàn tất rồi chọn **Kiểm tra lại**. Đọc điểm, lỗi và mục so trùng. Chọn **Sửa chương** rồi lưu hoặc **Tự sửa MOCK** nếu phù hợp. Tải từng phiên bản ở mục Bản xuất. Chỉ dùng **Duyệt bản MOCK** khi trạng thái đủ điều kiện. Kiểm tra lại nếu kho đã thay đổi. Duyệt không chạy audio.
+
+POST /api/v1/stories/{sid}/quality nhận script_version và rewrite (mặc định false). GET /api/v1/stories/{sid} trả quality với stage, report và history. Sau khi khởi động lại worker hãy tải lại truyện để xem kết quả. Các tệp xuất là ảnh chụp bất biến, state tại thời điểm sửa có thể là null. Xem state mới trong chi tiết truyện sau khi kiểm tra.
+
+Nhánh phụ thuộc lần lượt main ← [Phase 2](pr/PHASE_2.md) ← [Phase 3](pr/PHASE_3.md) ← Phase 4. Bản nháp có liên kết điền sẵn, chưa mở PR trên GitHub do quyền trình duyệt. Không merge hoặc triển khai Phase 5. Chưa chạy LIVE.
+
+## Lịch sử bàn giao Phase 3
 Nhánh feature/phase-3-story-engine dựa trên e41e8a0 đã duyệt offline. DB 004, 62 bài kiểm thử cục bộ đạt. Thử bằng START.bat → Kho truyện → Tạo lô truyện. Đọc README.md để xem cách chỉnh sửa và tải từng phiên bản. Không gọi LIVE, merge hoặc sang Phase 4.
 
 Chờ Project Owner review Phase 3. Tách PR Phase 2 từ feature/phase-2-ai-gateway vào main. Chưa tạo được PR vì quyền trình duyệt chặn github.com. Không dùng nhánh Phase 3 làm nguồn cho PR đó.

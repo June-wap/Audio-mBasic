@@ -1,4 +1,12 @@
 # Quyết định
+## Phase 4 · Quality Engine MOCK
+
+- Pipeline gọi Execution với prompt và schema. Chỉ nối MockExecution. P08–P11 dùng Gateway.story_mock và phiên bản ghim theo truyện. Truyện DB 004 nhận các prompt còn thiếu khi kiểm tra lần đầu. Manifest là ảnh chụp lúc xuất, usage theo story_id tiếp tục cộng lượt kiểm tra sau đó.
+- Migration 005 giữ tham chiếu duyệt cũ trong legacy_approval và yêu cầu kiểm tra lại. Bản xuất cũ, P06 và P07 giữ nguyên. Lưu state đã kiểm tra trong báo cáo và stories. Quét toàn văn, dùng trạng thái trước chương sửa làm mốc và xác minh lại bằng chứng các chương sau theo dàn ý MOCK. Không suy diễn tình tiết tùy ý từ văn xuôi.
+- SQLite BEGIN IMMEDIATE bảo vệ từng bước CHECK hoặc REWRITE. API xử lý tối đa năm bước, worker khôi phục phần còn lại khi rảnh. Mỗi lần sửa tối đa một chương, hai lần cho cả vòng đời truyện, chỉ khớp lỗi tên đã biết, ngày của sự kiện hoặc đoạn lặp chính xác. Bản lỗi chưa sửa được chuyển NEEDS_REVIEW. Khi rollback chỉ xóa tệp vừa tạo độc quyền trong giao dịch. Mất điện trước commit vẫn có thể để lại tệp ngoài DB.
+- Thang điểm mở đầu 15, logic 20, nhân vật 10, nhịp 15, khác biệt 15, cảm xúc 10, văn phong audio 10, kết thúc 5. Backend tính lại điểm từ lỗi, yêu cầu ≥85, không có high/critical, trạng thái hợp lệ, đúng phiên bản, checksum và danh sách phiên bản trong kho. Duyệt do người dùng thực hiện. API cũ được phép chạy kiểm tra lần đầu trên v1 trước khi duyệt.
+- So sánh các bản hiện hành đã xuất. Trùng SHA-256 gốc hoặc chuẩn hóa NFC, hoặc Jaccard 5-gram ≥0,95 thì reject. Review nếu ≥0,80, trùng sáu đặc trưng plot hoặc khoảng cách SimHash ≤3 và Jaccard ≥0,65. Cả hai kết quả chặn duyệt. Embedding chỉ có interface. Ngưỡng thử nghiệm, không quét Internet hoặc kết luận bản quyền. Thời gian so sánh tăng theo kho, bước kiểm tra giữ khóa ghi SQLite.
+
 ## Phase 3 · Chỉ MOCK
 
 - Tách POST /api/v1/story-batches khỏi /batches cũ, dùng chung bảng và cơ chế claim, heartbeat, fencing, pause, resume, retry. Tên bước chương có số thứ tự để mỗi artifact có khóa riêng. Checksum được kiểm tra trước khi chạy tiếp. Ghi chương, usage và bước kế tiếp trong cùng transaction sau kiểm tra lease.

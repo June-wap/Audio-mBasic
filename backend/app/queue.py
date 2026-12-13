@@ -225,14 +225,11 @@ def finish(task, output, parents):
     path.parent.mkdir(parents=True, exist_ok=True)
     raw = json.dumps(output, ensure_ascii=False, indent=2).encode()
     digest = sha256(raw).hexdigest()
-    tmp = path.with_suffix(".tmp")
-    tmp.write_bytes(raw)
     job, index = task["job_id"], task["unit_index"] + 1
     with transaction(True) as q:
         if not owns(q, task):
-            tmp.unlink()
             return False
-        tmp.rename(path)
+        q.write_new(path, raw)
         q(
             "INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?)",
             aid,

@@ -1,5 +1,5 @@
 # Lộ trình và điều kiện nghiệm thu
-Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 được chấp thuận offline. Phase 3 trên nhánh riêng, chưa sang Phase 4.
+Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 được chấp thuận offline. Phase 3 được review tại 2b300f8. Chủ dự án cho phép Phase 4 MOCK.
 
 - [x] Workflow Windows, thử phục hồi, ghi nhận cảnh báo TestClient.
 - [x] Gateway, hai adapter LIVE và MOCK, vault, ngân sách, định tuyến, UI, hồi quy.
@@ -11,7 +11,10 @@ Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 được ch�
 - [ ] Mở PR Phase 2 cho Project Owner. Trình duyệt từ chối quyền vào github.com.
 - [x] Danh mục có trọng số, prompt theo phiên bản, ba ý tưởng, xếp hạng, hồ sơ, dàn ý, hook, chương, context và memory MOCK.
 - [x] Kho truyện, chỉnh sửa, duyệt và xuất phiên bản TXT/JSON, lưu manifest và chi phí từng truyện.
-- [ ] Project Owner review nhánh Phase 3. Chưa được phép triển khai Phase 4.
+- [x] ASF-015 đến ASF-020 theo yêu cầu review. Tách Execution, kiểm tra state, manifest theo usage, dọn tệp khi rollback và giữ lịch sử phiên bản.
+- [x] P08–P11, kiểm tra trạng thái, so trùng đa tầng trong kho, chấm điểm, tối đa hai vòng sửa và duyệt có điều kiện.
+- [x] Màn hình kiểm duyệt MOCK, bộ đánh giá 10 truyện thuộc 5 nhóm và bản nháp hai PR phụ thuộc.
+- [ ] Mở PR Phase 3 vào nhánh Phase 2. Chờ review Phase 4. Chưa chuyển Phase 5.
 - [ ] Thử kết nối LIVE và kiểm tra usage thực tế khi chủ máy cho phép. Không cần khóa để chạy test.
 
 |Phase|Bàn giao|Kiểm thử để chuyển mốc|

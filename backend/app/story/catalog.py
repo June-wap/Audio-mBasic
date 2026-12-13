@@ -23,7 +23,7 @@ TROPES = [
     "Cuộc đua sinh tồn",
     "Giải mã manh mối",
 ]
-TASKS = tuple(f"P{i:02}" for i in range(1, 9))
+TASKS = tuple(f"P{i:02}" for i in range(1, 12))
 TOKEN = re.compile(r"\{\{(\w+)\}\}")
 
 
@@ -77,7 +77,7 @@ def settings(q):
         prompts=[
             dict(r)
             for r in q("""SELECT id,task,version,template FROM prompts
-            WHERE task IN ('P01','P02','P03','P04','P05','P06','P07','P08') ORDER BY task,version DESC""")
+            WHERE task IN ('P01','P02','P03','P04','P05','P06','P07','P08','P09','P10','P11') ORDER BY task,version DESC""")
         ],
     )
 

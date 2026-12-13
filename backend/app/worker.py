@@ -6,6 +6,7 @@ from uuid import uuid4
 from . import queue
 from .mock import MockGateway
 from .story.pipeline import execute
+from .story import quality
 from .mock import STAGES
 
 WORKER = uuid4().hex
@@ -20,7 +21,7 @@ def renew(task, stop):
 def tick(delay=0):
     task = queue.claim(WORKER)
     if task is None:
-        return False
+        return quality.resume()
     stop = Event()
     pulse = Thread(target=renew, args=(task, stop), daemon=True)
     pulse.start()

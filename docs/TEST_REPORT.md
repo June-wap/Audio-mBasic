@@ -1,4 +1,12 @@
 # Kiểm thử
+## Phase 4 · Quality Engine MOCK · 13/12/2026
+
+- Lượt cuối .venv/Scripts/python.exe -m pytest -q --tb=short --durations=6 đạt **76/76** trong 139,20 giây, gồm 62 bài hồi quy và 14 bài mới. Còn một cảnh báo Starlette TestClient dùng httpx. Ruff đã đạt sau khi sửa trùng tên fixture. npm.cmd --prefix frontend run build đạt TypeScript và Vite. Playwright Edge kiểm tra duyệt bản đủ điều kiện, sửa, khóa duyệt và kiểm tra lại ở màn hình hẹp.
+- Kiểm tra tên, timeline, luật mở kho, nút thắt, lặp đoạn, ngưỡng, high/critical, SHA-256, sai phiên bản, kho thay đổi, state lỗi thời, rollback, hai vòng sửa và lịch sử. Worker tiếp tục từ CHECK sau khi dừng giữa hai bước. Bài Phase 3 ngắt tiến trình thật tại P07.
+- Sao lưu DB chính 004 trước khi lên 005. Cả hai trống dữ liệu truyện, integrity_check OK, không lỗi FK. Thử riêng với mã nguồn trích từ 2b300f8, tạo một truyện hoàn tất và một truyện đang chờ P07-01. Sau migration 005 còn 8 chương, kiểm tra được truyện cũ và worker tiếp tục thành 14 chương, hai job COMPLETED, không lỗi FK.
+- Bộ đánh giá cục bộ gồm 10 mẫu 30 phút mục tiêu, theo thứ tự Trọng sinh, Xuyên không, Xuyên sách, Hệ thống, Mạt thế. Mỗi nhóm i từ 0 đến 4 dùng seed 401+i và 501+i. mock/fixture, P01–P11 v1, 0 USD, chưa có đánh giá người đọc. Tệp TXT, báo cáo JSON và index.json nằm trong outputs/quality-MOCK-b9978a1e ở máy thử, không đưa dữ liệu vào Git. Test test_evaluation_ten_scripts tái tạo bộ đầu vào và thêm một bản đối chứng lặp seed 401.
+- 10/10 mẫu cục bộ bị chặn NEEDS_REVIEW ở 85 điểm vì similarity. Jaccard cao nhất của từng mẫu từ 0,923 đến 1,0 do bộ sinh dùng chung khuôn. Điểm chỉ kiểm tra cơ chế chặn. Chưa kiểm thử LIVE, chất lượng sáng tác hay độ chính xác trên văn bản thực tế.
+
 ## Phase 3 · Story Engine MOCK · 13/12/2026
 
 - Chạy .venv/Scripts/python.exe -m pytest -q --tb=short --durations=6 đạt **62/62** trong 83,30 giây. Giữ 51 bài hồi quy, thêm 10 bài unit và tích hợp Story Engine cùng một bài Playwright Edge. Còn một StarletteDeprecationWarning đã ghi nhận ở Phase 2.
