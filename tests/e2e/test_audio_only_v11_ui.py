@@ -67,9 +67,10 @@ def test_e2e_audio_only_v11_story_quality_approve_and_mock_labels(server_8003):
         editor = page.get_by_label("Nội dung chương")
         expect(editor).to_be_visible(timeout=30000)
 
-        # Run Quality Check & Approve MOCK script
+        # Run Quality Check & Approve MOCK script (wait until export completes & button enabled)
+        expect(btn("Kiểm tra lại")).to_be_enabled(timeout=20000)
         btn("Kiểm tra lại").click()
-        expect(btn("Duyệt bản MOCK")).to_be_enabled(timeout=10000)
+        expect(btn("Duyệt bản MOCK")).to_be_enabled(timeout=20000)
         btn("Duyệt bản MOCK").click()
         expect(page.get_by_text("Đã duyệt bản MOCK.")).to_be_visible()
 

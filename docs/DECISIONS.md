@@ -1,4 +1,12 @@
 # Quyết định
+## Integration Milestone 04 & 05 Final (`integration/audio-only-v1.1`, `ASF-067` → `ASF-071`)
+
+- **Baseline History Integrity:** Xác nhận `b4940f5` (Agent D) và `2585652` (Agent E) đã là ancestor của `20f6a59`; không merge lặp.
+- **ASF-068 (SchedulerRuntime Lifespan):** Khởi chạy `SchedulerRuntime` trong FastAPI `lifespan` với single-instance lease trên `scheduler.sqlite` và dispatcher gọi trực tiếp `queue.submit(StoryBatch(...), idempotency_key)`; giải phóng lease khi shutdown.
+- **Đóng FE-GAP-005..009:** Bổ sung prompt `P12`/`P13` vào `/story-settings`, `/voices/{id}/preview` (MOCK) + `/audio/estimate`, `/stories/{sid}/package.zip` (audio-only, không `.mp4`), `/system/logs` (redact secret), `/stories?limit=&offset=`, và sao lưu đồng bộ cả `scheduler.sqlite` + `limits.sqlite` cùng `asf.sqlite`.
+- **Test Isolation:** `tests/conftest.py` dọn thêm `DATA/automation/` giữa các test để tránh lịch tồn dư kích hoạt `SchedulerRuntime` sang test kế tiếp.
+- **Phân loại nghiệm thu:** Toàn bộ mốc hiện tại là `VERIFIED_OFFLINE` (MOCK, 0 USD, không video). LIVE API/TTS giữ trạng thái `PENDING_LIVE_VALIDATION`.
+
 ## Integration Milestone 04 · Frontend V1.1, Thống nhất Scheduler & Bảo mật Backup/Restore (`integration/audio-only-v1.1`)
 
 - **Thống nhất Scheduler API:** Chọn duy nhất đường dẫn `/api/v1/automation/schedules*` (và `/api/v1/automation/scheduler/status`) làm Contract chính thức V1.1; không duy trì hai đường dẫn song song.

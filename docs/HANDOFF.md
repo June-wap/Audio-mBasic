@@ -27,6 +27,20 @@
 
 ---
 
+# Bàn giao Integration Milestone 04 & 05 Final · Audio-Only V1.1 (`integration/audio-only-v1.1`)
+
+- **Nhánh tích hợp chính thức:** `integration/audio-only-v1.1` (đã push `origin`, chưa merge `main`).
+- **Clean-Room Verified Commit:** `90e70cf4a8275dc8232d96feac052902fa4bfecc` (`220` tests collected, `npm run build` `3.17s`, `OpenAPI v1.1` 50 paths).
+- **Trạng thái Findings (`ASF-037` → `ASF-071`):** Toàn bộ `ASF-037` đến `ASF-070` ở trạng thái `VERIFIED_OFFLINE`; toàn bộ `FE-GAP-001` đến `FE-GAP-009` đã đóng bằng endpoint thực.
+- **LIVE Smoke Test Plan (`PENDING_LIVE_VALIDATION` — chỉ chạy khi Project Owner cho phép):**
+  1. Lưu API key vào Windows Credential Manager qua màn hình AI Providers (không lưu trong Git/log/DB); đặt trần ngân sách thấp (ví dụ `$0.50`) và chế độ `single_attempt=true`, `allow_fallback=false`.
+  2. Chạy `POST /api/v1/providers/test` xác nhận kết nối và `usage` thực tế.
+  3. Tạo 1 truyện LIVE 30 phút duy nhất (`mode="semi"`), chạy Quality Gate (điểm ≥ 85, 0 critical/high, người đọc đánh giá nội dung), phê duyệt thủ công bản LIVE.
+  4. Chạy `POST /api/v1/audio/estimate` kiểm tra dự toán chi phí TTS, sau đó chạy 1 `audio_run` LIVE (`live_approved=true`, trần `budget_microusd`), kiểm tra `ffprobe` MP3/WAV + nghe mẫu đầu/giữa/cuối + đối chiếu phụ đề SRT/ASS + đối soát sổ chi phí AI & TTS.
+  5. Chạy `POST /api/v1/system/backup` kiểm tra sao lưu đồng bộ `asf.sqlite` + `scheduler.sqlite` + `limits.sqlite`.
+
+---
+
 # Bàn giao Integration Milestone 03 · Audio-Only V1.1 + Automation (`integration/audio-only-v1.1`)
 
 - **Nhánh tích hợp chính thức:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).

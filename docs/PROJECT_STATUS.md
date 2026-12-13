@@ -1,5 +1,22 @@
 # Trạng thái ngày 13/12/2026
 
+## Integration Milestone 04 & 05 Final · ASF-067 đến ASF-071 (`integration/audio-only-v1.1`)
+
+Hoàn tất **Milestone 04 & 05 Final Integration** trên nhánh tích hợp chính thức `integration/audio-only-v1.1` (xác nhận `b4940f5` và `2585652` đã là ancestor của `20f6a59`, không merge lặp; **không merge `main`**, **không gọi API trả phí**, **không tạo video**):
+
+| Nhóm Finding | Trạng thái | Bằng chứng thực tế |
+|---|---|---|
+| `ASF-037` → `ASF-042` | `VERIFIED_OFFLINE` | Story/Quality LIVE (`4a05a6a`), TTS cache v2 + model, Audio idempotency `(story_id, payload)`, Unified Approval Gate, Windows CI `ffmpeg 7.1.1`, full regression. |
+| `ASF-043` → `ASF-059` | `VERIFIED_OFFLINE` | Automation hardening (`139af8c` + `b4940f5`): `RuntimeAudioAdapter` gọi Audio Service thực, Persistent Budget/RateLimit fail-closed, Scheduler WAL + lease + `Asia/Ho_Chi_Minh`, full-duration 30/45/60p benchmark. |
+| `ASF-060` → `ASF-066` | `VERIFIED_OFFLINE` | Đóng toàn bộ `FE-GAP-001`..`FE-GAP-009` trên backend thực (`docs/openapi_v1.1.json`, 50 endpoints) + Frontend V1.1 (`2585652`). |
+| `ASF-067` (Collection Audit) | `VERIFIED_OFFLINE` | Clean-room `90e70cf`: **220 tests collected** (≥ 212 dự kiến, bảo toàn 100% tên test). |
+| `ASF-068` (Scheduler Lifecycle) | `VERIFIED_OFFLINE` | `SchedulerRuntime` gắn FastAPI `lifespan` tự động dispatch batch vào `queue` thật không cần trigger thủ công (`test_asf068_*` PASS). |
+| `ASF-069` (Unified Accounting) | `VERIFIED_OFFLINE` | Cross-module fail-closed, unknown usage, active/expired lease, concurrent workers (`test_final_hardening_asf054_059.py` 7/7 PASS); giữ LIVE bị khóa. |
+| `ASF-070` (Clean Baseline) | `VERIFIED_OFFLINE` | Clean-room worktree `90e70cf` (0 dirty): `uv sync --frozen`, `npm ci`, `npm run build` (`3.17s`), `219/220` trong lượt tải nặng + `1/1` (`test_audio_only_v11_ui.py` PASS `12.85s`, đã gia cố wait button). |
+| `ASF-071` (Docs & LIVE Gate) | `VERIFIED_OFFLINE` / `PENDING_LIVE_VALIDATION` | Đã cập nhật đủ 6 tài liệu quản trị + LIVE Smoke Test Plan; LIVE API/TTS giữ trạng thái **`PENDING_LIVE_VALIDATION`**. |
+
+---
+
 ## Hotfix ASF-079 · Story LIVE Production Status (`integration/audio-only-v1.1`)
 
 Đã sửa lỗi ánh xạ `production_status` khi Story LIVE đang dừng ở `WAITING_APPROVAL` chờ xác nhận chi phí AI (ví dụ bước `SELECTION` hoặc `P01`):

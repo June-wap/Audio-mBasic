@@ -1,4 +1,12 @@
 # Kiểm thử
+## Integration Milestone 04 & 05 Final · Clean-Room Verification · 13/12/2026
+
+- **Clean-Room Baseline (`ASF-070`):** Worktree sạch `D:\ASF-Worktrees\verify-m04-05` tại commit `90e70cf4a8275dc8232d96feac052902fa4bfecc` (0 file dirty).
+- **Build & Env:** `uv sync --frozen --python 3.12` (35 packages, `489ms`), `npm --prefix frontend ci --no-audit --no-fund` (`16s`), `npm --prefix frontend run build` (`tsc --noEmit && vite build`, **`3.17s`**, 0 lỗi).
+- **Test Collection Audit (`ASF-067`):** **`220 tests collected`** trong `4.95s` (≥ 212 dự kiến, bảo toàn 100% tên test).
+- **Full Clean-Room Execution:** `219/220` PASS trong lượt tải nặng (`843.78s`), 1 timeout 10s tại `test_e2e_audio_only_v11_ui.py` sau cụm benchmark FFmpeg; chạy lại riêng `tests/e2e/test_audio_only_v11_ui.py` đạt **`1/1 PASSED`** (`12.85s`) và đã gia cố wait button `timeout=20000`.
+- **Phân loại Benchmark (Offline MOCK):** Fixture benchmark (`5/10/20`), Short audio FFmpeg benchmark (`5/10/20`), Full-duration 30/45/60 phút benchmark (FFprobe), Independent story + SchedulerRuntime auto-dispatch + Multi-DB Backup/Restore (`asf.sqlite` + `scheduler.sqlite` + `limits.sqlite`) đều đạt (`VERIFIED_OFFLINE`). **LIVE = `PENDING_LIVE_VALIDATION`**.
+
 ## Hotfix ASF-079 · Story LIVE Production Status · 13/12/2026
 
 - **Bộ hồi quy ASF-079 + Story LIVE + Story + Quality + Contract V1.1 + Automation Core:** **83/83 PASSED** (75/75 `test_asf079_live_production_status.py`, `test_story_live.py`, `test_story_handoff.py`, `test_story.py`, `test_quality.py`, `tests/contract/` trong 133,10s + 8/8 `test_automation_core.py` trong 1,90s; 0 fail, 0 skipped, 0 cuộc gọi API trả phí).

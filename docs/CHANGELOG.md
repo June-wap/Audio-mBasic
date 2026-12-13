@@ -1,4 +1,7 @@
 # 13/12/2026
+## Integration Milestone 04 & 05 Final · ASF-067 đến ASF-071 & FE-GAP-001..009
+Gắn `SchedulerRuntime` vào FastAPI `lifespan` với real queue dispatcher (ASF-068), đóng toàn bộ `FE-GAP-001` đến `FE-GAP-009` (`/system/diagnostics`, `/system/backup` đồng bộ multi-DB, `/system/logs` có redaction, `P12`/`P13` prompts, `/voices/{id}/preview`, `/audio/estimate`, `/stories/{sid}/package.zip`, `/stories?limit=&offset=`), xuất `docs/openapi_v1.1.json` (50 paths), xác minh clean-room `90e70cf` (**220 tests collected**, `uv sync --frozen`, `npm ci`, `npm run build` `3.17s`), gia cố wait button trong `test_audio_only_v11_ui.py`, và cập nhật đủ 6 tài liệu quản trị kèm LIVE Smoke Test Plan.
+
 ## Integration Milestone 04 · Agent D (ASF-054..059), Agent E Frontend V1.1 & OpenAPI (`integration/audio-only-v1.1`)
 Hợp nhất `--no-ff` Agent D (`b4940f5`, ASF-054..059) và Agent E Frontend V1.1 (`feature/frontend-v1.1`, `2585652`) giữ nguyên lịch sử commit và file frontend legacy. Thống nhất đường dẫn Scheduler API tại `/api/v1/automation/schedules*`, bổ sung `GET /api/v1/system/diagnostics`, `GET/POST /api/v1/system/backup(s)` (chặn HTTP Restore `409`), mở rộng `StoryBatch.mode` (`manual|semi|auto`), bổ sung `GET /api/v1/stories/{sid}/export/metadata.json` (P13) & `GET /api/v1/stories/{sid}/package`, xuất OpenAPI thực tế 50 endpoints tại `docs/openapi_v1.1.json`. Kết nối thật `SchedulerPage`, `SettingsPage`, `ProductionStudioPage`, `ExportLibraryPage`. Tổng kiểm thử: **214/214 PASSED** (208 Python + 6 Playwright E2E) và `npm run build` đạt.
 
