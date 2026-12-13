@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Mic, Plus, Trash2, Edit3, Volume2 } from "lucide-react";
-import { apiRequest } from "../services/apiClient";
+import { API_BASE, apiRequest, getCsrfToken } from "../services/apiClient";
 import type { VoiceProfile } from "../types/api";
 import {
   ConfirmDialog,
@@ -152,11 +152,36 @@ export function VoicesPage({
                       <button
                         type="button"
                         className="btn btn-outline btn-sm"
-                        disabled
-                        title="Nghe thử độc lập chưa có endpoint Backend (FE-GAP-006). Không tự gọi API trả phí."
+                        disabled={!v.simulation || busy}
+                        title={
+                          v.simulation
+                            ? "Nghe thử giọng MOCK miễn phí (0 USD)"
+                            : "Nghe thử LIVE yêu cầu xác nhận chi phí riêng, chưa kích hoạt tự động"
+                        }
+                        onClick={async () => {
+                          try {
+                            const res = await fetch(`${API_BASE}/voices/${v.id}/preview`, {
+                              method: "POST",
+                              credentials: "same-origin",
+                              headers: {
+                                "Content-Type": "application/json",
+                                "X-CSRF": getCsrfToken(),
+                              },
+                              body: JSON.stringify({ text: "Xin chào, đây là giọng đọc mẫu AI Story Factory." }),
+                            });
+                            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                            const blob = await res.blob();
+                            const url = URL.createObjectURL(blob);
+                            const audio = new Audio(url);
+                            audio.onended = () => URL.revokeObjectURL(url);
+                            await audio.play();
+                          } catch (err) {
+                            setError(String(err));
+                          }
+                        }}
                       >
                         <Volume2 className="w-3.5 h-3.5" />
-                        Nghe thử (Chờ API)
+                        {v.simulation ? "Nghe thử (MOCK)" : "Nghe thử (LIVE bị khóa)"}
                       </button>
                       <button
                         type="button"

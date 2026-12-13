@@ -463,12 +463,20 @@ def system_logs(limit: int = 100):
 
 
 @app.get(prefix + "/stories/{sid}/package.zip")
-def download_story_package_zip(sid: str):
+def download_story_package_zip(sid: str, strict: bool = False):
     pkg = get_story_package(sid)
+    if strict and pkg["package_status"] != "COMPLETED":
+        raise Fault(
+            "incomplete_package",
+            "Gói thành phẩm chưa đủ điều kiện hoàn tất hoặc đã lỗi thời (STALE).",
+            409,
+        )
     meta_resp = export_story_metadata(sid)
     buf = io.BytesIO()
+    checksums: dict[str, str] = {}
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("metadata.json", meta_resp.body)
+        checksums["metadata.json"] = sha256(meta_resp.body).hexdigest()
         with transaction() as q:
             story = story_storage.get_story(q, sid)
             for kind in ("full_script.txt", "full_script.json", "manifest.json"):
@@ -479,20 +487,37 @@ def download_story_package_zip(sid: str):
                     story["version"],
                 ).first()
                 if row:
-                    p = (DATA / row["path"]).resolve()
-                    if p.is_relative_to(DATA) and p.is_file():
-                        raw = p.read_bytes()
-                        if sha256(raw).hexdigest() == row["sha256"]:
-                            zf.writestr(kind, raw)
+                    raw_path = Path(row["path"])
+                    if raw_path.is_absolute() or ".." in raw_path.parts:
+                        raise Fault("path_traversal", f"Đường dẫn artifact {kind} không hợp lệ.", 409)
+                    p = (DATA / raw_path).resolve()
+                    if not p.is_relative_to(DATA):
+                        raise Fault("path_traversal", f"Đường dẫn artifact {kind} vượt khỏi DATA.", 409)
+                    if not p.is_file():
+                        raise Fault("missing", f"Thiếu tệp artifact {kind}.", 409)
+                    raw = p.read_bytes()
+                    digest = sha256(raw).hexdigest()
+                    if digest != row["sha256"]:
+                        raise Fault("checksum", f"Checksum artifact {kind} không khớp.", 409)
+                    zf.writestr(kind, raw)
+                    checksums[kind] = digest
         audio_state = audio_service.list_story_audio(sid)
         valid_run = next((r for r in audio_state["runs"] if r["status"] == "COMPLETED" and not r["stale"]), None)
         if valid_run:
             for fname in valid_run.get("exports", []):
                 if fname.endswith(".mp4"):
                     continue
-                fpath, _ = audio_service.get_export_file(valid_run["audio_run_id"], fname)
-                zf.writestr(fname, fpath.read_bytes())
-        zf.writestr("package_manifest.json", json.dumps(pkg, ensure_ascii=False, indent=2).encode("utf-8"))
+                fpath, fsha = audio_service.get_export_file(valid_run["audio_run_id"], fname)
+                raw = fpath.read_bytes()
+                digest = sha256(raw).hexdigest()
+                if fsha and digest != fsha:
+                    raise Fault("checksum", f"Checksum tệp audio {fname} không khớp.", 409)
+                zf.writestr(fname, raw)
+                checksums[fname] = digest
+        checksums_bytes = json.dumps(checksums, ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8")
+        zf.writestr("checksums.json", checksums_bytes)
+        pkg_with_checksums = dict(pkg, checksums=checksums)
+        zf.writestr("package_manifest.json", json.dumps(pkg_with_checksums, ensure_ascii=False, indent=2).encode("utf-8"))
     return Response(
         content=buf.getvalue(),
         media_type="application/zip",
@@ -541,6 +566,22 @@ def get_story_package(sid: str):
                     "download_url": f"/api/v1/audio/{valid_run['audio_run_id']}/export/{fname}",
                 }
             )
+    present_names = {f["name"] for f in files}
+    required_complete = {
+        "full_script.txt",
+        "full_script.json",
+        "manifest.json",
+        "master.mp3",
+        "subtitles.srt",
+        "subtitles.ass",
+        "audio_manifest.json",
+        "metadata.json",
+    }
+    is_complete = (
+        valid_run is not None
+        and not audio_state["audio_stale"]
+        and required_complete.issubset(present_names)
+    )
     return {
         "schema_version": "1.1",
         "scope": "audio_only",
@@ -548,6 +589,7 @@ def get_story_package(sid: str):
         "title": story["title"],
         "script_version": story["version"],
         "production_status": audio_state["production_status"],
+        "package_status": "COMPLETED" if is_complete else "INCOMPLETE",
         "audio_stale": audio_state["audio_stale"],
         "simulation": bool(valid_run["simulation"]) if valid_run else bool(story.get("simulation", True)),
         "files": files,

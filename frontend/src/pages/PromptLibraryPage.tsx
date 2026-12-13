@@ -106,9 +106,9 @@ export function PromptLibraryPage({
         <Info className="w-4 h-4 shrink-0 mt-0.5" />
         <div>
           <strong>Cố định phiên bản:</strong> Chỉnh sửa prompt chỉ áp dụng cho truyện tạo mới sau
-          đó, không làm thay đổi job đang chạy. Lưu ý: Backend <code>/api/v1/story-settings</code>{" "}
-          hiện cấp <strong>P01–P11</strong>; <strong>P12</strong> (Audio Normalization) và{" "}
-          <strong>P13</strong> (Metadata) chưa expose qua API chỉnh sửa (FE-GAP-005).
+          đó, không làm thay đổi job đang chạy. Toàn bộ mẫu <strong>P01–P13</strong> được quản lý
+          trực tiếp từ <code>/api/v1/story-settings</code> và lưu phiên bản qua{" "}
+          <code>POST /api/v1/story-prompts</code>.
         </div>
       </div>
 
@@ -129,17 +129,6 @@ export function PromptLibraryPage({
               >
                 <FileCode2 className="w-3.5 h-3.5" />
                 {t}
-              </button>
-            ))}
-            {(["P12", "P13"] as const).map((gapTask) => (
-              <button
-                key={gapTask}
-                type="button"
-                disabled
-                title={`${gapTask} chưa có trong /api/v1/story-settings (FE-GAP-005)`}
-                className="asf-tab opacity-45 cursor-not-allowed"
-              >
-                {gapTask} (Chờ API)
               </button>
             ))}
           </div>

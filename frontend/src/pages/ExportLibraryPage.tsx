@@ -154,6 +154,14 @@ export function ExportLibraryPage({ stories }: { stories: StoryRow[] }) {
                     <Download className="w-3.5 h-3.5" />
                     package.json
                   </a>
+                  <a
+                    download={`story-${story.id.slice(0, 8)}-v${story.version}.zip`}
+                    className="btn btn-primary btn-sm"
+                    href={`${API_BASE}/stories/${story.id}/package.zip`}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    package.zip
+                  </a>
 
                   {latestCompletedRun &&
                     (
