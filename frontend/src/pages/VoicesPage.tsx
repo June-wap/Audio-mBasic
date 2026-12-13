@@ -47,7 +47,8 @@ export function VoicesPage({
 
   async function saveVoice(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    const formEl = e.currentTarget;
+    const f = new FormData(formEl);
     const provider = String(f.get("provider"));
     const body = {
       name: String(f.get("name")),
@@ -71,7 +72,7 @@ export function VoicesPage({
         setEditing(null);
       } else {
         await apiRequest("/voices", { method: "POST", body });
-        e.currentTarget.reset();
+        formEl.reset();
         onNotify("success", `Đã tạo hồ sơ giọng “${body.name}”.`);
       }
       await reload();

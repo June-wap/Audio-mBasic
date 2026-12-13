@@ -99,7 +99,8 @@ export function SchedulerPage({
 
   async function createSchedule(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    const formEl = e.currentTarget;
+    const f = new FormData(formEl);
     const body: Record<string, unknown> = {
       name: String(f.get("name")),
       kind,
@@ -124,7 +125,7 @@ export function SchedulerPage({
         method: "POST",
         body,
       });
-      e.currentTarget.reset();
+      formEl.reset();
       await loadAll();
       await loadTriggers(created.id);
       onNotify?.("success", `Đã tạo lịch tự động “${created.name}” (MOCK).`);

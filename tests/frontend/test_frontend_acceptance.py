@@ -80,7 +80,7 @@ def test_fe_t01_t08_t10_t12_startup_responsive_scheduler_scope(studio_server):
         expect(page.locator("input[name='timezone']")).to_have_value("Asia/Ho_Chi_Minh")
         page.locator("input[name='name']").fill("Lịch QA V1.1")
         page.get_by_role("button", name="Tạo lịch tự động", exact=True).click()
-        expect(page.get_by_text("Lịch QA V1.1")).to_be_visible(timeout=8000)
+        expect(page.get_by_text("Lịch QA V1.1", exact=True)).to_be_visible(timeout=8000)
         page.get_by_role("button", name="Tạm dừng", exact=True).first.click()
         expect(page.get_by_text("PAUSED", exact=True).first).to_be_visible(timeout=6000)
         page.get_by_role("button", name="Tiếp tục", exact=True).first.click()
