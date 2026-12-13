@@ -13,6 +13,7 @@ from . import queue
 from .ai.api import router
 from .audio.api import router as audio_router
 from .audio.contracts import AudioPipelineError
+from .automation.api import router as automation_router
 from .story.api import router as story_router, export as story_export
 from .ai.contracts import Fault
 from .tts.contracts import TTSFault
@@ -26,6 +27,7 @@ csrf = secrets.token_hex(32)
 app.include_router(router, prefix=prefix)
 app.include_router(story_router, prefix=prefix)
 app.include_router(audio_router, prefix=prefix)
+app.include_router(automation_router, prefix=prefix)
 
 
 @app.exception_handler(Fault)

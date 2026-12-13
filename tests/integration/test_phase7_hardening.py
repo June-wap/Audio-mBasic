@@ -103,12 +103,69 @@ def test_asf043_runtime_audio_adapter_connects_to_service_interface(tmp_path):
     assert set(result["files"].keys()) == set(RuntimeAudioAdapter.EXPORT_FILENAMES)
 
 
-def test_asf043_default_orchestrator_does_not_fallback_to_mock_fixture():
-    """On unmerged branch without backend.app.audio.service, RuntimeAudioAdapter fails explicitly."""
-    adapter = RuntimeAudioAdapter()
+def test_asf043_default_orchestrator_does_not_fallback_to_mock_fixture(monkeypatch):
+    """RuntimeAudioAdapter never falls back to MockAudioEngineFixture:
+    - Raises AudioRuntimeUnavailableError when backend.app.audio.service is absent.
+    - Invokes the real integrated backend.app.audio.service when present.
+    """
+    import importlib
+    from backend.app.ai.contracts import Fault
+
     binding = ScriptBinding("s1", 1, "a1", "a" * 64, "b" * 64)
+
+    # 1. Integrated branch: invokes real backend.app.audio.service (rejects nonexistent story s1)
+    adapter_live = RuntimeAudioAdapter()
+    with pytest.raises(Fault) as exc_info:
+        adapter_live.synthesize(binding, "vp-mock-north", "MOCK")
+    assert exc_info.value.code == "not_found"
+
+    # 2. Missing service module: fails explicitly instead of falling back to any test fixture
+    real_import = importlib.import_module
+
+    def _missing_audio(name, *args, **kwargs):
+        if name == "backend.app.audio.service":
+            raise ModuleNotFoundError(name)
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(importlib, "import_module", _missing_audio)
+    adapter_missing = RuntimeAudioAdapter()
     with pytest.raises(AudioRuntimeUnavailableError):
-        adapter.synthesize(binding, "mock-voice-01", "MOCK")
+        adapter_missing.synthesize(binding, "vp-mock-north", "MOCK")
+
+
+def test_asf043_automation_router_mounted_on_app():
+    """Verify /api/v1/automation/schedules is mounted behind session/CSRF guard."""
+    from fastapi.testclient import TestClient
+    from backend.app.api import app
+
+    client = TestClient(app, base_url="http://127.0.0.1:8000")
+    csrf = client.get("/api/v1/session").json()["csrf"]
+    headers = {"Origin": "http://127.0.0.1:8000", "X-CSRF": csrf}
+
+    res = client.get("/api/v1/automation/schedules")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["simulation"] is True
+    assert body["mode"] == "MOCK"
+
+    created = client.post(
+        "/api/v1/automation/schedules",
+        headers=headers,
+        json={
+            "name": "e2e-mounted-sched",
+            "kind": "interval",
+            "interval_seconds": 3600,
+            "quantity": 1,
+            "duration": 30,
+            "voice_profile_id": "vp-mock-north",
+            "mode": "MOCK",
+        },
+    )
+    assert created.status_code == 201
+    sid = created.json()["id"]
+    paused = client.post(f"/api/v1/automation/schedules/{sid}/pause", headers=headers)
+    assert paused.status_code == 200
+    assert paused.json()["status"] == "PAUSED"
 
 
 # ---------------------------------------------------------------------------
