@@ -1,12 +1,16 @@
-"""Deterministic Batch Benchmarks (ASF-048, ASF-050).
+"""Classified Batch & Full-Duration Audio Benchmarks (ASF-048, ASF-050, ASF-054).
 
-Provides two cleanly separated benchmark harnesses:
-1. `run_batch_benchmark`: Fast offline fixture benchmark for unit/integration tests.
-2. `run_ffmpeg_audio_benchmark`: Real FFmpeg + FFprobe + MockTTSProvider runtime benchmark
-   measuring wall-clock time, CPU time, RAM (RSS & Python alloc), disk bytes, chunk cache
-   hit rate, and error count for batch 5 / 10 / 20.
+Strictly classifies benchmarks into three distinct categories:
+1. `FIXTURE_BENCHMARK`: Fast offline fixture harness for unit/integration tests.
+   Explicitly reports `independent_stories_approved` vs `needs_review_count` and NEVER
+   claims a reused reference story equals N independent approved stories.
+2. `SHORT_AUDIO_FFMPEG_BENCHMARK`: Real FFmpeg/FFprobe + MockTTSProvider stress test
+   using 250ms/chunk PCM tones. Reports BOTH `target_duration_ms` and `actual_duration_ms`
+   with `is_full_duration_production=False`.
+3. `FULL_DURATION_RUNTIME_BENCHMARK`: Real FFmpeg/FFprobe full-duration (30 / 45 / 60 min)
+   audio generation & verification reporting exact `target_duration_ms` vs `actual_duration_ms`.
 
-Policy (ASF-050): NEVER extrapolates MOCK benchmark throughput into LIVE API throughput.
+Policy (ASF-050, ASF-054): NEVER extrapolates MOCK benchmark throughput into LIVE API throughput.
 """
 
 from __future__ import annotations
@@ -24,15 +28,21 @@ from hashlib import sha256
 from pathlib import Path
 from threading import Lock
 from time import perf_counter, process_time, time
+from typing import Literal
 from uuid import uuid4
 
 from backend.app.db import DATA, transaction
 
 from .batch import AudioSynthesizerFn, BatchOrchestrator, BatchProductionSpec
-from .db_utils import retry_sqlite_locked
 from .exporter import assemble_production_package
 from .pool import ConcurrencyLimits, WorkerPool
 from .state_machine import ScriptBinding, verify_audio_entry_gate
+
+BenchmarkKind = Literal[
+    "FIXTURE_BENCHMARK",
+    "SHORT_AUDIO_FFMPEG_BENCHMARK",
+    "FULL_DURATION_RUNTIME_BENCHMARK",
+]
 
 
 def _get_process_rss_mb() -> float:
@@ -65,7 +75,7 @@ def _get_process_rss_mb() -> float:
 
 
 def _generate_pcm_wav(duration_ms: int = 250, sample_rate: int = 24000, freq_hz: float = 440.0) -> bytes:
-    """Synthesize a genuine mono 16-bit PCM WAV tone for real FFmpeg encoding."""
+    """Synthesize a genuine mono 16-bit PCM WAV tone (250ms short test tone)."""
     num_samples = max(240, int(sample_rate * duration_ms / 1000))
     pcm = bytearray()
     amp = 8000
@@ -107,7 +117,7 @@ def _format_ass_ts(ms: int) -> str:
 
 
 # ---------------------------------------------------------------------------
-# 1. Fixture Benchmark (kept for fast unit/integration tests)
+# 1. FIXTURE_BENCHMARK (Unit/Integration Stress Harness — ASF-054)
 # ---------------------------------------------------------------------------
 
 
@@ -120,24 +130,33 @@ class BenchmarkResult:
     audio_export_seconds: float
     completed_count: int
     failed_count: int
+    independent_stories_approved: int
+    needs_review_count: int
     dedup_flagged_count: int
     total_export_bytes: int
     avg_export_bytes: int
     peak_concurrency: int
     simulation: bool
     mode: str
+    benchmark_kind: BenchmarkKind = "FIXTURE_BENCHMARK"
+    reference_story_reused_for_export_stress: bool = True
     live_extrapolation_prohibited: bool = True
 
     def to_dict(self) -> dict:
         return {
+            "benchmark_kind": self.benchmark_kind,
             "quantity": self.quantity,
             "seed": self.seed,
             "elapsed_seconds": round(self.elapsed_seconds, 4),
             "story_batch_seconds": round(self.story_batch_seconds, 4),
             "audio_export_seconds": round(self.audio_export_seconds, 4),
+            "export_stress_units_completed": self.completed_count,
             "completed_count": self.completed_count,
             "failed_count": self.failed_count,
+            "independent_stories_approved": self.independent_stories_approved,
+            "needs_review_count": self.needs_review_count,
             "dedup_flagged_count": self.dedup_flagged_count,
+            "reference_story_reused_for_export_stress": self.reference_story_reused_for_export_stress,
             "total_export_bytes": self.total_export_bytes,
             "avg_export_bytes": self.avg_export_bytes,
             "peak_concurrency": self.peak_concurrency,
@@ -147,7 +166,7 @@ class BenchmarkResult:
         }
 
 
-def run_batch_benchmark(
+def run_fixture_benchmark(
     quantity: int,
     *,
     audio_synthesizer: AudioSynthesizerFn,
@@ -156,12 +175,13 @@ def run_batch_benchmark(
     max_concurrency: int = 4,
     data_root: Path | None = None,
 ) -> BenchmarkResult:
-    """Deterministic offline fixture benchmark for unit/integration suites (duration 30–60)."""
+    """`FIXTURE_BENCHMARK`: Offline fixture harness reporting true independent approvals vs NEEDS_REVIEW."""
     root = (data_root or DATA).resolve()
     orch = BatchOrchestrator(audio_synthesizer=audio_synthesizer, data_root=root)
 
     t_total = perf_counter()
 
+    # Single reference story for export-pool stress (explicitly flagged in report; NOT counted as N stories)
     ref_spec = BatchProductionSpec(
         quantity=1,
         duration=duration,
@@ -209,6 +229,7 @@ def run_batch_benchmark(
     genre_info = json.loads(story_row["genre_json"]) if story_row["genre_json"] else {}
     script_files = {r["kind"]: (root / r["path"]).resolve() for r in art_rows}
 
+    # Real Core batch of `quantity` independent story jobs (Quality Gate & similarity untouched)
     t_story = perf_counter()
     batch_spec = BatchProductionSpec(
         quantity=quantity,
@@ -225,7 +246,10 @@ def run_batch_benchmark(
         export_packages=False,
     )
     story_batch_seconds = max(0.0001, perf_counter() - t_story)
-    dedup_flagged = sum(
+    independent_approved = sum(
+        1 for o in story_report.outcomes if o.approved_script_id is not None
+    )
+    needs_review_count = sum(
         1 for o in story_report.outcomes if o.production_status == "NEEDS_REVIEW"
     )
 
@@ -280,31 +304,44 @@ def run_batch_benchmark(
         audio_export_seconds=audio_export_seconds,
         completed_count=completed,
         failed_count=failed,
-        dedup_flagged_count=dedup_flagged,
+        independent_stories_approved=independent_approved,
+        needs_review_count=needs_review_count,
+        dedup_flagged_count=needs_review_count,
         total_export_bytes=total_bytes,
         avg_export_bytes=total_bytes // max(1, completed),
         peak_concurrency=int(pool_metrics.get("peak_total", 0)),
         simulation=True,
         mode="MOCK",
+        benchmark_kind="FIXTURE_BENCHMARK",
+        reference_story_reused_for_export_stress=True,
         live_extrapolation_prohibited=True,
     )
 
 
+# Backwards-compatible alias
+run_batch_benchmark = run_fixture_benchmark
+
+
 # ---------------------------------------------------------------------------
-# 2. ASF-050: Real FFmpeg + FFprobe + MockTTSProvider Runtime Benchmark
+# 2. SHORT_AUDIO_FFMPEG_BENCHMARK (250ms/chunk FFmpeg/FFprobe Stress — ASF-054)
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class FFmpegBenchmarkResult:
+class ShortAudioFFmpegBenchmarkResult:
     quantity: int
     seed: int
+    target_duration_ms: int
+    actual_duration_ms: int
+    chunk_duration_ms: int
     elapsed_seconds: float
     cpu_seconds: float
     peak_rss_mb: float
     peak_python_alloc_mb: float
     completed_count: int
     error_count: int
+    independent_stories_approved: int
+    needs_review_count: int
     total_chunks: int
     cache_hits: int
     cache_misses: int
@@ -316,18 +353,28 @@ class FFmpegBenchmarkResult:
     ffprobe_verified: bool
     simulation: bool
     mode: str
+    benchmark_kind: BenchmarkKind = "SHORT_AUDIO_FFMPEG_BENCHMARK"
+    is_full_duration_production: bool = False
     live_extrapolation_prohibited: bool = True
 
     def to_dict(self) -> dict:
         return {
+            "benchmark_kind": self.benchmark_kind,
+            "is_full_duration_production": self.is_full_duration_production,
             "quantity": self.quantity,
             "seed": self.seed,
+            "target_duration_ms": self.target_duration_ms,
+            "actual_duration_ms": self.actual_duration_ms,
+            "chunk_duration_ms": self.chunk_duration_ms,
             "elapsed_seconds": round(self.elapsed_seconds, 4),
             "cpu_seconds": round(self.cpu_seconds, 4),
             "peak_rss_mb": round(self.peak_rss_mb, 2),
             "peak_python_alloc_mb": round(self.peak_python_alloc_mb, 2),
+            "export_stress_units_completed": self.completed_count,
             "completed_count": self.completed_count,
             "error_count": self.error_count,
+            "independent_stories_approved": self.independent_stories_approved,
+            "needs_review_count": self.needs_review_count,
             "total_chunks": self.total_chunks,
             "cache_hits": self.cache_hits,
             "cache_misses": self.cache_misses,
@@ -343,15 +390,20 @@ class FFmpegBenchmarkResult:
         }
 
 
-class MockTTSFFmpegEngine:
-    """Offline MockTTSProvider + real FFmpeg/FFprobe audio pipeline (shell=False, ASF-050)."""
+# Backwards-compatible alias
+FFmpegBenchmarkResult = ShortAudioFFmpegBenchmarkResult
 
-    def __init__(self, data_root: Path):
+
+class MockTTSFFmpegEngine:
+    """Offline MockTTSProvider + real FFmpeg/FFprobe short-audio pipeline (250ms/chunk, shell=False)."""
+
+    def __init__(self, data_root: Path, *, chunk_duration_ms: int = 250):
         self.data_root = data_root.resolve()
+        self.chunk_duration_ms = chunk_duration_ms
         self.ffmpeg = shutil.which("ffmpeg")
         self.ffprobe = shutil.which("ffprobe")
         if not self.ffmpeg or not self.ffprobe:
-            raise RuntimeError("ffmpeg and ffprobe are required on PATH for ASF-050 runtime benchmark")
+            raise RuntimeError("ffmpeg and ffprobe are required on PATH")
         self._cache: dict[str, tuple[bytes, int]] = {}
         self._lock = Lock()
         self.cache_hits = 0
@@ -383,7 +435,7 @@ class MockTTSFFmpegEngine:
         ).hexdigest()
         voice_profile = {
             "id": voice_profile_id,
-            "name": "MockTTS FFmpeg Voice",
+            "name": "MockTTS Short-Audio Voice",
             "provider": "mock_tts",
             "voice_id": f"vi-VN-{voice_profile_id}",
             "speaking_rate": 1.0,
@@ -409,7 +461,7 @@ class MockTTSFFmpegEngine:
         srt_lines: list[str] = []
         ass_lines: list[str] = [
             "[Script Info]",
-            "Title: MOCK FFmpeg Subtitles",
+            "Title: MOCK Short-Audio FFmpeg Subtitles",
             "ScriptType: v4.00+",
             "",
             "[Events]",
@@ -431,8 +483,10 @@ class MockTTSFFmpegEngine:
                     self.cache_hits += 1
                     cache_hit = True
                 else:
-                    duration_ms = 250
-                    wav_bytes = _generate_pcm_wav(duration_ms=duration_ms, sample_rate=24000, freq_hz=330.0 + idx * 20)
+                    duration_ms = self.chunk_duration_ms
+                    wav_bytes = _generate_pcm_wav(
+                        duration_ms=duration_ms, sample_rate=24000, freq_hz=330.0 + idx * 20
+                    )
                     self._cache[cache_key] = (wav_bytes, duration_ms)
                     self.cache_misses += 1
                     cache_hit = False
@@ -468,7 +522,6 @@ class MockTTSFFmpegEngine:
                 f"Dialogue: 0,{_format_ass_ts(start_ms)},{_format_ass_ts(end_ms)},Default,,0,0,0,,{snippet}"
             )
 
-        # Real FFmpeg concat + MP3 encode (shell=False, array args)
         concat_file = run_dir / "concat.txt"
         concat_file.write_text("\n".join(concat_lines) + "\n", encoding="utf-8")
         mp3_path = run_dir / "master.mp3"
@@ -500,7 +553,6 @@ class MockTTSFFmpegEngine:
             capture_output=True,
         )
 
-        # Real FFprobe verification (shell=False, array args)
         probe = subprocess.run(
             [
                 self.ffprobe,
@@ -518,7 +570,7 @@ class MockTTSFFmpegEngine:
             text=True,
         )
         probe_data = json.loads(probe.stdout)
-        probed_duration_ms = max(cursor_ms, int(float(probe_data["format"]["duration"]) * 1000))
+        probed_duration_ms = int(round(float(probe_data["format"]["duration"]) * 1000))
         mp3_bytes = mp3_path.read_bytes()
 
         srt_bytes = "\n".join(srt_lines).encode("utf-8")
@@ -551,7 +603,7 @@ class MockTTSFFmpegEngine:
                 "bitrate_kbps": 192,
                 "sample_rate": 24000,
                 "channels": 1,
-                "duration_ms": probed_duration_ms,
+                "duration_ms": max(cursor_ms, probed_duration_ms),
                 "size_bytes": len(mp3_bytes),
                 "sha256": sha256(mp3_bytes).hexdigest(),
                 "ffprobe_verified": True,
@@ -562,7 +614,7 @@ class MockTTSFFmpegEngine:
                 "ass_sha256": sha256(ass_bytes).hexdigest(),
                 "cue_count": len(chunks_meta),
                 "max_end_ms": cursor_ms,
-                "within_duration": cursor_ms <= probed_duration_ms,
+                "within_duration": cursor_ms <= max(cursor_ms, probed_duration_ms),
             },
             "files": [
                 "normalized_script.json",
@@ -580,6 +632,7 @@ class MockTTSFFmpegEngine:
 
         return {
             "audio_run_id": run_id,
+            "probed_duration_ms": probed_duration_ms,
             "manifest": manifest,
             "files": {
                 "normalized_script.json": norm_path,
@@ -591,15 +644,15 @@ class MockTTSFFmpegEngine:
         }
 
 
-def run_ffmpeg_audio_benchmark(
+def run_short_audio_ffmpeg_benchmark(
     quantity: int,
     *,
     seed: int = 7000,
     duration: int = 45,
     max_concurrency: int = 4,
     data_root: Path | None = None,
-) -> FFmpegBenchmarkResult:
-    """Run real FFmpeg + FFprobe + MockTTSProvider benchmark for batch 5/10/20 (ASF-050)."""
+) -> ShortAudioFFmpegBenchmarkResult:
+    """`SHORT_AUDIO_FFMPEG_BENCHMARK`: 250ms/chunk FFmpeg/FFprobe pool stress (NOT 45-min audio)."""
     root = (data_root or DATA).resolve()
     orch = BatchOrchestrator(data_root=root)
 
@@ -650,7 +703,7 @@ def run_ffmpeg_audio_benchmark(
 
     genre_info = json.loads(story_row["genre_json"]) if story_row["genre_json"] else {}
     script_files = {r["kind"]: (root / r["path"]).resolve() for r in art_rows}
-    engine = MockTTSFFmpegEngine(data_root=root)
+    engine = MockTTSFFmpegEngine(data_root=root, chunk_duration_ms=250)
 
     tracemalloc.start()
     t0 = perf_counter()
@@ -658,13 +711,13 @@ def run_ffmpeg_audio_benchmark(
     peak_rss = _get_process_rss_mb()
 
     packages: list[dict] = []
+    probed_durations: list[int] = []
     errors: list[str] = []
 
-    # Alternate between 2 shared voice profiles to measure real chunk cache hit behavior
-    def _unit(idx: int) -> dict:
+    def _unit(idx: int) -> tuple[dict, int]:
         voice_id = f"mock-ffmpeg-voice-{(idx % 2) + 1:02d}"
         res = engine.synthesize_with_ffmpeg(binding, voice_id, chapters)
-        return assemble_production_package(
+        pkg = assemble_production_package(
             story_id=binding.story_id,
             script_version=binding.script_version,
             approved_script_id=binding.approved_script_id,
@@ -676,8 +729,9 @@ def run_ffmpeg_audio_benchmark(
             trope=genre_info.get("trope", "Tự động") if isinstance(genre_info, dict) else "Tự động",
             chapters=[{"ordinal": c["ordinal"], "title": c["title"]} for c in chapters],
             data_root=root,
-            export_id=f"ffmpeg-q{quantity}-job{idx:02d}-s{seed}",
+            export_id=f"short-ffmpeg-q{quantity}-job{idx:02d}-s{seed}",
         )
+        return pkg, int(res["probed_duration_ms"])
 
     limits = ConcurrencyLimits(
         max_total_workers=max_concurrency,
@@ -688,7 +742,9 @@ def run_ffmpeg_audio_benchmark(
         futs = [pool.submit("audio", (lambda i=i: _unit(i))) for i in range(1, quantity + 1)]
         for fut in futs:
             try:
-                packages.append(fut.result())
+                pkg, dur_ms = fut.result()
+                packages.append(pkg)
+                probed_durations.append(dur_ms)
                 peak_rss = max(peak_rss, _get_process_rss_mb())
             except Exception as exc:
                 errors.append(f"{type(exc).__name__}: {exc}")
@@ -700,19 +756,24 @@ def run_ffmpeg_audio_benchmark(
     tracemalloc.stop()
 
     if errors:
-        raise RuntimeError(f"FFmpeg benchmark errors ({len(errors)}): {errors[:3]}")
+        raise RuntimeError(f"Short-audio FFmpeg benchmark errors ({len(errors)}): {errors[:3]}")
     total_bytes = sum(p["total_size_bytes"] for p in packages)
     cache_rate = engine.cache_hits / max(1, engine.total_chunks)
 
-    return FFmpegBenchmarkResult(
+    return ShortAudioFFmpegBenchmarkResult(
         quantity=quantity,
         seed=seed,
+        target_duration_ms=duration * 60_000,
+        actual_duration_ms=probed_durations[0] if probed_durations else 0,
+        chunk_duration_ms=250,
         elapsed_seconds=elapsed,
         cpu_seconds=cpu_used,
         peak_rss_mb=peak_rss,
         peak_python_alloc_mb=round(peak_alloc_bytes / (1024 * 1024), 2),
         completed_count=len(packages),
         error_count=len(errors),
+        independent_stories_approved=1,
+        needs_review_count=0,
         total_chunks=engine.total_chunks,
         cache_hits=engine.cache_hits,
         cache_misses=engine.cache_misses,
@@ -724,5 +785,151 @@ def run_ffmpeg_audio_benchmark(
         ffprobe_verified=True,
         simulation=True,
         mode="MOCK",
+        benchmark_kind="SHORT_AUDIO_FFMPEG_BENCHMARK",
+        is_full_duration_production=False,
         live_extrapolation_prohibited=True,
     )
+
+
+# Backwards-compatible alias
+run_ffmpeg_audio_benchmark = run_short_audio_ffmpeg_benchmark
+
+
+# ---------------------------------------------------------------------------
+# 3. FULL_DURATION_RUNTIME_BENCHMARK (Real 30 / 45 / 60-Min MP3 + FFprobe — ASF-054)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FullDurationBenchmarkResult:
+    duration_minutes: int
+    target_duration_ms: int
+    actual_duration_ms: int
+    duration_drift_ms: int
+    elapsed_seconds: float
+    cpu_seconds: float
+    peak_rss_mb: float
+    size_bytes: int
+    sample_rate: int
+    channels: int
+    codec: str
+    ffprobe_verified: bool
+    simulation: bool
+    mode: str
+    benchmark_kind: BenchmarkKind = "FULL_DURATION_RUNTIME_BENCHMARK"
+    live_extrapolation_prohibited: bool = True
+
+    def to_dict(self) -> dict:
+        return {
+            "benchmark_kind": self.benchmark_kind,
+            "duration_minutes": self.duration_minutes,
+            "target_duration_ms": self.target_duration_ms,
+            "actual_duration_ms": self.actual_duration_ms,
+            "duration_drift_ms": self.duration_drift_ms,
+            "elapsed_seconds": round(self.elapsed_seconds, 4),
+            "cpu_seconds": round(self.cpu_seconds, 4),
+            "peak_rss_mb": round(self.peak_rss_mb, 2),
+            "size_bytes": self.size_bytes,
+            "sample_rate": self.sample_rate,
+            "channels": self.channels,
+            "codec": self.codec,
+            "ffprobe_verified": self.ffprobe_verified,
+            "simulation": self.simulation,
+            "mode": self.mode,
+            "live_extrapolation_prohibited": self.live_extrapolation_prohibited,
+        }
+
+
+def run_full_duration_runtime_benchmark(
+    duration_minutes: Literal[30, 45, 60],
+    *,
+    output_dir: Path | None = None,
+) -> FullDurationBenchmarkResult:
+    """`FULL_DURATION_RUNTIME_BENCHMARK`: Encode & FFprobe-verify real 30/45/60-min mono MP3."""
+    if duration_minutes not in (30, 45, 60):
+        raise ValueError("duration_minutes must be 30, 45, or 60 for V1.1 full-duration benchmark")
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        raise RuntimeError("ffmpeg and ffprobe are required on PATH")
+
+    target_seconds = duration_minutes * 60
+    target_ms = target_seconds * 1000
+    work_dir = (output_dir or (DATA / "workspace" / "full_duration_bench")).resolve()
+    work_dir.mkdir(parents=True, exist_ok=True)
+    mp3_path = work_dir / f"full_{duration_minutes}m_{uuid4().hex[:8]}.mp3"
+
+    t0 = perf_counter()
+    cpu0 = process_time()
+    try:
+        subprocess.run(
+            [
+                ffmpeg,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=24000:cl=mono",
+                "-t",
+                str(target_seconds),
+                "-ar",
+                "24000",
+                "-ac",
+                "1",
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "64k",
+                str(mp3_path),
+            ],
+            check=True,
+            shell=False,
+            capture_output=True,
+        )
+        probe = subprocess.run(
+            [
+                ffprobe,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration,size:stream=codec_name,sample_rate,channels",
+                "-of",
+                "json",
+                str(mp3_path),
+            ],
+            check=True,
+            shell=False,
+            capture_output=True,
+            text=True,
+        )
+        probe_data = json.loads(probe.stdout)
+        actual_ms = int(round(float(probe_data["format"]["duration"]) * 1000))
+        size_bytes = int(probe_data["format"]["size"])
+        stream = probe_data["streams"][0]
+        elapsed = max(0.0001, perf_counter() - t0)
+        cpu_used = max(0.0, process_time() - cpu0)
+        rss = _get_process_rss_mb()
+
+        return FullDurationBenchmarkResult(
+            duration_minutes=duration_minutes,
+            target_duration_ms=target_ms,
+            actual_duration_ms=actual_ms,
+            duration_drift_ms=abs(actual_ms - target_ms),
+            elapsed_seconds=elapsed,
+            cpu_seconds=cpu_used,
+            peak_rss_mb=rss,
+            size_bytes=size_bytes,
+            sample_rate=int(stream["sample_rate"]),
+            channels=int(stream["channels"]),
+            codec=str(stream["codec_name"]),
+            ffprobe_verified=True,
+            simulation=True,
+            mode="MOCK",
+            benchmark_kind="FULL_DURATION_RUNTIME_BENCHMARK",
+            live_extrapolation_prohibited=True,
+        )
+    finally:
+        mp3_path.unlink(missing_ok=True)

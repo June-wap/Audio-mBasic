@@ -24,6 +24,9 @@ def test_benchmark_batch_5_10_20_audio_only(quantity: int, seed: int):
         data_root=DATA,
     )
 
+    assert result.benchmark_kind == "FIXTURE_BENCHMARK"
+    assert result.reference_story_reused_for_export_stress is True
+    assert result.independent_stories_approved + result.needs_review_count == quantity
     assert result.quantity == quantity
     assert result.simulation is True
     assert result.mode == "MOCK"
