@@ -6,6 +6,18 @@
 
 ---
 
+# Bàn giao Milestone 05 · Offline Release Candidate V1.1 (`integration/audio-only-v1.1`)
+
+- **Báo cáo Release Candidate:** `docs/RELEASE_CANDIDATE_REPORT.md`.
+- **Nhánh tích hợp:** `integration/audio-only-v1.1` (đã push lên `origin`, **chưa merge `main`**, **chưa phát hành chính thức**).
+- **Kết quả tổng hợp:**
+  - Agent A (`ab8ec1e`) đã tích hợp sạch + đóng finding `WAITING_APPROVAL`/`LIVE_CHECK`.
+  - `FE-GAP-001`..`FE-GAP-009`: **9/9 RESOLVED**, đồng bộ trong `docs/agents/FRONTEND_API_GAPS.md` và `docs/openapi_v1.1.json` (50 endpoints).
+  - `ASF-060..078`: Đã đối chiếu, kiểm thử thực tế `ASF-072` (business modes), `ASF-073` (Scheduler `START.bat` lifespan), `ASF-074` (Offline multi-DB backup/restore), `ASF-075` (Package ZIP + FFprobe + security/stale), `ASF-078` (230/230 PASSED + `npm run build` PASS).
+- **Cảnh báo:** Không gọi API trả phí, không merge `main`, **chưa tuyên bố LIVE production ready** (còn `ASF-027` và LIVE smoke test theo kế hoạch tại `docs/RELEASE_CANDIDATE_REPORT.md`).
+
+---
+
 # Bàn giao Integration Milestone 04 · Full Audio-Only V1.1 + Frontend (`integration/audio-only-v1.1`)
 
 - **Nhánh tích hợp chính thức:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).

@@ -1,5 +1,16 @@
 # Trạng thái ngày 13/12/2026
 
+## Milestone 05 · Offline Release Candidate V1.1 (`integration/audio-only-v1.1`, `ASF-072` → `ASF-078`)
+
+Hoàn tất **Phase 8 — Offline Release Candidate V1.1 (Audio-Only)** trên nhánh tích hợp `integration/audio-only-v1.1` (**chưa merge `main`**, **chưa phát hành chính thức**, **chưa tuyên bố LIVE production ready**). Báo cáo chi tiết tại `docs/RELEASE_CANDIDATE_REPORT.md`:
+
+- **Đồng bộ Agent A (`ab8ec1e`, `feature/story-quality-integration-handoff`):** Đã merge `--no-ff` (0 conflict) và xử lý finding mở `WAITING_APPROVAL` / `LIVE_CHECK` trong `backend/app/audio/service.py`.
+- **API Gaps (`FE-GAP-001`..`FE-GAP-009`):** 9/9 `RESOLVED`, đồng bộ đầy đủ giữa bảng tổng hợp và mô tả chi tiết trong `docs/agents/FRONTEND_API_GAPS.md` cùng `docs/openapi_v1.1.json` (50 endpoints).
+- **ASF-072..ASF-078:** Kiểm thử thực tế hành vi `manual/semi/auto` (`worker.py` không bypass Quality Gate, chỉ MOCK), Scheduler runtime qua `START.bat` + FastAPI lifespan, Offline Backup/Restore đa DB + artifacts + không lộ secret, Production Package ZIP qua pipeline thật + FFprobe + chống corrupt/path-traversal/stale, và đồng bộ toàn bộ findings `ASF-060..078`.
+- **Kiểm thử (ASF-078):** `npm run build` **PASSED** (`2.45s`, 0 lỗi, 0 warning); **230/230 tests PASSED** (0 fail, 0 skipped).
+
+---
+
 ## Integration Milestone 04 & 05 Final · ASF-067 đến ASF-071 (`integration/audio-only-v1.1`)
 
 Hoàn tất **Milestone 04 & 05 Final Integration** trên nhánh tích hợp chính thức `integration/audio-only-v1.1` (xác nhận `b4940f5` và `2585652` đã là ancestor của `20f6a59`, không merge lặp; **không merge `main`**, **không gọi API trả phí**, **không tạo video**):

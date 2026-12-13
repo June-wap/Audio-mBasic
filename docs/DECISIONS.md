@@ -1,4 +1,11 @@
 # Quyết định
+## Milestone 05 · Offline Release Candidate V1.1 (`integration/audio-only-v1.1`, `ASF-072` → `ASF-078`)
+
+- **ASF-072 (Auto Mode Policy):** Chế độ `auto` trong `backend/app/worker.py` chỉ áp dụng cho `story_mock`, bắt buộc vượt qua đầy đủ 11 điều kiện `quality.gate()` (tuyệt đối không bỏ qua hoặc hạ ngưỡng khi trùng lặp) và chỉ enqueue `mode="MOCK"`, `live_approved=False`.
+- **ASF-075 (Strict Package Integrity):** `GET /api/v1/stories/{sid}/package.zip` từ chối `409 Conflict` ngay khi phát hiện path traversal, thiếu artifact hoặc sai SHA-256; không đánh dấu `package_status = "COMPLETED"` nếu thiếu thành phẩm bắt buộc hoặc approval bị stale; nhúng `checksums.json` vào ZIP và loại trừ tuyệt đối `.mp4`.
+- **ASF-076/077 (Finding Traceability):** Bảo toàn nguyên vẹn ý nghĩa các mã finding `ASF-060..066` do Supervisor ban hành và đối chiếu riêng `ASF-067..078` cùng `FE-GAP-001..009`.
+- **Ephemeral Port cho UI E2E:** Chuyển `tests/e2e/test_audio_only_v11_ui.py` từ port cố định `8003` sang ephemeral port để tránh đụng socket `[WinError 10048]` trên Windows và CI.
+
 ## Integration Milestone 04 & 05 Final (`integration/audio-only-v1.1`, `ASF-067` → `ASF-071`)
 
 - **Baseline History Integrity:** Xác nhận `b4940f5` (Agent D) và `2585652` (Agent E) đã là ancestor của `20f6a59`; không merge lặp.

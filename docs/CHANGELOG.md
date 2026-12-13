@@ -1,4 +1,7 @@
 # 13/12/2026
+## Milestone 05 · Offline Release Candidate V1.1 (ASF-072 đến ASF-078)
+Hợp nhất `--no-ff` bàn giao Agent A (`ab8ec1e`) và sửa finding `WAITING_APPROVAL`/`LIVE_CHECK` trong `backend/app/audio/service.py`. Hoàn thiện hành vi runtime thực tế cho `manual/semi/auto` (`ASF-072`), kiểm thử Scheduler tự khởi động & dispatch qua `START.bat` + lifespan (`ASF-073`), Offline Backup/Restore đa DB + artifacts (`ASF-074`), làm cứng Production Package ZIP kiểm tra SHA-256/path traversal/stale + FFprobe (`ASF-075`), đồng bộ `FE-GAP-001..009` (`RESOLVED`) & `ASF-060..078`, chuyển `test_audio_only_v11_ui.py` sang ephemeral port, xuất `docs/RELEASE_CANDIDATE_REPORT.md` và `docs/openapi_v1.1.json` (50 endpoints). Tổng kiểm thử: **230/230 PASSED** và `npm run build` PASS.
+
 ## Integration Milestone 04 & 05 Final · ASF-067 đến ASF-071 & FE-GAP-001..009
 Gắn `SchedulerRuntime` vào FastAPI `lifespan` với real queue dispatcher (ASF-068), đóng toàn bộ `FE-GAP-001` đến `FE-GAP-009` (`/system/diagnostics`, `/system/backup` đồng bộ multi-DB, `/system/logs` có redaction, `P12`/`P13` prompts, `/voices/{id}/preview`, `/audio/estimate`, `/stories/{sid}/package.zip`, `/stories?limit=&offset=`), xuất `docs/openapi_v1.1.json` (50 paths), xác minh clean-room `90e70cf` (**220 tests collected**, `uv sync --frozen`, `npm ci`, `npm run build` `3.17s`), gia cố wait button trong `test_audio_only_v11_ui.py`, và cập nhật đủ 6 tài liệu quản trị kèm LIVE Smoke Test Plan.
 
