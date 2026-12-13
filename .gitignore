@@ -12,6 +12,13 @@ workspace/
 outputs/
 .env*
 !.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+credentials*.json
+secrets*.json
+.ruff_cache/
 *.log
 *.sqlite*
 test-results/

@@ -1,6 +1,8 @@
-# AI Story Factory · Phase 1
+# AI Story Factory · Phase 2
 
-Ứng dụng web tiếng Việt chạy trên Windows cho một người tại máy cục bộ. Phiên bản này kiểm tra quy trình điều phối bằng dữ liệu mô phỏng. Chưa viết truyện, tổng hợp giọng, tạo phụ đề hay dựng video. Không nhập khóa hoặc nội dung bí mật. Không có yêu cầu tới dịch vụ AI và không đăng lên nền tảng.
+Ứng dụng web tiếng Việt chạy trên Windows cho một người tại máy cục bộ. Hàng đợi sản xuất vẫn mô phỏng. Màn hình **Nhà cung cấp AI** hỗ trợ thử thủ công MOCK hoặc LIVE. Chưa có quy trình viết truyện thật, TTS, phụ đề hay dựng video. Không đăng lên nền tảng.
+
+Nếu nâng cấp từ Phase 1, chạy STOP.bat, BACKUP.bat rồi INSTALL.bat để đồng bộ thư viện và nâng DB lên 002. Đọc [hướng dẫn AI Gateway](docs/AI_GATEWAY.md) trước khi bật LIVE. LIVE có thể phát sinh phí. Ba tài liệu nguồn trong docs/ là bản chính thức. Bản ở thư mục gốc được giữ nguyên để tham chiếu.
 
 ## Chạy trên máy này
 
@@ -19,7 +21,7 @@ Cấu hình tùy chọn trong .env.example. Đặt biến bằng lệnh set tron
 
 - data/database/asf.sqlite dùng WAL. data/workspace lưu JSON theo phiên bản. Không thay đổi thủ công.
 - Chạy BACKUP.bat để tạo thư mục mới trong data/backups. Chỉ dùng bản có thông báo Backup OK. Bản sao dùng SQLite backup API và kiểm tra SHA-256 các tệp đã đăng ký. Nên lưu thêm bản sao ở ổ khác.
-- Để thử phục hồi, dừng ASF, tạo thư mục dữ liệu **mới**, đặt asf.sqlite từ bản sao vào thư mục con database, chép workspace cùng cấp với database nếu có. Đặt ASF_DATA tới thư mục mới rồi chạy START.bat. Giữ nguyên dữ liệu cũ đến khi kiểm tra xong. Quy trình phục hồi thủ công chưa nghiệm thu.
+- Để thử phục hồi, dừng ASF, tạo thư mục dữ liệu **mới**, đặt asf.sqlite từ bản sao vào thư mục con database, chép workspace cùng cấp với database nếu có. Đặt ASF_DATA tới thư mục mới rồi chạy START.bat. Giữ nguyên dữ liệu cũ đến khi kiểm tra xong. Đã kiểm thử trên DB mô phỏng. Khóa nằm ngoài bản sao. Bản phục hồi trên cùng tài khoản Windows có thể vẫn tham chiếu khóa đang dùng.
 
 ## Kiểm thử và xử lý lỗi
 

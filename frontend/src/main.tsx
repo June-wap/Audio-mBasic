@@ -19,6 +19,7 @@ import {
   Inbox,
 } from "lucide-react";
 import "./style.css";
+import Providers from "./Providers";
 
 type Job = {
   id: string;
@@ -74,6 +75,7 @@ async function api(path: string, data?: object, key?: string) {
 }
 
 function App() {
+  const [ai, setAI] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [selected, select] = useState("");
   const [events, log] = useState<Entry[]>([]);
@@ -177,13 +179,21 @@ function App() {
             </i>
             AI Story Factory
           </strong>
+          <button
+            className="outlineBtn"
+            disabled={!ready}
+            onClick={() => setAI(!ai)}
+          >
+            {ai ? "Phòng sản xuất" : "Nhà cung cấp AI"}
+          </button>
           <span className="flex gap-2 items-center">
             <b className={ready ? "online" : ""} />
             {ready ? "API cục bộ" : "Đang kết nối API"}
           </span>
         </div>
       </header>
-      <main className="wrap">
+      {ai && <Providers api={api} />}
+      <main className="wrap" hidden={ai}>
         <section className="hero">
           <div className="wave" aria-hidden>
             {Array.from({ length: 103 }, (_, i) => (

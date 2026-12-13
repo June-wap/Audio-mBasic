@@ -50,6 +50,8 @@ def start():
         msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         STOP.unlink(missing_ok=True)
         command.upgrade(Config("alembic.ini"), "head")
+        from backend.app.ai.gateway import recover_pending
+        recover_pending()
         children = []
         try:
             api = subprocess.Popen(

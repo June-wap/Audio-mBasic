@@ -1,5 +1,6 @@
 # Trạng thái ngày 13/12/2026
+Nhánh feature/phase-2-ai-gateway xuất phát từ 7460c03, chờ review. Chưa merge. Nguồn yêu cầu chính thức nằm trong docs/. Phase 0–1 có kết quả kiểm thử nội bộ, chưa nghiệm thu độc lập.
 
-Phase 0 và phạm vi nền tảng Phase 1 đạt tiêu chí trong TASKS.md. Kho mã nguồn [June-wap/Audio-mBasic](https://github.com/June-wap/Audio-mBasic) dùng nhánh main. Bản 0.1 đã cài trong dự án. Chạy START.bat để mở. Build đạt và 14 test qua, còn một cảnh báo thư viện kiểm thử.
+Phase 2 đã triển khai adapter, registry, định tuyến, lưu khóa Windows, ngân sách, sổ token và giao diện tiếng Việt. Hàng đợi vẫn chạy MOCK. Cơ sở dữ liệu cục bộ đã sao lưu và nâng lên 002. Build và 37 bài kiểm thử cục bộ đạt. Xem TEST_REPORT.md và AI_GATEWAY.md.
 
-Ứng dụng hiện chỉ tạo kế hoạch mô phỏng và JSON. Chưa nghiệm thu V1, chưa có AI thật, kiểm duyệt, media, lịch, các màn quản trị chuyên biệt hay benchmark. Bước kế tiếp là Phase 2 theo HANDOFF.md.
+Chưa thử dịch vụ thật, giá thực tế hoặc nghiệm thu V1. Chưa triển khai Phase 3–9. Không tự chuyển phase hay merge trước khi được duyệt.

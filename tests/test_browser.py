@@ -47,6 +47,24 @@ def test_studio():
             assert '"simulation":true' in result.value.path().read_text("utf-8")
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth") <= 390
+            page.get_by_role("button", name="Nhà cung cấp AI").click()
+            page.get_by_label("Bật mô phỏng").check()
+            page.get_by_role("button", name="Lưu cấu hình").click()
+            page.get_by_role("button", name="Kiểm tra kết nối").click(timeout=5000)
+            expect(page.get_by_text("MOCK sẵn sàng trên máy.")).to_be_visible()
+            page.get_by_label("ID model").fill("local-test")
+            page.get_by_role("button", name="Lưu model").click()
+            page.get_by_label("Mã tác vụ").fill("P01")
+            page.get_by_role("button", name="Lưu tuyến").click()
+            page.get_by_label("Nội dung thử").fill("Thử nghiệm")
+            page.get_by_role("button", name="Chạy MOCK").click(timeout=5000)
+            expect(page.locator(".gateway pre")).to_contain_text('"simulation": true')
+            expect(page.locator(".ledger tbody")).to_contain_text("local-test")
+            page.get_by_role("button", name="OpenAI", exact=True).click()
+            expect(page.get_by_label("API Key")).to_have_attribute("type", "password")
+            expect(page.get_by_role("button", name="Kiểm tra kết nối")).to_be_disabled()
+            assert page.evaluate("localStorage.length") == 0
+            assert page.evaluate("document.documentElement.scrollWidth") <= 390
             assert not errors
             browser.close()
     finally:

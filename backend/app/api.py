@@ -10,6 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from . import queue
+from .ai.api import router
+from .ai.contracts import Fault
 from .db import ROOT, transaction
 from .mock import Batch
 
@@ -17,14 +19,20 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 prefix = "/api/v1"
 session = secrets.token_hex(32)
 csrf = secrets.token_hex(32)
+app.include_router(router, prefix=prefix)
 
 
-def error(status, code, message):
+@app.exception_handler(Fault)
+async def ai_error(_, exc):
+    return error(exc.status, exc.code, str(exc), exc.code in ("http_429", "rate_limit"))
+
+
+def error(status, code, message, retryable=None):
     return JSONResponse(
         dict(
             code=code,
             message=message,
-            retryable=status >= 500,
+            retryable=status >= 500 if retryable is None else retryable,
             correlation_id=uuid4().hex,
         ),
         status_code=status,
@@ -59,6 +67,10 @@ async def guard(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def invalid(_, exc):
+    if _.url.path.startswith(("/api/v1/providers", "/api/v1/generate")):
+        return error(
+            422, "validation", "Kiểm tra thông số AI và JSON Schema nội tuyến."
+        )
     return error(
         422,
         "validation",

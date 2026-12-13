@@ -21,5 +21,16 @@ def migrate():
 @pytest.fixture(autouse=True)
 def clean(migrate):
     with engine.begin() as conn:
-        for table in ("events", "steps", "artifacts", "jobs", "stories", "batches"):
+        for table in (
+            "usage",
+            "routes",
+            "models",
+            "providers",
+            "events",
+            "steps",
+            "artifacts",
+            "jobs",
+            "stories",
+            "batches",
+        ):
             conn.exec_driver_sql("DELETE FROM " + table)

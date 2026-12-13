@@ -1,5 +1,11 @@
 # Lộ trình và điều kiện nghiệm thu
-Ngày 13/12/2026 đã đạt mốc 0 và 1 trong phạm vi mô phỏng. Các mốc 2–9 chưa triển khai.
+Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 đã triển khai và kiểm thử offline, chờ review. Phase 3–9 chưa triển khai.
+
+- [x] Workflow Windows, thử phục hồi, ghi nhận cảnh báo TestClient.
+- [x] Gateway, hai adapter LIVE và MOCK, vault, ngân sách, định tuyến, UI, hồi quy.
+- [ ] Đối chiếu kết quả CI trên GitHub và nghiệm thu độc lập.
+- [ ] Thử kết nối LIVE và kiểm tra usage thực tế khi chủ máy cho phép. Không cần khóa để chạy test.
+
 |Phase|Bàn giao|Kiểm thử để chuyển mốc|
 |---|---|---|
 |0|Kiểm kê tài liệu, máy, repo|Xác nhận Python 3.12 và thử H264 thực|

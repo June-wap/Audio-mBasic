@@ -1,0 +1,22 @@
+name: ASF checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+      - run: uv sync --frozen --python 3.12
+      - run: npm.cmd --prefix frontend ci --no-audit --no-fund
+      - run: npm.cmd --prefix frontend run build
+      - run: .\.venv\Scripts\python.exe -m pytest -q
