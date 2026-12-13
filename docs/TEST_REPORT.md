@@ -1,8 +1,8 @@
 # Kiểm thử
 ## Integration Milestone 01 · Audio-Only V1.1 · 13/12/2026
 
-- **Tổng hợp kiểm thử Python trên nhánh `integration/audio-only-v1.1`:** **124/124 PASSED** (0 fail, còn 1 cảnh báo `StarletteDeprecationWarning` đã ghi nhận từ Phase 1):
-  - Hồi quy Phase 1–4 (`test_gateway.py`, `test_story.py`, `test_quality.py`, `test_restore.py`, `test_core.py` không gọi `.bat`): **73/73 PASSED** trong 113,13s.
+- **Tổng hợp kiểm thử Python trên nhánh `integration/audio-only-v1.1` (chạy trọn bộ trong 1 lượt):** **127/127 PASSED** trong `727,86s` (0 fail, 0 error, còn 1 cảnh báo `StarletteDeprecationWarning` đã ghi nhận từ Phase 1):
+  - Hồi quy Phase 1–4 (`test_core.py` gồm `test_kill_recovery_sse_backup` + `BACKUP.bat`, `test_gateway.py`, `test_story.py`, `test_quality.py`, `test_restore.py`, `test_browser.py` Playwright Edge qua `START.bat`/`STOP.bat`): **76/76 PASSED**.
   - Contract V1.1 (`tests/contract/test_story_quality_audio_contract.py`): **24/24 PASSED** (Story ↔ Quality ↔ Audio entry gate, AudioManifestV11, Unified Production Status, DDL 006, SCOPE V1.1).
   - Phase 5 Unit/Pipeline (`test_tts_providers.py`, `test_audio_pipeline.py`, `test_subtitles.py`): **20/20 PASSED**.
   - End-to-End Integration (`tests/test_audio_integration_e2e.py`): **7/7 PASSED**:
@@ -13,8 +13,8 @@
     5. Concurrent audio runs (2 giọng chạy song song trong hàng đợi) + SCOPE-001 (`/api/v1/batches` không yêu cầu video).
     6. CRUD `VoiceProfile` (`/api/v1/voices`).
     7. Migration `005 → 006` trên DB có sẵn truyện/job kèm SQLite Online Backup API, `PRAGMA integrity_check == ok`, `PRAGMA foreign_key_check == []`, và xác minh bản backup khôi phục sạch.
-- **Frontend build:** `npm.cmd --prefix frontend run build` (`tsc --noEmit && vite build`) **PASSED** (5,67s, 0 lỗi).
-- **Ghi chú môi trường worktree:** 3 test gọi trực tiếp `START.bat`/`STOP.bat`/`BACKUP.bat` (`test_browser.py`, `test_kill_recovery_sse_backup`) không chạy trong worktree cô lập do không chia sẻ `.venv`/port với workspace Phase 4; sẽ chạy đầy đủ trong GitHub Actions Windows CI (đã bổ sung bước cài đặt FFmpeg/FFprobe vào `.github/workflows/checks.yml`).
+- **Frontend build:** `npm run build` (`tsc --noEmit && vite build`) **PASSED** (`2,62s`, 0 lỗi; đã tích hợp `Audio.tsx` kèm tiến độ từng segment, audio player, tải MP3/WAV/SRT/ASS, nhãn MOCK/LIVE, chi phí).
+- **CI Windows:** Đã bổ sung bước cài đặt & xác minh `ffmpeg`/`ffprobe` vào `.github/workflows/checks.yml` để khắc phục lỗi CI Windows run `49108128587`.
 - **Tuyên bố MOCK/LIVE:** Không gọi bất kỳ API trả phí nào; kết quả kiểm thử dùng `MockTTSProvider` cục bộ (`cost_microusd=0`, `simulation=true`) — **không tuyên bố sản phẩm LIVE đã sẵn sàng**.
 
 ## Phase 4 · Quality Engine MOCK · 13/12/2026

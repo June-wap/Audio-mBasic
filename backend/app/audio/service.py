@@ -22,6 +22,7 @@ from backend.app.audio.normalizer import VietnameseTextNormalizer
 from backend.app.audio.processor import ProcessedSegment
 from backend.app.audio.segmenter import AudioSegmenter
 from backend.app.db import DATA, transaction
+from backend.app.story.binding import approved_binding
 from backend.app.subtitles.engine import SubtitleEngine
 from backend.app.subtitles.exporters import ASSStyleConfig, export_ass, export_srt
 from backend.app.tts.base import BaseTTSProvider
@@ -115,6 +116,8 @@ def _atomic_write_bytes(path: Path, data: bytes) -> None:
 def _voice_settings_sha256(voice: dict[str, Any]) -> str:
     options = voice.get("options") if isinstance(voice.get("options"), dict) else json.loads(voice.get("options_json") or "{}")
     payload = {
+        "cache_key_version": "v2",
+        "model": voice.get("model") or "mock-vi-v1",
         "language": voice.get("language", "vi-VN"),
         "speaking_rate": round(float(voice.get("speaking_rate", 1.0)), 4),
         "pitch": round(float(voice.get("pitch", 0.0)), 4),
@@ -344,83 +347,24 @@ def verify_approval_gate(
     expected_binding: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """
-    Tier-2 Approval Entry Gate (docs/API_CONTRACT.md §3.2).
-    Executed at Enqueue, Worker Claim, and Pre-Publish inside BEGIN IMMEDIATE.
-    Returns (script_binding, parsed_full_script_json).
+    Unified Tier-2 Approval Entry Gate (ASF-040).
+    Delegates verification to backend.app.story.binding.approved_binding() inside the
+    caller's transaction so Enqueue, Worker Claim, and Pre-Publish share one source of truth.
     """
-    story = q(
-        "SELECT id, title, script_version, approved_script_id, stale_from FROM stories WHERE id=?",
-        story_id,
-    ).first()
+    story = q("SELECT id FROM stories WHERE id=?", story_id).first()
     if not story:
         raise Fault("not_found", "Không tìm thấy truyện.", 404)
-    if not story["approved_script_id"]:
-        raise Fault("approval_gate", "Kịch bản chưa được phê duyệt.", 409)
-    if story["stale_from"] is not None:
-        raise Fault("approval_gate", "Kịch bản đã bị sửa, cần kiểm duyệt và duyệt lại.", 409)
-    if story["script_version"] != script_version:
-        raise Fault(
-            "version_mismatch",
-            f"Phiên bản kịch bản hiện tại là v{story['script_version']}, không khớp v{script_version}.",
-            409,
-        )
 
-    qrun = q("SELECT stage, version FROM quality_runs WHERE story_id=?", story_id).first()
-    if not qrun or qrun["stage"] != "READY" or qrun["version"] != script_version:
-        raise Fault("approval_gate", "Kịch bản chưa đạt Quality Gate READY.", 409)
-
-    approved = q(
-        "SELECT id, story_id, kind, version, path, sha256 FROM artifacts WHERE id=?",
-        story["approved_script_id"],
-    ).first()
-    if (
-        not approved
-        or approved["story_id"] != story_id
-        or approved["kind"] != "full_script.json"
-        or approved["version"] != script_version
-    ):
-        raise Fault("approval_gate", "Artifact phê duyệt không khớp phiên bản kịch bản.", 409)
-
-    txt = q(
-        "SELECT id, path, sha256 FROM artifacts WHERE story_id=? AND kind='full_script.txt' AND version=?",
+    binding = approved_binding(
+        q,
         story_id,
         script_version,
-    ).first()
-    if not txt:
-        raise Fault("approval_gate", "Thiếu tệp full_script.txt của phiên bản đã duyệt.", 409)
-
-    raw_by_id: dict[str, bytes] = {}
-    for art in (approved, txt):
-        p = (DATA / art["path"]).resolve()
-        if not p.is_relative_to(DATA) or not p.is_file():
-            raise Fault("approval_gate", "Thiếu tệp kịch bản đã duyệt trên đĩa.", 409)
-        raw = p.read_bytes()
-        if hashlib.sha256(raw).hexdigest() != art["sha256"]:
-            raise Fault("checksum_mismatch", "Checksum tệp kịch bản không khớp.", 409)
-        raw_by_id[art["id"]] = raw
-
-    script_doc = json.loads(raw_by_id[approved["id"]].decode("utf-8"))
-    is_mock_script = script_doc.get("simulation") is True or script_doc.get("mode") == "MOCK"
-    if requested_mode == "LIVE" and is_mock_script:
-        raise Fault(
-            "mode_mismatch",
-            "Không được dùng phê duyệt MOCK để chạy LIVE TTS.",
-            409,
-        )
-
-    binding = {
-        "story_id": story_id,
-        "script_version": script_version,
-        "approved_script_id": approved["id"],
-        "script_sha256": txt["sha256"],
-        "full_script_json_sha256": approved["sha256"],
-    }
-    if expected_binding is not None and binding != expected_binding:
-        raise Fault(
-            "binding_invalidated",
-            "Kịch bản đã thay đổi trong lúc tạo audio.",
-            409,
-        )
+        mode=requested_mode,
+        expected=expected_binding,
+    )
+    art = q("SELECT path FROM artifacts WHERE id=?", binding["approved_script_id"]).first()
+    path = (DATA / art["path"]).resolve()
+    script_doc = json.loads(path.read_bytes().decode("utf-8"))
     return binding, script_doc
 
 
@@ -429,7 +373,9 @@ def enqueue_audio_run(
     req: AudioRunRequest,
     idempotency_key: str,
 ) -> dict[str, Any]:
-    req_hash = _sha256_str(_canonical_json(req.model_dump(mode="json")))
+    req_hash = _sha256_str(
+        _canonical_json({"story_id": story_id, "payload": req.model_dump(mode="json")})
+    )
     now = time.time()
 
     with transaction(write=True) as q:
@@ -437,8 +383,8 @@ def enqueue_audio_run(
 
         existing = q("SELECT * FROM audio_runs WHERE request_key=?", idempotency_key).first()
         if existing:
-            if existing["request_hash"] and existing["request_hash"] != req_hash:
-                raise Fault("conflict", "Idempotency-Key đã dùng với nội dung khác.", 409)
+            if existing["story_id"] != story_id or existing["request_hash"] != req_hash:
+                raise Fault("conflict", "Idempotency-Key đã dùng cho truyện hoặc nội dung khác.", 409)
             return _format_enqueue_response(dict(existing))
 
         binding, _ = verify_approval_gate(q, story_id, req.script_version, req.mode)

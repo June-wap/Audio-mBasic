@@ -476,3 +476,84 @@ def test_migration_005_to_006_with_existing_data_and_backup_restore(tmp_path: Pa
     assert bak_check.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert bak_check.execute("SELECT title FROM stories WHERE id='s1'").fetchone()[0] == "Truyện cũ 005"
     bak_check.close()
+
+
+def test_asf038_cache_model_change_asf039_idempotency_and_asf040_unified_gate() -> None:
+    from backend.app.ai.contracts import Fault
+    from backend.app.audio.cache import AudioCache
+    from backend.app.tts import TTSRequest
+
+    # --- ASF-038: Changing model with same provider, voice_id, and text MUST cache miss ---
+    v1 = {"provider": "mock_tts", "model": "mock-vi-v1", "voice_id": "vi-VN-mock-01", "language": "vi-VN", "speaking_rate": 1.0, "pitch": 0.0, "sample_rate": 24000, "options": {}}
+    v2 = {**v1, "model": "mock-vi-v2"}
+    s1 = audio_service._voice_settings_sha256(v1)
+    s2 = audio_service._voice_settings_sha256(v2)
+    assert s1 != s2
+    text_hash = "a" * 64
+    k1 = audio_service._chunk_cache_key(text_hash, {**v1, "settings_sha256": s1})
+    k2 = audio_service._chunk_cache_key(text_hash, {**v2, "settings_sha256": s2})
+    assert k1 != k2
+
+    cache = AudioCache(DATA / "audio_cache")
+    req_m1 = TTSRequest(text="Cùng văn bản kiểm tra đổi model.", provider="mock", model="mock-vi-v1", voice_id="vi-VN-mock-01")
+    req_m2 = req_m1.model_copy(update={"model": "mock-vi-v2"})
+    res_m1 = MockTTSProvider(duration_scale=0.02).synthesize(req_m1)
+    cache.put(req_m1, audio_bytes=res_m1.audio_bytes, duration_ms=res_m1.duration_ms)
+    assert cache.get(req_m1) is not None
+    assert cache.get(req_m2) is None
+
+    # --- ASF-039: Two different stories using the same Idempotency-Key MUST return 409 ---
+    client, headers = _client()
+    sid1, _ = _create_approved_story(client, headers, "asf039-story-1", seed=601)
+    # Create second story (even before quality approval, idempotency conflict must reject before returning sid1's run)
+    res2 = client.post(
+        "/api/v1/story-batches",
+        headers={**headers, "Idempotency-Key": "asf039-story-2"},
+        json={"quantity": 1, "duration": 30, "seed": 602},
+    )
+    sid2 = res2.json()["story_ids"][0]
+    voices = client.get("/api/v1/voices").json()
+
+    shared_key = "asf039-shared-idem-key"
+    r1 = client.post(
+        f"/api/v1/stories/{sid1}/audio",
+        headers={**headers, "Idempotency-Key": shared_key},
+        json={"script_version": 1, "voice_profile_id": voices[0]["id"], "mode": "MOCK"},
+    )
+    assert r1.status_code == 202
+    run1_id = r1.json()["audio_run_id"]
+
+    # Same key on different story MUST return 409 conflict, never sid1's audio_run_id
+    r2 = client.post(
+        f"/api/v1/stories/{sid2}/audio",
+        headers={**headers, "Idempotency-Key": shared_key},
+        json={"script_version": 1, "voice_profile_id": voices[0]["id"], "mode": "MOCK"},
+    )
+    assert r2.status_code == 409
+    assert r2.json()["code"] == "conflict"
+
+    # Same key on same story with different voice payload MUST also return 409 conflict
+    r3 = client.post(
+        f"/api/v1/stories/{sid1}/audio",
+        headers={**headers, "Idempotency-Key": shared_key},
+        json={"script_version": 1, "voice_profile_id": voices[1]["id"], "mode": "MOCK"},
+    )
+    assert r3.status_code == 409
+    assert r3.json()["code"] == "conflict"
+
+    # Same key on same story with exact same payload returns original run_id
+    r4 = client.post(
+        f"/api/v1/stories/{sid1}/audio",
+        headers={**headers, "Idempotency-Key": shared_key},
+        json={"script_version": 1, "voice_profile_id": voices[0]["id"], "mode": "MOCK"},
+    )
+    assert r4.status_code == 202
+    assert r4.json()["audio_run_id"] == run1_id
+
+    # --- ASF-040: Unified Approval Gate rejects unknown/non-LIVE mode for LIVE audio ---
+    with transaction() as q:
+        with pytest.raises(Fault) as exc_live:
+            audio_service.verify_approval_gate(q, sid1, 1, requested_mode="LIVE")
+        assert exc_live.value.code == "mode_mismatch"
+        assert exc_live.value.status == 409
+
