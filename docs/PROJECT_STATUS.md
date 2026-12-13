@@ -1,5 +1,18 @@
 # Trạng thái ngày 13/12/2026
 
+## Integration Milestone 03 · Full Audio-Only V1.1 & Automation (`integration/audio-only-v1.1`)
+
+Hoàn tất **Integration Milestone 02 & 03** trên nhánh tích hợp chính thức `integration/audio-only-v1.1` (giữ `feature/core-integration` làm nhánh Architecture & Contract; **chưa merge `main`**, **chưa tuyên bố LIVE production ready**):
+
+- **ASF-037 → ASF-042:** Đã xác minh & đóng toàn bộ (Story & Quality LIVE `4a05a6a`, TTS cache key `v2` + `model`, Idempotency theo `story_id + payload`, Unified Approval Gate qua `approved_binding()`, Windows CI `ffmpeg 7.1.1` + `GITHUB_PATH`, full launcher & Playwright regression).
+- **ASF-043 → ASF-051 (Automation Integration):** Đã merge `--no-ff` bản hardening của Agent D (`139af8c`, 0 conflict) vào `integration/audio-only-v1.1`, mount `/api/v1/automation/schedules*` vào `backend/app/api.py`, xác minh `RuntimeAudioAdapter` gọi trực tiếp `backend.app.audio.service` (không dùng Audio Fixture trong production runtime), giữ duy nhất một migration `006_audio.py` (Scheduler dùng SQLite WAL riêng tại `DATA/automation/scheduler.sqlite`).
+- **ASF-052 (Clean Baseline):** Đã audit và commit sạch 2 thay đổi ASF-038 (`backend/app/tts/contracts.py`, `tests/test_audio_pipeline.py`) tại `2801448`; trạng thái working tree hoàn toàn sạch.
+- **ASF-053 (Full Collection & Execution):** `pytest --collect-only -q` thu thập đủ **199 tests** (không mất bất kỳ test nào từ `4a05a6a` hay các phase trước); chạy trọn bộ trong 1 lượt không loại trừ đạt **199/199 PASSED** (`751,61s`). `npm run build` đạt (`5,71s`).
+- **Frontend Handoff (Agent E):** Đã ban hành hợp đồng API, schema, state machine và phân định quyền sở hữu Frontend tại `docs/agents/AGENT_E_FRONTEND_HANDOFF.md`.
+- **Tuyên bố:** Không gọi API trả phí; không có video (Phase 6 `REMOVED_FROM_SCOPE`); **chưa nghiệm thu LIVE production**.
+
+---
+
 ## Integration Milestone 02 · Audio-Only V1.1 (`integration/audio-only-v1.1`)
 
 Hoàn tất xử lý toàn bộ review findings **ASF-037 đến ASF-042** trên nhánh tích hợp `integration/audio-only-v1.1` (chưa merge `main`, chờ Project Owner phê duyệt):

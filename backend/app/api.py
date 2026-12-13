@@ -1,6 +1,11 @@
 import asyncio
 import json
 import secrets
+import shutil
+import sqlite3
+import time
+from hashlib import sha256
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi import FastAPI, Header, Request, Response
@@ -12,12 +17,15 @@ from starlette.exceptions import HTTPException
 from . import queue
 from .ai.api import router
 from .audio.api import router as audio_router
+from .audio import service as audio_service
 from .audio.contracts import AudioPipelineError
 from .automation.api import router as automation_router
+from .automation.exporter import build_p13_metadata
 from .story.api import router as story_router, export as story_export
+from .story import storage as story_storage
 from .ai.contracts import Fault
 from .tts.contracts import TTSFault
-from .db import ROOT, transaction
+from .db import DATA, ROOT, transaction
 from .mock import Batch
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -210,6 +218,202 @@ def stream(job: str, last_event_id: int = Header(0)):
             await asyncio.sleep(0.6)
 
     return StreamingResponse(events(), media_type="text/event-stream")
+
+
+@app.get(prefix + "/system/diagnostics")
+def system_diagnostics():
+    db_ok = False
+    journal_mode = "unknown"
+    schema_revision = "unknown"
+    try:
+        with transaction() as q:
+            chk = q("PRAGMA integrity_check").first()
+            db_ok = bool(chk and chk[0] == "ok")
+            jm = q("PRAGMA journal_mode").first()
+            journal_mode = str(jm[0]) if jm else "unknown"
+            rev = q("SELECT version_num FROM alembic_version LIMIT 1").first()
+            schema_revision = str(rev[0]) if rev else "unknown"
+    except Exception:
+        db_ok = False
+    try:
+        free_bytes = shutil.disk_usage(DATA).free
+    except OSError:
+        free_bytes = 0
+    return {
+        "app_version": "1.1.0",
+        "scope": "audio_only",
+        "database": {
+            "status": "ok" if db_ok else "error",
+            "journal_mode": journal_mode,
+            "schema_revision": schema_revision,
+        },
+        "ffmpeg": {
+            "available": bool(shutil.which("ffmpeg")),
+            "ffprobe_available": bool(shutil.which("ffprobe")),
+        },
+        "storage": {
+            "free_bytes": free_bytes,
+            "data_dir_ready": DATA.exists(),
+        },
+        "worker": {
+            "mode": "local_background",
+            "concurrency": 1,
+        },
+    }
+
+
+def _backups_dir() -> Path:
+    d = DATA / "backups"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+@app.get(prefix + "/system/backups")
+def list_system_backups():
+    bdir = _backups_dir()
+    items = []
+    for p in sorted(bdir.glob("asf-backup-*.sqlite"), key=lambda x: x.stat().st_mtime, reverse=True):
+        stat = p.stat()
+        items.append(
+            {
+                "filename": p.name,
+                "size_bytes": stat.st_size,
+                "created_at": stat.st_mtime,
+                "sha256": sha256(p.read_bytes()).hexdigest(),
+            }
+        )
+    return {"backups": items}
+
+
+@app.post(prefix + "/system/backup", status_code=201)
+def create_system_backup():
+    db_file = DATA / "asf.sqlite"
+    if not db_file.is_file():
+        raise Fault("missing", "Không tìm thấy tệp cơ sở dữ liệu SQLite.", 404)
+    bdir = _backups_dir()
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    target = bdir / f"asf-backup-{stamp}-{uuid4().hex[:6]}.sqlite"
+    src = sqlite3.connect(str(db_file), timeout=10.0)
+    dst = sqlite3.connect(str(target))
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    raw = target.read_bytes()
+    return {
+        "filename": target.name,
+        "size_bytes": len(raw),
+        "created_at": target.stat().st_mtime,
+        "sha256": sha256(raw).hexdigest(),
+    }
+
+
+@app.post(prefix + "/system/restore")
+def restore_system_backup():
+    raise Fault(
+        "restore_requires_offline_cli",
+        "Restore qua HTTP bị khóa vì an toàn dữ liệu. Hãy chạy STOP.bat và dùng quy trình restore CLI offline.",
+        409,
+    )
+
+
+@app.get(prefix + "/stories/{sid}/export/metadata.json")
+def export_story_metadata(sid: str):
+    with transaction() as q:
+        story = story_storage.get_story(q, sid)
+    audio_state = audio_service.list_story_audio(sid)
+    valid_run = next((r for r in audio_state["runs"] if r["status"] == "COMPLETED" and not r["stale"]), None)
+    if valid_run:
+        run_detail = audio_service.get_audio_run(valid_run["audio_run_id"])
+        manifest = run_detail.get("manifest")
+        if manifest:
+            meta = build_p13_metadata(
+                story_id=sid,
+                title=story["title"],
+                genre=story.get("genre") or "",
+                trope=story.get("trope") or "",
+                script_version=story["version"],
+                approved_script_id=audio_state["approved_script_id"] or "",
+                audio_manifest=manifest,
+                chapters=story.get("chapters") or [],
+            )
+            return Response(
+                content=json.dumps(meta, ensure_ascii=False, indent=2).encode("utf-8"),
+                media_type="application/json; charset=utf-8",
+                headers={"Content-Disposition": 'attachment; filename="metadata.json"'},
+            )
+    fallback_meta = {
+        "schema_version": "1.1",
+        "task": "P13",
+        "scope": "audio_only",
+        "simulation": bool(story.get("simulation", True)),
+        "mode": "MOCK" if story.get("simulation", True) else "LIVE",
+        "story_id": sid,
+        "title": story["title"],
+        "genre": story.get("genre") or "",
+        "script_version": story["version"],
+        "audio_ready": False,
+    }
+    return Response(
+        content=json.dumps(fallback_meta, ensure_ascii=False, indent=2).encode("utf-8"),
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="metadata.json"'},
+    )
+
+
+@app.get(prefix + "/stories/{sid}/package")
+def get_story_package(sid: str):
+    with transaction() as q:
+        story = story_storage.get_story(q, sid)
+        script_artifacts = [
+            dict(r)
+            for r in q(
+                "SELECT kind, sha256, version FROM artifacts WHERE story_id=? AND version=?",
+                sid,
+                story["version"],
+            )
+        ]
+    audio_state = audio_service.list_story_audio(sid)
+    valid_run = next((r for r in audio_state["runs"] if r["status"] == "COMPLETED" and not r["stale"]), None)
+    files = [
+        {
+            "name": a["kind"],
+            "sha256": a["sha256"],
+            "download_url": f"/api/v1/stories/{sid}/export/{a['kind']}?version={a['version']}",
+        }
+        for a in script_artifacts
+        if a["kind"] in ("full_script.txt", "full_script.json", "manifest.json")
+    ]
+    files.append(
+        {
+            "name": "metadata.json",
+            "sha256": None,
+            "download_url": f"/api/v1/stories/{sid}/export/metadata.json",
+        }
+    )
+    if valid_run:
+        for fname in valid_run.get("exports", []):
+            if fname.endswith(".mp4"):
+                continue
+            files.append(
+                {
+                    "name": fname,
+                    "sha256": None,
+                    "download_url": f"/api/v1/audio/{valid_run['audio_run_id']}/export/{fname}",
+                }
+            )
+    return {
+        "schema_version": "1.1",
+        "scope": "audio_only",
+        "story_id": sid,
+        "title": story["title"],
+        "script_version": story["version"],
+        "production_status": audio_state["production_status"],
+        "audio_stale": audio_state["audio_stale"],
+        "simulation": bool(valid_run["simulation"]) if valid_run else bool(story.get("simulation", True)),
+        "files": files,
+    }
 
 
 app.mount(

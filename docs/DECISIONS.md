@@ -1,4 +1,11 @@
 # Quyết định
+## Integration Milestone 03 · Automation, ASF-043 đến ASF-053 & Frontend Handoff (`integration/audio-only-v1.1`)
+
+- **Nhánh tích hợp chính thức:** Tiếp tục dùng `integration/audio-only-v1.1` làm nhánh tích hợp duy nhất; giữ `feature/core-integration` làm nhánh Architecture & Contract. Không tạo nhánh tích hợp thứ hai, không merge `main`.
+- **ASF-052 & ASF-053:** Đã đối chiếu và commit 2 file ASF-038 (`backend/app/tts/contracts.py`, `tests/test_audio_pipeline.py` tại `2801448`) để loại bỏ sai lệch giữa working tree và commit push; xác nhận `pytest --collect-only -q` đủ **199 tests** (bảo toàn 100% test từ `4a05a6a`) và đạt **199/199 PASSED** trong 1 lượt chạy.
+- **ASF-043 đến ASF-051 (Phase 7 Automation):** Hợp nhất bản hardening `139af8c` của Agent D bằng `--no-ff`, mount `automation_router` (`/api/v1/automation/*`) vào `backend/app/api.py` dưới lớp bảo vệ session/CSRF/Host/Origin. `RuntimeAudioAdapter` gọi trực tiếp `backend.app.audio.service` (không bao giờ fallback sang `MockAudioEngineFixture` ở production runtime). Giữ duy nhất một migration `006_audio.py` (Scheduler/Limits dùng SQLite WAL riêng trong `DATA/automation/`).
+- **Frontend Handoff (Agent E):** Chuẩn hóa hợp đồng API, error envelope, 16 trạng thái `production_status` và quyền sở hữu `frontend/src/*` tại `docs/agents/AGENT_E_FRONTEND_HANDOFF.md` trước khi Agent E triển khai UI nâng cao.
+
 ## Integration Milestone 02 · ASF-037 đến ASF-042 (`integration/audio-only-v1.1`)
 
 - **ASF-037:** Hợp nhất Story & Quality LIVE (`4a05a6a`) bằng `--no-ff` giữ nguyên lịch sử và ranh giới quyền sở hữu. Không thay đổi migration `001..006`.

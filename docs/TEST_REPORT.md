@@ -1,4 +1,18 @@
 # Kiểm thử
+## Integration Milestone 03 · Audio-Only V1.1 + Automation + QA · 13/12/2026
+
+- **Test Collection (`pytest --collect-only -q`):** **199 tests collected** trong `1,28s` (0 test bị mất sau merge `4a05a6a` và `139af8c` — đóng ASF-053).
+- **Full Pytest Execution (1 lượt duy nhất, không loại trừ test):** **199/199 PASSED** trong `751,61s` (`0` fail, `0` error, `0` skipped; còn 1 cảnh báo `StarletteDeprecationWarning` đã biết):
+  - Hồi quy Phase 1–4 (`test_core.py` gồm `BACKUP.bat`, `test_gateway.py`, `test_story.py`, `test_quality.py`, `test_restore.py`, `test_browser.py` Playwright Edge qua `START.bat`/`STOP.bat`): **76/76 PASSED**.
+  - Story & Quality LIVE (`test_story_handoff.py`, `test_story_live.py`, `test_story_similarity.py` từ `4a05a6a`): **24/24 PASSED**.
+  - Contract V1.1 (`tests/contract/test_story_quality_audio_contract.py`): **24/24 PASSED**.
+  - Phase 5 Audio/TTS/Subtitle (`test_tts_providers.py`, `test_audio_pipeline.py`, `test_subtitles.py`): **20/20 PASSED**.
+  - Integration E2E Audio (`tests/test_audio_integration_e2e.py`, gồm ASF-038/039/040): **8/8 PASSED**.
+  - Phase 7 Automation, Hardening ASF-043–051, Fault Injection, Security, Backup/Restore, Benchmarks 5/10/20 & E2E UI (`tests/integration/`, `tests/benchmarks/`, `tests/e2e/`): **47/47 PASSED** (gồm `test_asf043_default_orchestrator_does_not_fallback_to_mock_fixture` và `test_asf043_automation_router_mounted_on_app`).
+- **Benchmark Runtime (Offline MOCK):** Cụm `tests/integration/ + tests/benchmarks/ + tests/e2e/` (gồm 6 bài benchmark batch 5/10/20 + FFmpeg runtime 5/10/20) chạy hoàn tất trong `122,30s`.
+- **Frontend build (`npm --prefix frontend run build`):** **PASSED** (`tsc --noEmit && vite build`, `5,71s`, 0 lỗi).
+- **Tuyên bố:** Không gọi API trả phí; không có video (Phase 6 `REMOVED_FROM_SCOPE`); **chưa tuyên bố LIVE production ready**.
+
 ## Integration Milestone 02 · Audio-Only V1.1 · 13/12/2026
 
 - **Chạy FULL pytest trong một lần duy nhất (`.\.venv\Scripts\python.exe -m pytest -q --tb=short`) tại worktree cô lập `D:\Tool Tao Audio-integration-v1.1`:**

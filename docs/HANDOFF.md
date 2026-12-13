@@ -1,3 +1,16 @@
+# Bàn giao Integration Milestone 03 · Audio-Only V1.1 + Automation (`integration/audio-only-v1.1`)
+
+- **Nhánh tích hợp chính thức:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).
+- **Tình trạng ASF-037 đến ASF-053:**
+  - `ASF-037..042`: **DONE** (Story & Quality LIVE, TTS cache v2 + model, Audio idempotency theo `story_id + payload`, Unified Approval Gate, Windows CI FFmpeg `7.1.1`, full regression).
+  - `ASF-043..051`: **DONE** (hợp nhất `139af8c` từ Agent D, mount `/api/v1/automation/*`, `RuntimeAudioAdapter` gọi Audio Service thực tế, Persistent Budget/RateLimit/Scheduler WAL, P13 Metadata & Audio-Only Production Export, không tạo migration 006 thứ hai).
+  - `ASF-052`: **DONE** (commit sạch 2 file ASF-038 tại `2801448`, working tree sạch).
+  - `ASF-053`: **DONE** (`199` tests collected, **199/199 PASSED** trong 1 lượt không loại trừ, bảo toàn 100% test từ `4a05a6a`).
+- **Frontend Handoff (Agent E):** Đã bàn giao đặc tả endpoint, schema, state machine và quyền sở hữu tại `docs/agents/AGENT_E_FRONTEND_HANDOFF.md`.
+- **Cảnh báo:** Không gọi API trả phí, không merge `main`, **chưa tuyên bố LIVE production ready**.
+
+---
+
 # Bàn giao Integration Milestone 02 · Audio-Only V1.1
 
 - **Nhánh tích hợp:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).

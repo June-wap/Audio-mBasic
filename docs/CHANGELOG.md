@@ -1,4 +1,7 @@
 # 13/12/2026
+## Integration Milestone 03 · Automation & QA (ASF-043 đến ASF-053)
+Đóng ASF-052 (`2801448`) và ASF-053 (`199` test collected, **199/199 PASSED** trong 1 lượt không loại trừ). Hợp nhất Phase 7 Automation & QA hardening (`139af8c`, ASF-043–051) của Agent D vào `integration/audio-only-v1.1`, mount `/api/v1/automation/*` vào `backend/app/api.py`, xác minh `RuntimeAudioAdapter` gọi trực tiếp `backend.app.audio.service` (không dùng fixture trong runtime), giữ duy nhất migration `006_audio.py`, và ban hành tài liệu bàn giao Frontend Agent E (`docs/agents/AGENT_E_FRONTEND_HANDOFF.md`).
+
 ## Integration Milestone 02 · ASF-037 đến ASF-042
 Hợp nhất Story & Quality LIVE (`4a05a6a`), phiên bản hóa TTS cache key `v2` kèm `model` (ASF-038), ràng buộc Audio Idempotency theo `(story_id, payload)` (ASF-039), thống nhất `verify_approval_gate()` qua `approved_binding()` (ASF-040), gia cố Windows CI `GITHUB_PATH` cho FFmpeg/FFprobe `7.1.1` (ASF-041), và chạy full regression không loại trừ đạt **152/152 PASSED** cùng frontend build sạch (ASF-042).
 
