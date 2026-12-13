@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
+from backend.app.ai.contracts import Fault
 from backend.app.db import DATA
 
 ProductionStatus = Literal[
@@ -204,6 +206,15 @@ def is_audio_stale(
     return current_approved_script_id != audio_run_approved_script_id
 
 
+def _try_runtime_approval_gate():
+    """Return integrated `backend.app.audio.service.verify_approval_gate` if available (ASF-046)."""
+    try:
+        mod = importlib.import_module("backend.app.audio.service")
+        return getattr(mod, "verify_approval_gate", None)
+    except ModuleNotFoundError:
+        return None
+
+
 def verify_audio_entry_gate(
     q,
     story_id: str,
@@ -212,12 +223,42 @@ def verify_audio_entry_gate(
     requested_mode: Literal["MOCK", "LIVE"] = "MOCK",
     expected_binding: ScriptBinding | None = None,
     data_root: Path | None = None,
+    checkpoint: Literal["enqueue", "claim", "pre_publish"] = "enqueue",
 ) -> ScriptBinding:
-    """Verify Tier-2 Approve -> Audio Entry Gate (Contract V1.1 §3.2).
+    """Unified Tier-2 Approve -> Audio Entry Gate (Contract V1.1 §3.2, ASF-046).
 
-    Called at 3 mandatory checkpoints: enqueue, worker claim, and pre-publish.
-    Must be executed inside a short SQLite transaction.
+    When the integrated Audio Service (`backend.app.audio.service.verify_approval_gate`)
+    is installed on the branch, delegates to it as the single source of truth; otherwise
+    executes the contract-identical local verifier. Enforced at enqueue, worker claim,
+    and pre-publish checkpoints.
     """
+    runtime_gate = _try_runtime_approval_gate() if data_root is None else None
+    if runtime_gate is not None:
+        try:
+            res = runtime_gate(
+                q,
+                story_id,
+                script_version,
+                requested_mode=requested_mode,
+                expected_binding=expected_binding.to_dict() if expected_binding else None,
+            )
+            binding_dict = res[0] if isinstance(res, tuple) else res
+            binding = ScriptBinding(
+                story_id=binding_dict["story_id"],
+                script_version=int(binding_dict["script_version"]),
+                approved_script_id=binding_dict["approved_script_id"],
+                script_sha256=binding_dict["script_sha256"],
+                full_script_json_sha256=binding_dict["full_script_json_sha256"],
+            )
+            if expected_binding is not None and binding != expected_binding:
+                raise ApprovalGateError(
+                    "binding_invalidated",
+                    f"Script approval invalidated at checkpoint={checkpoint}.",
+                )
+            return binding
+        except Fault as exc:
+            raise ApprovalGateError(exc.code, str(exc)) from None
+
     root = (data_root or DATA).resolve()
     story = q(
         "SELECT id, script_version, approved_script_id, stale_from FROM stories WHERE id=?",

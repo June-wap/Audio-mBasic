@@ -1,4 +1,4 @@
-"""Batch Production Orchestrator for 1–20 Audio-Only Stories (Phase 7)."""
+"""Batch Production Orchestrator for 1–20 Audio-Only Stories (Phase 7 Hardened)."""
 
 from __future__ import annotations
 
@@ -14,8 +14,10 @@ from backend.app import queue, worker
 from backend.app.db import DATA, transaction
 from backend.app.story import api as story_api, catalog, quality as story_quality
 
+from .audio_adapter import AudioServiceAdapter, CallableAudioAdapter, RuntimeAudioAdapter
+from .db_utils import retry_sqlite_locked
 from .exporter import assemble_production_package
-from .limits import BudgetGuard, RateLimiter
+from .limits import BudgetGuard, PersistentBudgetGuard, PersistentRateLimiter, RateLimiter
 from .pool import ConcurrencyLimits, WorkerPool
 from .recovery import RecoveryOrchestrator, RetryPolicy
 from .state_machine import (
@@ -27,12 +29,12 @@ from .state_machine import (
 
 
 class BatchProductionSpec(BaseModel):
-    """Strict 1–20 story batch specification (Audio-Only V1.1, no video fields)."""
+    """Strict 1–20 story batch specification (Audio-Only V1.1, duration 30–60 min, ASF-048)."""
 
     model_config = ConfigDict(extra="forbid")
 
     quantity: int = Field(default=1, ge=1, le=20)
-    duration: int = Field(default=30, ge=30, le=90)
+    duration: int = Field(default=45, ge=30, le=60)
     genre: str = Field(default="Tự động", min_length=1, max_length=80)
     trope: str = Field(default="Tự động", min_length=1, max_length=80)
     seed: int = Field(default=42, ge=0, le=2**31 - 1)
@@ -115,22 +117,37 @@ AudioSynthesizerFn = Callable[[ScriptBinding, str, Literal["MOCK", "LIVE"]], dic
 
 
 class BatchOrchestrator:
-    """End-to-end batch orchestrator: Story (Core) -> Quality -> Approval Gate -> Audio -> Export."""
+    """End-to-end batch orchestrator: Story (Core) -> Quality -> Approval Gate -> Audio -> Export.
+
+    - Defaults to `PersistentBudgetGuard` (ASF-044), `PersistentRateLimiter` (ASF-045),
+      and `RuntimeAudioAdapter` (ASF-043) — never uses test fixtures by default.
+    - Enforces unified Tier-2 Approval Gate at enqueue, claim, and pre-publish (ASF-046).
+    """
 
     def __init__(
         self,
         *,
+        audio_adapter: AudioServiceAdapter | None = None,
         audio_synthesizer: AudioSynthesizerFn | None = None,
-        rate_limiter: RateLimiter | None = None,
-        budget_guard: BudgetGuard | None = None,
+        rate_limiter: PersistentRateLimiter | RateLimiter | None = None,
+        budget_guard: PersistentBudgetGuard | BudgetGuard | None = None,
         retry_policy: RetryPolicy | None = None,
         data_root: Path | None = None,
     ):
-        self.audio_synthesizer = audio_synthesizer
-        self.rate_limiter = rate_limiter or RateLimiter()
-        self.budget_guard = budget_guard or BudgetGuard()
-        self.recovery = RecoveryOrchestrator(policy=retry_policy or RetryPolicy())
         self.data_root = (data_root or DATA).resolve()
+        if audio_adapter is not None:
+            self.audio_adapter: AudioServiceAdapter = audio_adapter
+        elif audio_synthesizer is not None:
+            self.audio_adapter = CallableAudioAdapter(audio_synthesizer)
+        else:
+            self.audio_adapter = RuntimeAudioAdapter()
+        self.rate_limiter = rate_limiter or PersistentRateLimiter(
+            db_path=self.data_root / "automation" / "limits.sqlite"
+        )
+        self.budget_guard = budget_guard or PersistentBudgetGuard(
+            db_path=self.data_root / "automation" / "limits.sqlite"
+        )
+        self.recovery = RecoveryOrchestrator(policy=retry_policy or RetryPolicy())
 
     def submit_story_batch(
         self, spec: BatchProductionSpec, idempotency_key: str | None = None
@@ -183,8 +200,7 @@ class BatchOrchestrator:
         # Stage 1: Story generation (Core worker)
         self.drain_story_worker(max_ticks=max(400, spec.quantity * 120))
 
-        # Stage 2: Quality check & Approval Gate (serial against SQLite to avoid lock contention,
-        # and consistent corpus dedup snapshot)
+        # Stage 2: Quality check & Tier-1 Approval Gate (NEVER bypasses quality or similarity)
         outcomes: list[StoryProductionOutcome] = []
         approved_bindings: list[tuple[StoryProductionOutcome, ScriptBinding]] = []
 
@@ -206,7 +222,6 @@ class BatchOrchestrator:
                     job = q("SELECT status FROM jobs WHERE id=?", jid).first()
                 outcome.script_version = story["script_version"]
 
-                # Run quality check via sanctioned Story Quality entrypoint
                 q_res = story_quality.run(sid, outcome.script_version, auto=False)
                 stage = q_res["stage"]
 
@@ -218,9 +233,7 @@ class BatchOrchestrator:
                         "SELECT id, script_version, approved_script_id, stale_from FROM stories WHERE id=?",
                         sid,
                     ).first()
-                    q_run = q(
-                        "SELECT stage FROM quality_runs WHERE story_id=?", sid
-                    ).first()
+                    q_run = q("SELECT stage FROM quality_runs WHERE story_id=?", sid).first()
 
                 outcome.approved_script_id = story_after["approved_script_id"]
                 outcome.production_status = resolve_production_status(
@@ -230,7 +243,7 @@ class BatchOrchestrator:
                     approved_script_id=story_after["approved_script_id"],
                 )
 
-                if outcome.approved_script_id and run_audio and self.audio_synthesizer is not None:
+                if outcome.approved_script_id and run_audio:
                     with transaction() as q:
                         binding = verify_audio_entry_gate(
                             q,
@@ -238,6 +251,7 @@ class BatchOrchestrator:
                             outcome.script_version,
                             requested_mode=spec.mode,
                             data_root=self.data_root,
+                            checkpoint="enqueue",
                         )
                     approved_bindings.append((outcome, binding))
             except Exception as exc:
@@ -247,7 +261,7 @@ class BatchOrchestrator:
 
         # Stage 3 & 4: Bounded worker pool for Audio Synthesis & Production Export
         pool_metrics: dict = {}
-        if approved_bindings and self.audio_synthesizer is not None:
+        if approved_bindings:
             limits = ConcurrencyLimits(
                 max_total_workers=spec.max_concurrency,
                 max_story_workers=min(2, spec.max_concurrency),
@@ -294,39 +308,70 @@ class BatchOrchestrator:
     ) -> Callable[[], None]:
         def _run() -> None:
             def _attempt(_n: int) -> dict:
-                # 1. Rate limit & Budget reserve before calling synthesizer
-                self.rate_limiter.acquire("tts", units=1)
-                res = self.budget_guard.reserve(f"batch:{batch_key}", 0 if spec.mode == "MOCK" else 1000)
+                # 1. Synchronized rate limit & persistent budget reserve
+                self.rate_limiter.acquire("tts", units=1, mode=spec.mode)
+                res = self.budget_guard.reserve(
+                    f"batch:{batch_key}",
+                    0 if spec.mode == "MOCK" else 1000,
+                    provider="mock_tts" if spec.mode == "MOCK" else "tts_live",
+                    mode=spec.mode,
+                )
+                provider_called = False
                 try:
                     # 2. Claim-time Tier-2 Approval Gate check
-                    with transaction() as q:
-                        verify_audio_entry_gate(
-                            q,
-                            binding.story_id,
-                            binding.script_version,
-                            requested_mode=spec.mode,
-                            expected_binding=binding,
-                            data_root=self.data_root,
-                        )
-                    # 3. Execute synthesizer outside SQLite lock
-                    assert self.audio_synthesizer is not None
-                    audio_result = self.audio_synthesizer(binding, spec.voice_profile_id, spec.mode)
+                    def _verify_claim():
+                        with transaction() as q:
+                            return verify_audio_entry_gate(
+                                q,
+                                binding.story_id,
+                                binding.script_version,
+                                requested_mode=spec.mode,
+                                expected_binding=binding,
+                                data_root=self.data_root,
+                                checkpoint="claim",
+                            )
+
+                    retry_sqlite_locked(_verify_claim)
+
+                    # 3. Execute audio adapter outside SQLite lock
+                    provider_called = True
+                    audio_result = self.audio_adapter.synthesize(
+                        binding,
+                        spec.voice_profile_id,
+                        spec.mode,
+                        idempotency_key=f"{batch_key}:{binding.story_id}:v{binding.script_version}",
+                    )
+
                     # 4. Pre-publish Tier-2 Approval Gate check
-                    with transaction() as q:
-                        verify_audio_entry_gate(
-                            q,
-                            binding.story_id,
-                            binding.script_version,
-                            requested_mode=spec.mode,
-                            expected_binding=binding,
-                            data_root=self.data_root,
-                        )
+                    def _verify_publish():
+                        with transaction() as q:
+                            return verify_audio_entry_gate(
+                                q,
+                                binding.story_id,
+                                binding.script_version,
+                                requested_mode=spec.mode,
+                                expected_binding=binding,
+                                data_root=self.data_root,
+                                checkpoint="pre_publish",
+                            )
+
+                    retry_sqlite_locked(_verify_publish)
                     self.budget_guard.settle(
-                        res.reservation_id, int(audio_result["manifest"].get("cost_microusd", 0))
+                        res.reservation_id,
+                        int(audio_result["manifest"].get("cost_microusd", 0)),
                     )
                     return audio_result
-                except BaseException:
-                    self.budget_guard.release(res.reservation_id)
+                except BaseException as exc:
+                    # ASF-044: Never release reservation if provider was already invoked and cost is unknown
+                    if provider_called and spec.mode == "LIVE":
+                        self.budget_guard.mark_unknown(
+                            res.reservation_id, reason=type(exc).__name__
+                        )
+                    else:
+                        self.budget_guard.release(
+                            res.reservation_id,
+                            verified_no_provider_call=not provider_called or spec.mode == "MOCK",
+                        )
                     raise
 
             rec = self.recovery.execute_with_recovery(_attempt)
@@ -352,27 +397,31 @@ class BatchOrchestrator:
             outcome.cost_microusd = int(manifest.get("cost_microusd", 0))
 
             if export_packages:
-                with transaction() as q:
-                    story_row = q(
-                        "SELECT title, genre_json FROM stories WHERE id=?",
-                        binding.story_id,
-                    ).first()
-                    chap_rows = [
-                        {"ordinal": r["ordinal"], "title": f"Chương {r['ordinal']}"}
-                        for r in q(
-                            "SELECT ordinal FROM chapters WHERE story_id=? ORDER BY ordinal",
+                def _load_export_context():
+                    with transaction() as q:
+                        story_row = q(
+                            "SELECT title, genre_json FROM stories WHERE id=?",
                             binding.story_id,
-                        ).all()
-                    ]
-                    art_rows = [
-                        dict(r)
-                        for r in q(
-                            """SELECT kind, path FROM artifacts
-                            WHERE story_id=? AND version=? AND kind IN ('full_script.txt','full_script.json','manifest.json')""",
-                            binding.story_id,
-                            binding.script_version,
-                        ).all()
-                    ]
+                        ).first()
+                        chap_rows = [
+                            {"ordinal": r["ordinal"], "title": f"Chương {r['ordinal']}"}
+                            for r in q(
+                                "SELECT ordinal FROM chapters WHERE story_id=? ORDER BY ordinal",
+                                binding.story_id,
+                            ).all()
+                        ]
+                        art_rows = [
+                            dict(r)
+                            for r in q(
+                                """SELECT kind, path FROM artifacts
+                                WHERE story_id=? AND version=? AND kind IN ('full_script.txt','full_script.json','manifest.json')""",
+                                binding.story_id,
+                                binding.script_version,
+                            ).all()
+                        ]
+                    return story_row, chap_rows, art_rows
+
+                story_row, chap_rows, art_rows = retry_sqlite_locked(_load_export_context)
                 genre_info = json.loads(story_row["genre_json"]) if story_row["genre_json"] else {}
                 script_files = {r["kind"]: (self.data_root / r["path"]).resolve() for r in art_rows}
                 outcome.export_package = assemble_production_package(

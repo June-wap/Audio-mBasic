@@ -32,8 +32,7 @@ def test_benchmark_batch_5_10_20_audio_only(quantity: int, seed: int):
     assert result.elapsed_seconds > 0
     assert result.total_export_bytes > 0
     assert result.peak_concurrency <= 4
-    # Must easily meet >= 20 jobs / 24h target on offline MOCK pipeline
-    assert result.projected_jobs_per_24h >= 20.0
+    assert result.live_extrapolation_prohibited is True
 
     # Persist benchmark metrics to .runtime/outputs for QA report traceability
     out_dir = Path(__file__).resolve().parents[2] / ".runtime" / "outputs"

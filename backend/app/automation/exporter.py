@@ -44,13 +44,22 @@ def scan_for_secrets(text: str) -> list[str]:
     return hits
 
 
+def _norm_resolved(p: Path) -> Path:
+    """Resolve path and strip Windows extended-length `\\\\?\\` prefix for consistent comparisons."""
+    s = str(p.resolve())
+    if s.startswith("\\\\?\\"):
+        s = s[4:]
+    return Path(s)
+
+
 def validate_relative_path(path_str: str, data_root: Path) -> Path:
     """Resolve path relative to data_root and reject path traversal."""
     candidate = Path(path_str)
     if candidate.is_absolute() or ".." in candidate.parts:
         raise ExportValidationError(f"Path traversal or absolute path rejected: {path_str}")
-    resolved = (data_root / candidate).resolve()
-    if not resolved.is_relative_to(data_root.resolve()):
+    root_norm = _norm_resolved(data_root)
+    resolved = _norm_resolved(root_norm / candidate)
+    if not resolved.is_relative_to(root_norm):
         raise ExportValidationError(f"Path escapes DATA root: {path_str}")
     return resolved
 
@@ -143,7 +152,7 @@ def assemble_production_package(
     - Zero secret leakage in text/JSON outputs.
     - Never overwrites an existing export folder (uses `xb` atomic create).
     """
-    root = (data_root or DATA).resolve()
+    root = _norm_resolved(data_root or DATA)
     binding = audio_manifest.get("script_binding", {})
     if (
         binding.get("story_id") != story_id
@@ -165,7 +174,7 @@ def assemble_production_package(
             )
 
     eid = export_id or f"v{script_version}-{uuid4().hex[:12]}"
-    dest_dir = (root / "exports" / story_id / eid).resolve()
+    dest_dir = _norm_resolved(root / "exports" / story_id / eid)
     if not dest_dir.is_relative_to(root):
         raise ExportValidationError("Export directory escapes DATA root")
     if dest_dir.exists():
@@ -192,7 +201,7 @@ def assemble_production_package(
 
     # Copy verified source files immutably
     for fname, src_path in all_inputs.items():
-        resolved_src = src_path.resolve()
+        resolved_src = _norm_resolved(src_path)
         if not resolved_src.is_relative_to(root) or not resolved_src.is_file():
             raise ExportValidationError(f"Source file missing or outside DATA: {fname}")
         raw = resolved_src.read_bytes()

@@ -1,88 +1,106 @@
-# AI Story Factory — Phase 7 Automation & QA Report (Agent D)
+# AI Story Factory — Phase 7 Automation & QA Hardening Report (Agent D)
 
 - **Agent:** Agent D — Automation, Integration & QA
 - **Branch:** `feature/automation-qa`
-- **Contract Baseline SHA:** `5cdc5d60b58bb824773518361401fd013a0dd566` (`origin/feature/core-integration`)
+- **Previous Reviewed Commit:** `5e952069cdc52c967d4a49ab8fefda739bf35967`
+- **Integration Reference Inspected:** `55f5b437f0273f7fd6b6dafc9dc02a4c5ee6b15c` (Integration Milestone 01 — Audio-Only V1.1)
 - **Worktree:** `D:/ASF-Worktrees/agent-d-automation`
 - **Isolated Runtime:** `ASF_DATA=D:/ASF-Worktrees/agent-d-automation/.runtime/data`, `ASF_PORT=8003` (`127.0.0.1:8003`)
 - **Phạm vi:** Audio-Only V1.1 (`Phase 6 Video Render = REMOVED_FROM_SCOPE`)
-- **Chế độ thực thi:** 100% Local / Offline / MOCK (không gọi API trả phí, không chứa secret/key)
+- **Chế độ thực thi:** 100% Local / Offline / MOCK (0 API cost, 0 secrets, 0 video, 0 migration mới)
 
 ---
 
-## 1. Tổng hợp 10 Hạng mục Bàn giao
+## 1. Trạng thái Xử lý Review Findings (`ASF-043` → `ASF-051`)
 
-| # | Nhiệm vụ | Module / Test thực thi | Trạng thái |
-|---|---|---|---|
-| 1 | Production Scheduler | `backend/app/automation/scheduler.py` (SQLite WAL riêng tại `DATA/automation/scheduler.sqlite`, `UNIQUE(schedule_id, window_key)` chống nhân đôi job khi restart) | `DONE` |
-| 2 | Batch production 1–20 truyện | `backend/app/automation/batch.py` (`BatchProductionSpec` `quantity=1..20`, `extra="forbid"`, chặn trường video, idempotency) | `DONE` |
-| 3 | Production State Machine | `backend/app/automation/state_machine.py` (16 trạng thái thống nhất theo Contract V1.1 §6, kiểm tra chuyển trạng thái, Tier-2 Approval Gate 3 điểm, `audio_stale`) | `DONE` |
-| 4 | Worker pool & giới hạn concurrency | `backend/app/automation/pool.py` (`WorkerPool` + `ConcurrencyLimits` giới hạn tổng và theo từng stage `story/quality/audio/export`, đo peak concurrency) | `DONE` |
-| 5 | Rate limit & budget interface | `backend/app/automation/limits.py` (`RateLimiter` sliding-window RPM + units/min; `BudgetGuard` reserve/settle/release micro-USD khớp `accounting.py`) | `DONE` |
-| 6 | Recovery & retry orchestration | `backend/app/automation/recovery.py` (phân loại lỗi retryable/non-retryable, exponential backoff + deterministic jitter, `RecoveryOrchestrator`) | `DONE` |
-| 7 | Metadata & production export | `backend/app/automation/exporter.py` (sinh `metadata.json` P13 audio-only, đóng gói bất biến đủ 8 tệp audio-only + `production_package.json`, chặn `.mp4`, kiểm tra SHA-256, chống path traversal, quét secret) | `DONE` |
-| 8 | Integration test fixtures | `tests/fixtures/production_fixtures.py` (`MockAudioEngineFixture` tuân thủ 100% `AudioManifestV11`, cache theo `cache_key`, chunk resume, `make_fault`) | `DONE` |
-| 9 | Benchmark batch 5/10/20 jobs | `backend/app/automation/benchmark.py` & `tests/benchmarks/test_batch_benchmark.py` (deterministic seed 5001/5010/5020) | `DONE` |
-| 10 | Security, backup/restore & failure injection tests | `tests/integration/test_fault_injection_and_recovery.py`, `tests/integration/test_security_and_backup_restore.py`, `tests/e2e/test_audio_only_v11_ui.py` | `DONE` |
+| Mã Finding | Hạng mục | Triển khai thực tế của Agent D | Trạng thái | Phụ thuộc tích hợp |
+|---|---|---|---|---|
+| **ASF-043** | Runtime Audio Integration | Tạo `backend/app/automation/audio_adapter.py` (`AudioServiceAdapter`, `RuntimeAudioAdapter` bám sát chữ ký `55f5b43:backend/app/audio/service.py`: `AudioRunRequest`, `enqueue_audio_run`, `resume`, `get_audio_run`, `get_export_file`, `list_tts_usage`). `BatchOrchestrator` mặc định dùng `RuntimeAudioAdapter` — tuyệt đối không dùng `MockAudioEngineFixture` trong production runtime. | `RESOLVED_OFFLINE` | Agent C hợp nhất `55f5b43` vào nhánh tích hợp |
+| **ASF-044** | Persistent Budget | Tạo `PersistentBudgetGuard` (SQLite WAL tại `DATA/automation/limits.sqlite`) đồng bộ với `backend/app/ai/accounting.balance` và TTS ledger. Bắt buộc giữ nguyên `reserved` khi chi phí chưa xác định (`unknown:<reason>`), `recover_pending()` khi restart, `reconcile()` khi có số liệu thực, chặn khi `overrun > 0` và an toàn đa luồng (`BEGIN IMMEDIATE`). | `RESOLVED` | Agent C gắn `recover_pending()` lúc startup |
+| **ASF-045** | Rate Limit | Tạo `PersistentRateLimiter` (SQLite WAL dùng chung đa tiến trình) đồng bộ `providers.rpm` & bảng `usage` của AI Gateway. **Fail-closed:** mọi provider `LIVE` chưa cấu hình quota bị chặn (`RateLimitConfigError`) trừ khi bật tường minh `allow_safe_live_default=True` (`APPROVED_SAFE_LIVE_DEFAULT`: 5 RPM / 10,000 units/min). | `RESOLVED` | — |
+| **ASF-046** | Unified Approval Gate | Cập nhật `verify_audio_entry_gate` trong `backend/app/automation/state_machine.py` để ủy quyền về `backend.app.audio.service.verify_approval_gate` khi module Audio đã tích hợp (Single Source of Truth), kiểm tra đủ 3 điểm (`enqueue`, `claim`, `pre_publish`), chặn `MOCK -> LIVE` (`mode_mismatch`) và chặn publish nếu script thay đổi. | `RESOLVED_OFFLINE` | Agent C kiểm chứng sau khi merge `55f5b43` |
+| **ASF-047** | Scheduler Runtime | Nâng cấp `ProductionScheduler` + `SchedulerRuntime` (`start/stop/restart/tick_once/status`): hỗ trợ múi giờ `Asia/Ho_Chi_Minh` (UTC+7 fallback an toàn trên Windows), `misfire_grace_seconds` (`SKIPPED_MISSED`), lease đơn tiến trình (`scheduler_leases`) chống trùng lặp nhiều process, và `reconcile_reserved_triggers()` khôi phục gián đoạn giữa `RESERVED` và enqueue batch bằng đúng `idempotency_key`. | `RESOLVED_OFFLINE` | Agent C mount `automation/api.py` & vòng đời `SchedulerRuntime` |
+| **ASF-048** | Duration 30–60 phút | Đồng bộ `duration: 30..60` (mặc định 45) trên `BatchProductionSpec`, `ScheduleSpec`, `benchmark.py`, khớp `55f5b43:backend/app/mock.py`. Bổ sung boundary test `29/30/45/60/61`. | `RESOLVED` | — |
+| **ASF-049** | SQLite WAL & Concurrency | Tạo `backend/app/automation/db_utils.py` (`ensure_wal_once`, `connect_automation_sqlite`, `automation_tx`, `retry_sqlite_locked`) thiết lập WAL 1 lần duy nhất và retry có giới hạn khi `SQLITE_BUSY`. Không sửa `backend/app/db.py`. Đề xuất patch 3 dòng cho Agent C tại mục §5. | `RESOLVED_IN_SCOPE` | Agent C áp dụng khuyến nghị trên `backend/app/db.py` |
+| **ASF-050** | Real FFmpeg Benchmark | Giữ nguyên fixture benchmark (`tests/benchmarks/test_batch_benchmark.py`) và bổ sung `run_ffmpeg_audio_benchmark` (`tests/benchmarks/test_ffmpeg_runtime_benchmark.py`) chạy `MockTTSProvider` + `ffmpeg` + `ffprobe` thật (`shell=False`), đo batch `5/10/20`, thời gian, CPU, RAM (RSS & Python alloc), dung lượng, cache hit rate và lỗi. Gắn cờ `live_extrapolation_prohibited: true` (không ngoại suy sang LIVE). | `RESOLVED` | — |
+| **ASF-051** | Corpus MOCK | Giữ nguyên 100% ngưỡng Quality Gate và `similarity.py`. Xác nhận truyện MOCK trùng lặp giữ trạng thái `NEEDS_REVIEW` và bị Approval Gate chặn. Ghi đề xuất đa dạng hóa fixture cho Agent A tại mục §5. | `COORDINATED` | Agent A đa dạng hóa template trong `story/simulation.py` |
 
 ---
 
-## 2. Kết quả Kiểm thử (Test Execution Results)
+## 2. Kết quả Kiểm thử (70/70 Tests PASSED)
 
-### 2.1. Pytest (Contract + Integration + Benchmarks + Playwright E2E)
 Lệnh chạy:
 ```powershell
-uv run pytest tests/contract/ tests/integration/ tests/benchmarks/ tests/e2e/ -v
+.\.venv\Scripts\python.exe -m pytest tests/contract/ tests/integration/ tests/benchmarks/ tests/e2e/ -q
 ```
 
-| Bộ kiểm thử | Số test | Kết quả | Ghi chú |
+| Bộ kiểm thử | Số test | Kết quả | Nội dung kiểm chứng |
 |---|---:|---|---|
-| `tests/contract/test_story_quality_audio_contract.py` | 24 | **24/24 PASSED** | Baseline Contract V1.1 không bị hồi quy |
-| `tests/integration/test_automation_core.py` | 8 | **8/8 PASSED** | Scheduler dedup, Batch 1–20, State Machine, WorkerPool, RateLimiter, BudgetGuard, Export Packager |
-| `tests/integration/test_fault_injection_and_recovery.py` | 11 | **11/11 PASSED** | 401/429/timeout/invalid_json/out_of_budget/disk_full/worker_kill, mid-story & mid-TTS chunk resume, edit-during-TTS `audio_stale: true` |
-| `tests/integration/test_pipeline_e2e_mock.py` | 3 | **3/3 PASSED** | Tách rõ runtime (`Story + Quality`) và `@pytest.mark.integration_audio` (`Story + Quality + Approval Gate + Audio MOCK + Export`) |
-| `tests/integration/test_security_and_backup_restore.py` | 4 | **4/4 PASSED** | Host/Origin/CSRF/Session, chống leo thang `MOCK -> LIVE` (`mode_mismatch`), zero secret leakage, backup/restore Core DB + Scheduler DB |
-| `tests/benchmarks/test_batch_benchmark.py` | 3 | **3/3 PASSED** | Benchmark deterministic batch 5, 10, 20 jobs |
-| `tests/e2e/test_audio_only_v11_ui.py` | 1 | **1/1 PASSED** | Playwright Edge headless trên `http://127.0.0.1:8003`, xác minh nhãn `MOCK`, tải `full_script.json`, sửa chương làm mất hiệu lực duyệt, 0 link `.mp4`, 0 page error |
-| **Tổng cộng** | **54** | **54/54 PASSED (100%)** | Thời gian chạy tổng: 156.42s |
-
-### 2.2. Frontend Build Verification
-- `npm run build` (`tsc --noEmit && vite build`) trong `frontend/`: **PASS (0 lỗi)**.
-
----
-
-## 3. Kết quả Benchmark Batch 5 / 10 / 20 Jobs (Offline MOCK)
-
-Đo trên worktree cách ly (`duration=30`, `max_concurrency=4`, `mode=MOCK`, `simulation=true`), lưu chi tiết tại `.runtime/outputs/benchmark_q{5,10,20}.json`:
-
-| Quantity | Seed | Tổng thời gian (s) | Core Story+Quality Batch (s) | Audio+Export Pool (s) | Hoàn tất / Lỗi | Peak Concurrency | Dung lượng Export (bytes) | Throughput (jobs/phút) | Dự phóng 24h (jobs/24h) |
-|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|
-| **5** | 5001 | 18.9963 | 15.5935 | 0.3018 | 5 / 0 | 4 | 907,409 (~181 KB/job) | 15.79 | 22,741.3 |
-| **10** | 5010 | 26.3769 | 22.1549 | 0.3476 | 10 / 0 | 4 | 1,808,003 (~181 KB/job) | 22.75 | 32,755.9 |
-| **20** | 5020 | 52.1887 | 48.0186 | 2.3076 | 20 / 0 | 4 | 3,628,203 (~181 KB/job) | 22.99 | 33,110.6 |
+| `tests/contract/test_story_quality_audio_contract.py` | 24 | **24/24 PASS** | Contract V1.1 baseline không hồi quy |
+| `tests/integration/test_automation_core.py` | 8 | **8/8 PASS** | Scheduler dedup, Batch 1–20, State Machine, WorkerPool, Limits, Export Packager |
+| `tests/integration/test_phase7_hardening.py` | 13 | **13/13 PASS** | `ASF-043` adapter & fail-explicit, `ASF-044` persistent budget/restart/concurrency/unknown/overrun/reconcile, `ASF-045` fail-closed LIVE & Core sync, `ASF-047` `Asia/Ho_Chi_Minh`/missed/crash recovery/multi-process lease, `ASF-048` duration 29/30/45/60/61, `ASF-049` WAL-once concurrent writes |
+| `tests/integration/test_fault_injection_and_recovery.py` | 11 | **11/11 PASS** | 401/429/timeout/invalid_json/out_of_budget/disk_full/worker_kill, mid-story & mid-TTS chunk resume, edit-during-TTS `audio_stale: true` |
+| `tests/integration/test_pipeline_e2e_mock.py` | 3 | **3/3 PASS** | Runtime Story+Quality, `@pytest.mark.integration_audio` full V1.1, edit-after-audio invalidation, `ASF-051` dedup keeps `NEEDS_REVIEW` |
+| `tests/integration/test_security_and_backup_restore.py` | 4 | **4/4 PASS** | Host/Origin/CSRF/Session, `MOCK -> LIVE` block, zero secret leak, Backup/Restore Core DB + Scheduler DB |
+| `tests/benchmarks/test_batch_benchmark.py` | 3 | **3/3 PASS** | Fixture benchmark batch 5/10/20 (`live_extrapolation_prohibited: true`) |
+| `tests/benchmarks/test_ffmpeg_runtime_benchmark.py` | 3 | **3/3 PASS** | Real FFmpeg + FFprobe + MockTTS benchmark batch 5/10/20 (`ASF-050`) |
+| `tests/e2e/test_audio_only_v11_ui.py` | 1 | **1/1 PASS** | Playwright Edge headless trên `127.0.0.1:8003`, nhãn `MOCK`, 0 link `.mp4`, 0 page error |
+| **Tổng cộng** | **70** | **70/70 PASS (100%)** | `frontend` `npm run build`: PASS (0 lỗi) |
 
 ---
 
-## 4. Tuân thủ Quyền Sở Hữu Module & Ràng buộc An toàn
+## 3. Số liệu Benchmark Thực tế (`ASF-050` — Không ngoại suy sang LIVE)
 
-- **Chỉ ghi trong phạm vi Agent D:**
-  - `backend/app/automation/*`
-  - `tests/fixtures/*`
-  - `tests/integration/*`
-  - `tests/benchmarks/*`
-  - `tests/e2e/*`
-  - `docs/agents/AUTOMATION_QA_REPORT.md`
-- **Không sửa bất kỳ file nào thuộc Agent A, B, C hoặc vùng đóng băng:**
-  - Không sửa `backend/app/story/`, `backend/app/ai/`, `backend/app/audio/`, `backend/app/api.py`, `db.py`, `queue.py`, `worker.py`, `mock.py`.
-  - Không tạo migration `006` riêng; không sửa `001..005`.
-  - Không sửa `docs/API_CONTRACT.md`, `SCOPE_V1_1.md`, `MODULE_OWNERSHIP.md`, `INTEGRATION_PLAN.md`, `PROJECT_STATUS.md`, `TASKS.md`, `DECISIONS.md` hay 3 tài liệu gốc.
-  - Không tự merge vào `main`.
+> **Cảnh báo:** Số liệu dưới đây đo trên chế độ **offline MOCK** (`simulation: true`, `mode: "MOCK"`, `live_extrapolation_prohibited: true`) nhằm đánh giá tải cục bộ (SQLite WAL, WorkerPool, FFmpeg/FFprobe, disk I/O, chunk cache). **Không dùng để ngoại suy năng suất API LIVE.**
+
+### 3.1. Real FFmpeg + FFprobe + MockTTSProvider Runtime Benchmark (`duration=45`, `max_concurrency=4`)
+File kết quả: `.runtime/outputs/benchmark_ffmpeg_q{5,10,20}.json`
+
+| Batch | Seed | Elapsed (s) | CPU (s) | Peak RSS (MB) | Peak Py Alloc (MB) | Chunks / Cache Hit | Dung lượng Export (B) | Avg/Job (B) | Lỗi | FFmpeg/FFprobe |
+|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|
+| **5** | 7005 | 1.2934 | 1.1094 | 92.78 | 1.27 | 50 / 30 (**60.0%**) | 1,563,752 | 312,750 | 0 | Verified |
+| **10** | 7010 | 1.4516 | 1.4844 | 93.54 | 1.27 | 100 / 80 (**80.0%**) | 3,125,365 | 312,536 | 0 | Verified |
+| **20** | 7020 | 2.0186 | 2.0469 | 94.04 | 1.24 | 200 / 180 (**90.0%**) | 6,250,889 | 312,544 | 0 | Verified |
+
+### 3.2. Offline Fixture Benchmark (Core Story+Quality + Fixture Export, `duration=30`, `max_concurrency=4`)
+- `q=5`: 19.00s (Core batch 15.59s), 907 KB, 0 lỗi, `peak_concurrency=4`.
+- `q=10`: 26.38s (Core batch 22.15s), 1.81 MB, 0 lỗi, `peak_concurrency=4`.
+- `q=20`: 52.19s (Core batch 48.02s), 3.63 MB, 0 lỗi, `peak_concurrency=4`.
 
 ---
 
-## 5. Điểm Phối hợp & Đề xuất cho Agent C (Integration) và Agent A (Story LIVE)
+## 4. Hướng dẫn Tích hợp cho Agent C (Architect / Core Integration)
 
-1. **Mount Automation Router (Agent C):** `backend/app/automation/api.py` cung cấp sẵn `router` (`/automation/schedules*`) để Agent C gắn vào `backend/app/api.py` ở bước Integration.
-2. **SQLite WAL Connect Listener (Agent C):** `backend/app/db.py` hiện chạy `PRAGMA journal_mode=WAL` trong SQLAlchemy `@event.listens_for(engine, "connect")`. Khi nhiều luồng đồng thời mở kết nối mới trên `NullPool`, hai lời gọi `PRAGMA journal_mode=WAL` song song có thể gây contention ngắn. Khuyến nghị Agent C thiết lập WAL một lần lúc khởi tạo DB thay vì mỗi lần `connect`.
-3. **Corpus Dedup trên MOCK Story Batch (Agent A):** `backend/app/story/simulation.py` sinh văn bản mẫu gần giống nhau giữa các truyện trong cùng một lô (`overlap >= 0.8`), khiến `similarity.py` gắn `NEEDS_REVIEW` cho lô `quantity >= 2`. Điều này xác nhận Approval Gate hoạt động đúng; khi Agent A tích hợp Story LIVE (hoặc đa dạng hóa seed template MOCK), luồng duyệt hàng loạt sẽ tự động mở khóa cho toàn lô 1–20 truyện.
-4. **Hợp nhất Audio Engine (Agent B + Agent C):** Toàn bộ test integration đầy đủ đã được đánh dấu `@pytest.mark.integration_audio` và dùng `MockAudioEngineFixture` tuân thủ `AudioManifestV11`; sẵn sàng trỏ thẳng sang `backend/app/audio/` ngay khi Agent C hợp nhất nhánh tích hợp.
+### 4.1. Dependencies
+- **0 package mới** cần thêm vào `pyproject.toml` hoặc `frontend/package.json`.
+- Sử dụng `ffmpeg` & `ffprobe` đã có trong CI (`.github/workflows/checks.yml` từ `55f5b43`).
+
+### 4.2. Adapter & API Contract
+1. **Mount Automation Router trong `backend/app/api.py`:**
+   ```python
+   from .automation.api import router as automation_router
+   app.include_router(automation_router, prefix=prefix)
+   ```
+   Endpoints sẵn sàng dưới `/api/v1/automation`:
+   - `GET /api/v1/automation/schedules`
+   - `POST /api/v1/automation/schedules` (`ScheduleSpec`, `duration: 30..60`, `timezone: "Asia/Ho_Chi_Minh"`)
+   - `POST /api/v1/automation/schedules/{schedule_id}/{pause|resume|cancel}`
+   - `GET /api/v1/automation/schedules/{schedule_id}/triggers`
+2. **Runtime Audio Integration (`ASF-043`):**
+   Khi nhánh tích hợp đã có `backend/app/audio/service.py` (từ `55f5b43`), `BatchOrchestrator()` tự động khởi tạo `RuntimeAudioAdapter()` trỏ thẳng sang `backend.app.audio.service` (dùng persistent `audio_runs` & `worker_id`) và `verify_audio_entry_gate()` tự động ủy quyền về `backend.app.audio.service.verify_approval_gate` (`ASF-046`).
+3. **Startup / Shutdown Lifecycle (`ASF-044`, `ASF-047`):**
+   - Khi khởi động launcher/worker: gọi `PersistentBudgetGuard().recover_pending()` để chuyển mọi reservation `pending` bị gián đoạn thành `unknown:interrupted` (giữ nguyên hold).
+   - Khởi động một `SchedulerRuntime(ProductionScheduler(), dispatcher=...).start()` (được bảo vệ bằng `scheduler_leases` chống chạy trùng nhiều process) và gọi `.stop()` khi shutdown.
+
+### 4.3. Khuyến nghị cho Agent C (`ASF-049`) & Agent A (`ASF-051`)
+- **Agent C (`backend/app/db.py`):** Chuyển `PRAGMA journal_mode=WAL` ra khỏi `@event.listens_for(engine, "connect")` để chỉ chạy 1 lần lúc khởi tạo DB, tránh contention giữa nhiều kết nối `NullPool` đồng thời.
+- **Agent A (`backend/app/story/simulation.py`):** Đa dạng hóa template theo `seed` để lô MOCK 2–20 truyện không trùng 5-gram (hiện `similarity.py` giữ đúng hành vi gắn `NEEDS_REVIEW` và chặn Approval Gate).
+
+---
+
+## 5. Blockers & Ràng buộc Nghiệm thu
+- **Không có blocker nội bộ Agent D.**
+- **Phụ thuộc bên ngoài trước khi nghiệm thu Runtime Integration:**
+  1. Agent C hợp nhất nhánh `feature/automation-qa` với Integration Milestone 01 (`55f5b43`) và mount `automation_router` + `SchedulerRuntime`.
+  2. Chạy GitHub Actions CI trên nhánh `feature/automation-qa` sau khi push để xác nhận CI xanh.
+- **Tuân thủ tuyệt đối:** 0 file ngoài quyền sở hữu Agent D bị sửa đổi; 0 migration `006` riêng; 0 gọi API trả phí; 0 video/MP4; không merge `main`.

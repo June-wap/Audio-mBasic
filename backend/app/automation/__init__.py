@@ -1,7 +1,20 @@
-"""AI Story Factory — Phase 7 Automation & QA Module (Audio-Only V1.1)."""
+"""AI Story Factory — Phase 7 Automation & QA Module (Audio-Only V1.1 Hardened)."""
 
+from .audio_adapter import (
+    AudioRuntimeUnavailableError,
+    AudioServiceAdapter,
+    CallableAudioAdapter,
+    RuntimeAudioAdapter,
+)
 from .batch import BatchOrchestrator, BatchProductionReport, BatchProductionSpec, StoryProductionOutcome
-from .benchmark import BenchmarkResult, run_batch_benchmark
+from .benchmark import (
+    BenchmarkResult,
+    FFmpegBenchmarkResult,
+    MockTTSFFmpegEngine,
+    run_batch_benchmark,
+    run_ffmpeg_audio_benchmark,
+)
+from .db_utils import automation_tx, connect_automation_sqlite, ensure_wal_once, retry_sqlite_locked
 from .exporter import (
     AUDIO_ONLY_REQUIRED_FILES,
     FORBIDDEN_VIDEO_EXTENSIONS,
@@ -12,9 +25,13 @@ from .exporter import (
     validate_relative_path,
 )
 from .limits import (
+    APPROVED_SAFE_LIVE_DEFAULT,
     BudgetExceededError,
     BudgetGuard,
     BudgetReservation,
+    PersistentBudgetGuard,
+    PersistentRateLimiter,
+    RateLimitConfigError,
     RateLimitExceeded,
     RateLimiter,
     RateLimitPolicy,
@@ -30,7 +47,7 @@ from .recovery import (
     compute_backoff,
     decide_retry,
 )
-from .scheduler import ProductionScheduler, ScheduleSpec, compute_window_key
+from .scheduler import ProductionScheduler, SchedulerRuntime, ScheduleSpec, compute_window_key, resolve_timezone
 from .state_machine import (
     ALLOWED_TRANSITIONS,
     ApprovalGateError,
@@ -44,8 +61,11 @@ from .state_machine import (
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
+    "APPROVED_SAFE_LIVE_DEFAULT",
     "AUDIO_ONLY_REQUIRED_FILES",
     "ApprovalGateError",
+    "AudioRuntimeUnavailableError",
+    "AudioServiceAdapter",
     "BatchOrchestrator",
     "BatchProductionReport",
     "BatchProductionSpec",
@@ -53,12 +73,18 @@ __all__ = [
     "BudgetExceededError",
     "BudgetGuard",
     "BudgetReservation",
+    "CallableAudioAdapter",
     "ConcurrencyLimits",
     "ExportValidationError",
+    "FFmpegBenchmarkResult",
     "FORBIDDEN_VIDEO_EXTENSIONS",
     "InjectedFault",
+    "MockTTSFFmpegEngine",
+    "PersistentBudgetGuard",
+    "PersistentRateLimiter",
     "PoolMetrics",
     "ProductionScheduler",
+    "RateLimitConfigError",
     "RateLimitExceeded",
     "RateLimitPolicy",
     "RateLimiter",
@@ -66,20 +92,28 @@ __all__ = [
     "RecoveryResult",
     "RetryDecision",
     "RetryPolicy",
+    "RuntimeAudioAdapter",
     "ScheduleSpec",
+    "SchedulerRuntime",
     "ScriptBinding",
     "StateTransitionError",
     "StoryProductionOutcome",
     "WorkerPool",
     "assemble_production_package",
+    "automation_tx",
     "build_p13_metadata",
     "classify_exception",
     "compute_backoff",
     "compute_window_key",
+    "connect_automation_sqlite",
     "decide_retry",
+    "ensure_wal_once",
     "is_audio_stale",
     "resolve_production_status",
+    "resolve_timezone",
+    "retry_sqlite_locked",
     "run_batch_benchmark",
+    "run_ffmpeg_audio_benchmark",
     "scan_for_secrets",
     "validate_relative_path",
     "validate_transition",
