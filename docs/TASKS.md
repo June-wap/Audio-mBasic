@@ -3,7 +3,11 @@ Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 đã triển 
 
 - [x] Workflow Windows, thử phục hồi, ghi nhận cảnh báo TestClient.
 - [x] Gateway, hai adapter LIVE và MOCK, vault, ngân sách, định tuyến, UI, hồi quy.
-- [ ] Đối chiếu kết quả CI trên GitHub và nghiệm thu độc lập.
+- [x] Đối chiếu CI Windows và kết quả review commit 797eba1.
+- [x] Bổ sung hạch toán vượt dự trù, cảnh báo, kiểm thử đồng thời và đối soát.
+- [x] Gemini tối đa 10 trang, chống lặp, loại trùng. Fixture MOCK theo task và schema. Kiểm tra thay, tắt và xóa khóa.
+- [x] Giao diện mẫu LIVE một lượt và hướng dẫn Project Owner.
+- [ ] Review nhánh sau cập nhật và quyết định nghiệm thu. Chưa được phép merge hoặc sang Phase 3.
 - [ ] Thử kết nối LIVE và kiểm tra usage thực tế khi chủ máy cho phép. Không cần khóa để chạy test.
 
 |Phase|Bàn giao|Kiểm thử để chuyển mốc|

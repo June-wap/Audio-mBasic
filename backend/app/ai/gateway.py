@@ -7,7 +7,8 @@ from jsonschema import Draft202012Validator
 from ..db import transaction
 from .contracts import Fault, Request
 from .providers import BAD_DATA
-from .registry import model, require, spent
+from .registry import model, require
+from .accounting import balance, audit
 
 
 def recover_pending():
@@ -28,6 +29,11 @@ def reserve(req, mid):
             raise Fault("disabled", "Nhà cung cấp đang tắt.", 409)
         if kind != "mock" and mid not in req.approved_models:
             raise Fault("consent", "Chưa xác nhận model LIVE cho yêu cầu này.", 403)
+        totals = balance(q, kind)
+        if totals["overrun"]:
+            raise Fault(
+                "budget_overrun", "Đã vượt ngân sách. Đã chặn lượt gửi mới.", 409
+            )
         now = time.time()
         count = q(
             "SELECT COUNT(*) AS n FROM usage WHERE provider=? AND created_at>?",
@@ -41,17 +47,18 @@ def reserve(req, mid):
             len(req.prompt.encode()) + len(json.dumps(req.output_schema).encode()) + 256
         )
         hold = cost(m, size, req.max_tokens)
-        if spent(q, kind) + hold > m["budget"]:
+        if hold > totals["available"]:
             raise Fault("budget", "Không đủ ngân sách dự trù.", 409)
         attempt = uuid4().hex
         q(
-            """INSERT INTO usage(attempt_id,provider,model,status,task,created_at,reserved)
-             VALUES(?,?,?,'pending',?,?,?)""",
+            """INSERT INTO usage(attempt_id,provider,model,status,task,created_at,reserved,initial_hold)
+             VALUES(?,?,?,'pending',?,?,?,?)""",
             attempt,
             kind,
             m["name"],
             req.task,
             now,
+            hold,
             hold,
         )
         return attempt, m
@@ -59,16 +66,20 @@ def reserve(req, mid):
 
 def settle(attempt, state, reply=None, amount=0, unknown=False):
     with transaction(True) as q:
-        q(
+        changed = q(
             """UPDATE usage SET status=?,input_tokens=?,output_tokens=?,cost_microusd=?,
-             reserved=CASE WHEN ? THEN reserved ELSE 0 END WHERE attempt_id=?""",
+             reserved=CASE WHEN ? THEN reserved ELSE 0 END WHERE attempt_id=? AND status='pending'
+             RETURNING id""",
             state,
             reply.inputs if reply else None,
             reply.outputs if reply else None,
             None if unknown else amount,
             unknown,
             attempt,
-        )
+        ).all()
+        if not changed:
+            raise Fault("conflict", "Lượt sử dụng đã được ghi nhận.", 409)
+        return audit(q, attempt)
 
 
 def validate(reply, schema):
@@ -99,13 +110,16 @@ class Gateway:
             route = require(q("SELECT * FROM routes WHERE task=?", req.task).first())
             primary = model(q, route["primary_model"])
         fallback = route["fallback_model"]
+        if primary["provider"] != "mock" and req.mock_scenario != "success":
+            raise Fault("mode", "Kịch bản MOCK chỉ áp dụng cho tuyến MOCK.", 409)
         if primary["provider"] == "mock" and req.approved_models:
             raise Fault("mode", "Tuyến đã chuyển sang MOCK.", 409)
         try:
             return self.run(req, primary["id"])
         except Fault as exc:
             if not (
-                transient(exc.code)
+                not req.single_attempt
+                and transient(exc.code)
                 and fallback
                 and fallback in req.approved_models
                 and json.loads(route["options_json"]).get("allow_fallback") is True
@@ -117,8 +131,8 @@ class Gateway:
         for index in range(4):
             attempt, m = reserve(req, mid)
             try:
-                adapter = self.registry.adapter(m["provider"])
-                reply = adapter.generate(m["name"], req)
+                with self.registry.adapter(m["provider"]) as adapter:
+                    reply = adapter.generate(m["name"], req)
                 if any(
                     type(n) is not int or not 0 <= n <= 1000000000
                     for n in (reply.inputs, reply.outputs)
@@ -130,17 +144,26 @@ class Gateway:
                     "invalid_response", "Thiếu dữ liệu phản hồi hoặc số token.", 502
                 ) from None
             except Fault as exc:
-                unknown = exc.code in (
-                    "network",
-                    "timeout",
-                    "invalid_response",
-                ) or exc.code.startswith("http_5")
+                unknown = m["provider"] != "mock" and (
+                    exc.code
+                    in (
+                        "network",
+                        "timeout",
+                        "invalid_response",
+                    )
+                    or exc.code.startswith("http_5")
+                )
                 settle(
                     attempt,
                     "unknown:" + exc.code if unknown else exc.code,
                     unknown=unknown,
                 )
-                if not transient(exc.code) or index == 3 or exc.delay > 60:
+                if (
+                    req.single_attempt
+                    or not transient(exc.code)
+                    or index == 3
+                    or exc.delay > 60
+                ):
                     raise
                 self.sleep(max(exc.delay, 2**index + random.uniform(0, 0.5)))
                 continue
@@ -150,7 +173,7 @@ class Gateway:
             except Fault as exc:
                 settle(attempt, exc.code, reply, amount)
                 raise
-            settle(attempt, "ok", reply, amount)
+            billing = settle(attempt, "ok", reply, amount)
             return dict(
                 data=data,
                 model=m["name"],
@@ -160,4 +183,5 @@ class Gateway:
                 output_tokens=reply.outputs,
                 cost_microusd=amount,
                 simulation=m["provider"] == "mock",
+                billing=billing,
             )

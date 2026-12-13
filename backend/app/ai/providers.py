@@ -7,6 +7,7 @@ from email.utils import parsedate_to_datetime
 import httpx
 
 from .contracts import Fault, Reply, Request
+from .fixtures import Fixtures
 
 
 def retry_delay(value):
@@ -30,16 +31,14 @@ class BaseLLMProvider(ABC):
 
 
 class MockProvider(BaseLLMProvider):
+    def __init__(self, fixtures=None):
+        self.fixtures = fixtures or Fixtures()
+
     def models(self):
         return []
 
     def generate(self, name, request):
-        text = (
-            json.dumps({"simulation": True})
-            if request.output_schema is not None
-            else "MOCK · Mô phỏng nội bộ"
-        )
-        return Reply(text, len(request.prompt.split()), len(text.split()))
+        return self.fixtures.respond(request)
 
 
 class Remote(BaseLLMProvider):
@@ -142,18 +141,30 @@ class OpenAIProvider(Remote):
 
 
 class GeminiProvider(Remote):
+    max_pages = 10
     url = "https://generativelanguage.googleapis.com/v1beta"
 
     def headers(self):
         return {"x-goog-api-key": self.key}
 
     def models(self):
-        names = []
-        page = self.send("/models", params={"pageSize": 1000})
-        for model in page.get("models", []):
-            if "generateContent" in model.get("supportedGenerationMethods", []):
-                names.append(model["name"].removeprefix("models/"))
-        return names
+        names, seen = set(), set()
+        params = {"pageSize": 1000}
+        for _ in range(self.max_pages):
+            page = self.send("/models", params=params)
+            for model in page.get("models", []):
+                if "generateContent" in model.get("supportedGenerationMethods", []):
+                    names.add(model["name"].removeprefix("models/"))
+            token = page.get("nextPageToken")
+            if token is None or token == "":
+                return sorted(names)
+            if not isinstance(token, str) or token in seen or len(token) > 4096:
+                raise Fault(
+                    "pagination", "Gemini trả mã trang bị lặp hoặc không hợp lệ.", 502
+                )
+            seen.add(token)
+            params["pageToken"] = token
+        raise Fault("page_limit", "Danh sách Gemini vượt giới hạn 10 trang.", 502)
 
     def generate(self, name, request):
         config = {"maxOutputTokens": request.max_tokens}

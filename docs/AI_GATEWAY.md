@@ -1,12 +1,16 @@
 # AI Gateway · vận hành Phase 2
 
+Để thử LIVE lần đầu, làm theo [quy trình từng lượt](LIVE_SMOKE.md). Giới hạn 64 token đầu ra và tắt retry chỉ áp dụng cho hai mẫu ngắn. Chế độ tùy chỉnh LIVE vẫn dùng tuyến và chính sách retry bình thường.
+
+Từ DB 003, xem dự trù ban đầu và khoản vượt tại từng dòng. Lượt cũ thiếu dự trù hiển thị dấu gạch. Nếu chi phí đã ghi nhận vượt ngân sách, hệ thống chặn lượt sinh tiếp theo của nhà cung cấp. Tiền đang giữ cũng làm giảm phần khả dụng. Yêu cầu đã gửi song song có thể cùng vượt dự trù. Không tự tăng hạn mức.
+
 ## Thử không mất phí
 
 Mở START.bat, chọn **Nhà cung cấp AI**, chọn MOCK nội bộ, bật mô phỏng rồi lưu cấu hình. Nhập tên tùy chọn vào ID model, lưu model. Chọn model chính và lưu mã tác vụ, ví dụ P01. Chọn tuyến, nhập văn bản và bấm **Chạy MOCK**. MOCK đếm từ để minh họa và trả JSON cố định nếu có schema. Để thử schema, dùng `{"type":"object","properties":{"simulation":{"type":"boolean"}},"required":["simulation"],"additionalProperties":false}`.
 
 ## LIVE chỉ chạy thủ công
 
-1. Chọn OpenAI hoặc Google Gemini. Nhập khóa qua ô mật khẩu tại trang 127.0.0.1 của ASF. Không điền khóa vào tên model, mã tác vụ hoặc prompt. Để trống khi lưu lại nếu muốn giữ khóa. Nhập khóa mới để thay. Tắt cấu hình sẽ chặn lượt gọi mới và giữ khóa trong Windows Credential Manager của tài khoản đang chạy ứng dụng. Để xóa hẳn, tắt cấu hình và xóa đúng mục AIStoryFactory trong trình quản lý thông tin xác thực Windows.
+1. Chọn OpenAI hoặc Google Gemini. Nhập khóa qua ô mật khẩu tại trang 127.0.0.1 của ASF. Không điền khóa vào tên model, mã tác vụ hoặc prompt. Để trống khi lưu lại nếu muốn giữ khóa. Nhập khóa mới để thay và xác nhận. Tắt cấu hình để chặn lượt gọi mới và giữ khóa trong Windows Credential Manager. Chọn Xóa khóa để tắt và xóa mục trên máy. Nếu đang có yêu cầu, đợi yêu cầu kết thúc rồi thử lại.
 2. Đặt timeout từng thao tác mạng, giới hạn số lượt sinh mỗi phút và ngân sách USD tích lũy của nhà cung cấp. Bật quyền và lưu. Bấm **Kiểm tra kết nối** rồi xác nhận để yêu cầu danh sách model. Thao tác này không gửi prompt và không xác nhận quyền sinh văn bản.
 3. Chọn ID từ danh sách hoặc nhập ID có quyền dùng. Nhập giá đầu vào và đầu ra bằng USD trên một triệu token. Kiểm tra bảng giá và khả năng hỗ trợ structured output của model trước khi chạy. Đơn giá mới áp dụng cho lần gọi kế tiếp.
 4. Lưu tuyến theo mã tác vụ. Muốn chuyển dự phòng phải chọn model LIVE khác, tích đồng ý và xác nhận khi gửi từng lượt. Tuyến được lưu độc lập với tab nhà cung cấp. Hãy đọc nhãn LIVE và danh sách đích ở phần chạy thử trước khi gửi. Không có cơ chế chuyển từ MOCK sang LIVE.

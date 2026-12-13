@@ -5,4 +5,4 @@ Mở README.md để chạy bản đã cài. API và worker của phiên test đ
 
 Đã xác minh luồng mô phỏng bằng Edge và pytest. Một cảnh báo TestClient còn tồn tại. Nếu thay đổi giao diện, build lại trước khi chạy test. Đã kiểm tra phục hồi DB thử vào thư mục mới.
 
-Đọc AI_GATEWAY.md để chạy thử. Bước kế tiếp là review thay đổi từ 7460c03, xác nhận CI và kiểm tra LIVE nếu được phê duyệt. Không nhập khóa vào chat hoặc CI. Chưa chuyển hàng đợi sang LIVE. Chưa được phép merge.
+Đọc AI_GATEWAY.md và LIVE_SMOKE.md. Review phần bổ sung từ 797eba1, kiểm tra CI nhánh và chờ Project Owner nhập khóa ở local, phê duyệt từng lần gửi rồi đối chiếu hóa đơn. DB 003, 51 test cục bộ đạt. Không nhập khóa vào chat hoặc CI. Không merge. Dừng ở Phase 2 cho đến khi nghiệm thu hoặc được phép tiếp tục bằng MOCK.

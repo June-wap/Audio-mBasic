@@ -2,7 +2,7 @@
 
 Ứng dụng web tiếng Việt chạy trên Windows cho một người tại máy cục bộ. Hàng đợi sản xuất vẫn mô phỏng. Màn hình **Nhà cung cấp AI** hỗ trợ thử thủ công MOCK hoặc LIVE. Chưa có quy trình viết truyện thật, TTS, phụ đề hay dựng video. Không đăng lên nền tảng.
 
-Nếu nâng cấp từ Phase 1, chạy STOP.bat, BACKUP.bat rồi INSTALL.bat để đồng bộ thư viện và nâng DB lên 002. Đọc [hướng dẫn AI Gateway](docs/AI_GATEWAY.md) trước khi bật LIVE. LIVE có thể phát sinh phí. Ba tài liệu nguồn trong docs/ là bản chính thức. Bản ở thư mục gốc được giữ nguyên để tham chiếu.
+Nếu nâng cấp từ bản cũ, chạy STOP.bat, BACKUP.bat rồi INSTALL.bat để đồng bộ thư viện và nâng DB lên 003. Đọc [hướng dẫn AI Gateway](docs/AI_GATEWAY.md) và [quy trình kiểm thử LIVE](docs/LIVE_SMOKE.md) trước khi bật LIVE. LIVE có thể phát sinh phí. Ba tài liệu nguồn trong docs/ là bản chính thức. Bản ở thư mục gốc được giữ nguyên để tham chiếu.
 
 ## Chạy trên máy này
 

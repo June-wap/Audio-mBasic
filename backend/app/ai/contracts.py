@@ -54,6 +54,10 @@ def local_schema(value):
 
 
 class Request(Input):
+    mock_scenario: Literal[
+        "success", "schema_error", "timeout", "rate_limit", "incomplete"
+    ] = "success"
+    single_attempt: bool = False
     task: Name
     prompt: str = Field(min_length=1, max_length=50000)
     max_tokens: int = Field(512, ge=16, le=32768)

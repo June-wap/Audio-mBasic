@@ -4,6 +4,17 @@ from .contracts import Fault
 class WindowsVault:
     """Generic credentials scoped to the signed-in Windows user."""
 
+    def delete(self, ref):
+        try:
+            import win32cred as cred
+
+            cred.CredDelete(ref, cred.CRED_TYPE_GENERIC, 0)
+        except Exception as exc:
+            if getattr(exc, "winerror", None) != 1168:
+                raise Fault(
+                    "vault", "Không xóa được khóa Windows. Hãy thử lại.", 503
+                ) from None
+
     def put(self, ref, key):
         try:
             import win32cred as cred

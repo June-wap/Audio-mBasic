@@ -1,4 +1,5 @@
 # 13/12/2026
+Rà soát Phase 2 từ 797eba1. Thêm migration 003, accounting.py, fixtures.py và fixtures.json. Cập nhật gateway, registry, vault, API, contracts, providers và Providers.tsx. Bổ sung kiểm thử Gateway, Playwright, hướng dẫn LIVE_SMOKE.md và cập nhật tài liệu dự án. 51 bài qua cục bộ. LIVE chưa chạy.
 Phase 2 thêm workflow Windows, migration 002 và kiểm tra khôi phục sang ASF_DATA mới.
 Thêm backend/app/ai, nối API và launcher, cập nhật pyproject.toml, uv.lock và .gitignore. Thêm Providers.tsx, providers.css và điều hướng React. Thêm test Gateway, mở rộng Playwright, cập nhật README và tài liệu vận hành. 37 bài qua trên máy Windows. Không dùng khóa thật, chưa thử LIVE.
 Đóng gói mã nguồn Phase 1 trên nhánh main cho June-wap/Audio-mBasic. Loại trừ dữ liệu chạy, bản sao lưu, thư viện đã cài và video ngoài dự án.

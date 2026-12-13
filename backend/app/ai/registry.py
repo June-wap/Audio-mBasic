@@ -1,9 +1,14 @@
 import json
+import re
+from collections import Counter
+from contextlib import contextmanager
+from threading import RLock
 from uuid import uuid4
 from ..db import transaction
 from .contracts import Fault, Model, Provider, Route
 from .providers import PROVIDERS
 from .vault import WindowsVault
+from .accounting import balance
 
 
 def micro(amount):
@@ -26,24 +31,56 @@ def model(q, mid):
     )
 
 
-def spent(q, kind):
-    return q(
-        """SELECT COALESCE(SUM(COALESCE(cost_microusd,0)+reserved),0) AS total
-                FROM usage WHERE provider=?""",
-        kind,
-    ).first()["total"]
-
-
 class Registry:
     def __init__(self, vault=None, transport=None):
         self.vault = vault or WindowsVault()
         self.transport = transport
+        self.lock = RLock()
+        self.active = Counter()
+
+    def check_idle(self, kind):
+        if self.active[kind]:
+            raise Fault(
+                "busy",
+                "Đang gọi nhà cung cấp. Hãy thử lại sau khi lượt gọi kết thúc.",
+                409,
+            )
+
+    def check_ref(self, kind, ref):
+        if (
+            kind not in ("openai", "gemini")
+            or not ref
+            or not re.fullmatch("AIStoryFactory/" + kind + "/[0-9a-f]{32}", ref)
+        ):
+            raise Fault("key", "Tham chiếu khóa không hợp lệ.", 409)
+
+    def remove_key(self, kind):
+        with self.lock:
+            self.check_idle(kind)
+            # Commit the disable first so a failed vault operation cannot leave LIVE on.
+            with transaction(True) as q:
+                p = require(
+                    q("SELECT credential_ref FROM providers WHERE id=?", kind).first()
+                )
+                ref = p["credential_ref"]
+                self.check_ref(kind, ref)
+                q("UPDATE providers SET enabled=0 WHERE id=?", kind)
+            self.vault.delete(ref)
+            with transaction(True) as q:
+                q(
+                    "UPDATE providers SET credential_ref=NULL WHERE id=? AND credential_ref=?",
+                    kind,
+                    ref,
+                )
 
     def configure(self, settings: Provider):
         kind = settings.kind
-        with transaction(True) as q:
+        with self.lock, transaction(True) as q:
+            self.check_idle(kind)
             prev = q("SELECT credential_ref FROM providers WHERE id=?", kind).first()
             ref = prev["credential_ref"] if prev else None
+            if ref:
+                self.check_ref(kind, ref)
             if settings.api_key:
                 key = settings.api_key.get_secret_value()
                 if (
@@ -56,8 +93,10 @@ class Registry:
                     raise Fault("key", "Định dạng khóa không hợp lệ.")
                 ref = ref or "AIStoryFactory/" + kind + "/" + uuid4().hex
                 self.vault.put(ref, key)
-            if settings.enabled and kind != "mock" and not ref:
-                raise Fault("key", "Cần lưu khóa trước khi bật LIVE.")
+            if settings.enabled and kind != "mock":
+                if not ref:
+                    raise Fault("key", "Cần lưu khóa trước khi bật LIVE.")
+                self.vault.get(ref)
             q(
                 """INSERT INTO providers(id,kind,credential_ref,enabled,timeout,budget,rpm)
                  VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
@@ -72,7 +111,18 @@ class Registry:
                 settings.rpm,
             )
 
+    @contextmanager
     def adapter(self, kind):
+        with self.lock:
+            instance = self._create(kind)
+            self.active[kind] += 1
+        try:
+            yield instance
+        finally:
+            with self.lock:
+                self.active[kind] -= 1
+
+    def _create(self, kind):
         with transaction() as q:
             p = require(q("SELECT * FROM providers WHERE id=?", kind).first())
         if not p["enabled"]:
@@ -80,6 +130,7 @@ class Registry:
         cls = PROVIDERS[kind]
         if kind == "mock":
             return cls()
+        self.check_ref(kind, p["credential_ref"])
         return cls(self.vault.get(p["credential_ref"]), p["timeout"], self.transport)
 
     def add_model(self, m: Model):
@@ -131,7 +182,7 @@ class Registry:
                 """SELECT id,enabled,timeout,budget,rpm,credential_ref IS NOT NULL AS has_key FROM providers"""
             ).all()
             return {
-                "providers": [dict(p, spent=spent(q, p["id"])) for p in rows],
+                "providers": [dict(p, **balance(q, p["id"])) for p in rows],
                 "models": [dict(m) for m in q("SELECT * FROM models")],
                 "routes": [
                     dict(r)

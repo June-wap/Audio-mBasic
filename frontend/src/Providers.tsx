@@ -22,6 +22,12 @@ type Route = {
   fallback_model: string | null;
 };
 type Config = {
+  charged: number;
+  held: number;
+  overrun: number;
+  exposure: number;
+  unresolved: number;
+  uncertain: number;
   id: string;
   budget: number;
   timeout: number;
@@ -31,6 +37,9 @@ type Config = {
   spent: number;
 };
 type Usage = {
+  reservation_excess: number | null;
+  budget_excess: number | null;
+  initial_hold: number | null;
   attempt_id: string;
   id: number;
   provider: string;
@@ -75,6 +84,7 @@ export default function Providers({ api }: { api: Api }) {
   const [message, notice] = useState("");
   const [error, warn] = useState("");
   const [result, output] = useState("");
+  const [sample, setSample] = useState("");
   const [busy, lock] = useState(false);
   const { models, routes, providers } = settings;
   const cfg = providers.find((p) => p.id === kind);
@@ -82,9 +92,9 @@ export default function Providers({ api }: { api: Api }) {
   const available = models.filter((m) => m.provider === kind);
   const current = available.find((m) => m.name === modelName);
   const route = routes.find((r) => r.task === runTask);
-  const selected = models.filter(
-    (m) => m.id === route?.primary_model || m.id === route?.fallback_model,
-  );
+  const selected = [route?.primary_model, route?.fallback_model]
+    .map((id) => models.find((m) => m.id === id))
+    .filter((m): m is Model => !!m);
   const live = selected.some((m) => m.provider !== "mock");
   const main = models.find((m) => m.id === primary);
   async function refresh() {
@@ -119,6 +129,16 @@ export default function Providers({ api }: { api: Api }) {
       (
         e.currentTarget.elements.namedItem("api_key") as HTMLInputElement
       ).value = "";
+    if (
+      data.api_key &&
+      cfg?.has_key &&
+      !confirm(
+        "Thay khóa đã lưu cho " +
+          names[kind] +
+          "? Khóa cũ trên máy sẽ bị ghi đè.",
+      )
+    )
+      return;
     perform(async () => {
       await api("/providers", {
         kind,
@@ -130,6 +150,21 @@ export default function Providers({ api }: { api: Api }) {
       });
       list([]);
       return "Đã lưu cấu hình " + names[kind];
+    });
+  }
+  function removeKey() {
+    if (
+      !confirm(
+        "Tắt " +
+          names[kind] +
+          " và xóa khóa khỏi Windows Credential Manager? Bạn cần nhập lại khóa để bật LIVE. Thao tác này không thu hồi khóa tại nhà cung cấp.",
+      )
+    )
+      return;
+    perform(async () => {
+      await api("/providers/delete-key", { provider: kind, approved: true });
+      list([]);
+      return "Đã tắt nhà cung cấp và xóa khóa trên máy.";
     });
   }
   function test() {
@@ -184,14 +219,18 @@ export default function Providers({ api }: { api: Api }) {
   }
   function run(e: FormEvent<HTMLFormElement>) {
     const data = fields(e);
+    const smoke = live && !!sample;
+    const targets = smoke ? selected.slice(0, 1) : selected;
     if (
       live &&
       !confirm(
         "LIVE có thể tính phí. Cho phép gửi nội dung tới " +
-          selected.map(label).join(", ") +
+          targets.map(label).join(", ") +
           " theo tuyến " +
           runTask +
-          "? Có thể thử lại tối đa 3 lần mỗi model.",
+          (smoke
+            ? "? Chỉ gửi một lần, tối đa 64 token đầu ra, không dự phòng."
+            : "? Có thể thử lại tối đa 3 lần mỗi model."),
       )
     )
       return;
@@ -201,7 +240,9 @@ export default function Providers({ api }: { api: Api }) {
         task: runTask,
         prompt: data.prompt,
         max_tokens: Number(data.limit),
-        approved_models: live ? selected.map((m) => m.id) : [],
+        approved_models: live ? targets.map((m) => m.id) : [],
+        single_attempt: smoke || !live,
+        mock_scenario: live ? "success" : data.scenario || "success",
         output_schema: data.json ? JSON.parse(data.json) : null,
       });
       output(JSON.stringify(res, null, 2));
@@ -221,6 +262,29 @@ export default function Providers({ api }: { api: Api }) {
       <div className="feedback" aria-live="polite">
         {error ? <p role="alert">{error}</p> : message}
       </div>
+      {providers
+        .filter((p) => p.exposure || p.unresolved)
+        .map((p) => (
+          <div role="alert" key={p.id} className="p-3 mb-3">
+            <strong>{names[p.id]}</strong>
+            {p.overrun > 0 ? (
+              <p>
+                Đã vượt ngân sách {money(p.overrun)} USD. Đã chặn lượt gửi mới.
+              </p>
+            ) : p.exposure > 0 ? (
+              <p>
+                Tổng chi phí và tiền giữ vượt hạn mức {money(p.exposure)} USD.
+                Đã chặn lượt gửi mới.
+              </p>
+            ) : null}
+            {p.unresolved > 0 && (
+              <p>
+                {p.unresolved} lượt chưa đối soát, đang giữ {money(p.uncertain)}{" "}
+                USD. Kiểm tra hóa đơn trước khi giải phóng.
+              </p>
+            )}
+          </div>
+        ))}
       <fieldset disabled={busy} className="panels">
         <article>
           <h2>
@@ -282,8 +346,9 @@ export default function Providers({ api }: { api: Api }) {
                   />
                 </label>
                 <small>
-                  Đã dùng và đang giữ {money(cfg?.spent || 0)} USD. Đặt 0 để
-                  chặn sinh nội dung.
+                  Đã ghi nhận {money(cfg?.charged || 0)} USD · Đang giữ{" "}
+                  {money(cfg?.held || 0)} USD. Đặt 0 để chặn sinh nội dung. Dự
+                  trù cục bộ không bảo đảm trần hóa đơn.
                 </small>
               </>
             )}
@@ -323,6 +388,15 @@ export default function Providers({ api }: { api: Api }) {
             </label>
             <div className="actions">
               <button className="primary">Lưu cấu hình</button>
+              {!!cfg?.has_key && (
+                <button
+                  className="outlineBtn"
+                  type="button"
+                  onClick={removeKey}
+                >
+                  Xóa khóa
+                </button>
+              )}
               <button
                 className="outlineBtn"
                 type="button"
@@ -471,7 +545,7 @@ export default function Providers({ api }: { api: Api }) {
             <Play />
             Chạy thử thủ công
           </h2>
-          <form onSubmit={run}>
+          <form onSubmit={run} key={runTask + sample + String(live)}>
             <label>
               Tuyến đã lưu
               <select
@@ -479,6 +553,7 @@ export default function Providers({ api }: { api: Api }) {
                 required
                 onChange={(e) => {
                   select(e.target.value);
+                  setSample("");
                   output("");
                 }}
               >
@@ -496,11 +571,52 @@ export default function Providers({ api }: { api: Api }) {
                 {selected.map(label).join(", ")}
               </p>
             )}
+            {live ? (
+              <label>
+                Mẫu thử LIVE
+                <select
+                  value={sample}
+                  onChange={(e) => {
+                    setSample(e.target.value);
+                    output("");
+                  }}
+                >
+                  <option value="">Tùy chỉnh theo tuyến</option>
+                  <option value="text">Văn bản ngắn · một lượt</option>
+                  <option value="json">JSON ngắn · một lượt</option>
+                </select>
+                {sample && (
+                  <small>
+                    Chỉ dùng {label(selected[0])}. Không thử lại hay chuyển dự
+                    phòng. Cần xác nhận trước khi gửi.
+                  </small>
+                )}
+              </label>
+            ) : (
+              <label>
+                Kịch bản MOCK
+                <select name="scenario">
+                  <option value="success">Thành công</option>
+                  <option value="schema_error">Sai schema</option>
+                  <option value="timeout">Quá thời gian chờ</option>
+                  <option value="rate_limit">Giới hạn tốc độ</option>
+                  <option value="incomplete">Phản hồi chưa hoàn chỉnh</option>
+                </select>
+              </label>
+            )}
             <label>
               Nội dung thử
               <textarea
                 required
                 name="prompt"
+                readOnly={live && !!sample}
+                defaultValue={
+                  live && sample
+                    ? sample === "text"
+                      ? "Chỉ trả lời OK."
+                      : "Trả về đối tượng JSON với ok bằng true."
+                    : ""
+                }
                 maxLength={50000}
                 placeholder="Không nhập khóa hoặc dữ liệu bí mật"
               />
@@ -512,13 +628,28 @@ export default function Providers({ api }: { api: Api }) {
                 name="limit"
                 min="16"
                 max="32768"
-                defaultValue={512}
+                readOnly={live && !!sample}
+                defaultValue={live && sample ? 64 : 512}
                 required
               />
             </label>
             <label>
               JSON Schema nội tuyến (tùy chọn)
-              <textarea name="json" placeholder='{"type":"object"}' />
+              <textarea
+                name="json"
+                readOnly={live && !!sample}
+                defaultValue={
+                  live && sample === "json"
+                    ? JSON.stringify({
+                        type: "object",
+                        properties: { ok: { type: "boolean" } },
+                        required: ["ok"],
+                        additionalProperties: false,
+                      })
+                    : ""
+                }
+                placeholder='{"type":"object"}'
+              />
             </label>
             <button className="primary" disabled={!route}>
               {live ? "Xác nhận gửi LIVE" : "Chạy MOCK"}
@@ -554,6 +685,7 @@ export default function Providers({ api }: { api: Api }) {
                   "Trạng thái",
                   "Vào / Ra",
                   "Chi phí USD",
+                  "Dự trù ban đầu USD",
                   "Đang giữ USD",
                 ].map((h) => (
                   <th key={h}>{h}</th>
@@ -570,12 +702,25 @@ export default function Providers({ api }: { api: Api }) {
                   <td>
                     {u.provider} / {u.model}
                   </td>
-                  <td>{u.status}</td>
+                  <td>
+                    {u.status}
+                    {!!u.reservation_excess && (
+                      <small>
+                        Vượt dự trù {money(u.reservation_excess)} USD
+                      </small>
+                    )}
+                    {!!u.budget_excess && (
+                      <small>Vượt ngân sách {money(u.budget_excess)} USD</small>
+                    )}
+                  </td>
                   <td>
                     {u.input_tokens ?? "–"} / {u.output_tokens ?? "–"}
                   </td>
                   <td>
                     {u.cost_microusd === null ? "–" : money(u.cost_microusd)}
+                  </td>
+                  <td>
+                    {u.initial_hold === null ? "–" : money(u.initial_hold)}
                   </td>
                   <td>
                     {money(u.reserved)}

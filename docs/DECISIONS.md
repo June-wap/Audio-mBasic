@@ -1,4 +1,11 @@
 # Quyết định
+## Rà soát Phase 2 từ 797eba1
+
+- Migration 003 lưu initial_hold và budget_excess. Lượt cũ đã giải phóng dự trù để trống mức ban đầu. Đặt trước và ghi nhận dùng transaction ghi riêng, không giữ khóa SQLite khi chờ HTTP. Chi phí từ usage được ghi đủ kể cả khi vượt trần. Phân biệt tiền đã ghi nhận, đang giữ và chưa đối soát. Không thể hủy phần phí của lượt đã gửi.
+- Gemini gửi pageToken từ nextPageToken, tối đa 10 trang. Trả lỗi khi gặp chu kỳ hoặc vượt giới hạn, không báo thành công một danh sách thiếu.
+- Fixture JSON tối giản dùng khóa tác vụ và schema chuẩn hóa thứ tự trường. Chưa đại diện cho toàn bộ hợp đồng Story Engine hay chất lượng truyện. Hai mẫu LIVE có một lần gửi, không dự phòng, tối đa 64 token đầu ra.
+- Chỉ dùng mục Windows Credential Manager đúng namespace của provider. Ghi đè cùng mục khi thay khóa. Từ chối đổi cấu hình lúc đang dùng adapter trong tiến trình API. Khi xóa, tắt trước để lỗi vault không bật lại dịch vụ. Xóa cục bộ không thu hồi tại dịch vụ.
+
 ## Phase 2
 - docs/MASTER_REQUIREMENTS.md, docs/SYSTEM_ARCHITECTURE.md và docs/MASTER_PROMPT_LIBRARY.md là nguồn chính thức. Không sửa ba bản gốc ở thư mục gốc.
 - Tách Gateway khỏi hàng đợi Phase 1. Dùng một cấu hình mỗi nhà cung cấp, không luân chuyển khóa. Chỉ backend đọc lại khóa từ Windows Credential Manager. Ô nhập mật khẩu gửi tạm tới API loopback, xóa ngay khi gửi và không lưu phía trình duyệt.

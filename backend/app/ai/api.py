@@ -4,6 +4,7 @@ from .contracts import Input, Name, Model, Provider, Request, Route, Fault, Mone
 from .gateway import Gateway
 from .providers import discover
 from .registry import Registry, micro
+from .accounting import audit
 
 router = APIRouter()
 registry = Registry()
@@ -26,14 +27,20 @@ class Probe(Input):
     approved: bool = False
 
 
+@router.post("/providers/delete-key")
+def remove(data: Probe):
+    if not data.approved:
+        raise Fault("consent", "Cần xác nhận xóa khóa.", 403)
+    registry.remove_key(data.provider)
+    return {"deleted": True}
+
+
 @router.post("/providers/test")
 def probe(data: Probe):
     if data.provider != "mock" and not data.approved:
         raise Fault("consent", "Cần cho phép kiểm tra kết nối LIVE.", 403)
-    return {
-        "models": discover(registry.adapter(data.provider)),
-        "simulation": data.provider == "mock",
-    }
+    with registry.adapter(data.provider) as adapter:
+        return {"models": discover(adapter), "simulation": data.provider == "mock"}
 
 
 @router.post("/models")
@@ -59,7 +66,8 @@ def usage(before: int | None = None):
             dict(row)
             for row in q(
                 """SELECT id,attempt_id,provider,model,task,created_at,status,
-            input_tokens,output_tokens,cost_microusd,reserved FROM usage
+            input_tokens,output_tokens,cost_microusd,reserved,initial_hold,budget_excess,
+            MAX(0,cost_microusd-initial_hold) AS reservation_excess FROM usage
             WHERE (? IS NULL OR id<?) ORDER BY id DESC LIMIT 100""",
                 before,
                 before,
@@ -83,4 +91,4 @@ def reconcile(data: Settlement):
         ).all()
         if not changed:
             raise Fault("conflict", "Lượt này không còn chờ đối soát.", 409)
-    return {"saved": True}
+        return {"saved": True, "billing": audit(q, data.attempt_id)}

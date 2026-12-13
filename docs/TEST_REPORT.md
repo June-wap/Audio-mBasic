@@ -1,4 +1,13 @@
 # Kiểm thử
+## Rà soát Phase 2 từ 797eba1 · 13/12/2026
+
+- Microsoft Windows, Python 3.12. Chạy .venv/Scripts/python.exe -m pytest -q --tb=short lần cuối đạt 51/51 trong 35,53 giây. 36 bài Gateway, 14 hồi quy gồm Edge, 1 phục hồi backup. Vẫn có một cảnh báo Starlette TestClient dùng HTTPX.
+- npm.cmd --prefix frontend run build đạt TypeScript và Vite 7.3.8. Ruff đạt cho module AI, migration 003 và hai file test đã sửa sau khi bỏ import sys thừa.
+- Hai yêu cầu song song qua HTTPX MockTransport cùng ghi 4.000 micro-USD mỗi lượt trên hạn mức 5.000. Tổng 8.000, vượt 3.000, không mất phí và chặn lượt tiếp theo. Kiểm tra vượt dự trù khi sai schema, đối soát timeout và tăng ngân sách.
+- Gemini giả lập kiểm tra token có ký tự đặc biệt, nhiều trang, loại trùng, chu kỳ và trần trang. Kiểm thử fixture theo task/schema và bốn chế độ lỗi. Windows Credential Manager dùng giá trị thử ngẫu nhiên, xóa hai lần rồi kiểm tra đọc lại thất bại. Đã kiểm tra khóa mới, tắt, xóa, xóa lỗi, đang bận và không gửi sau xóa.
+- Playwright chọn cả hai mẫu LIVE trên cấu hình bị tắt, không có khóa. Hủy cả hai hộp xác nhận và xác minh không có POST generate. Kiểm tra một lượt giả lập 429 không retry hay chuyển nhà cung cấp. Không gọi API LIVE, không đánh giá sáng tác.
+- BACKUP.bat thành công trước khi nâng DB máy từ 002 lên 003. Bản CI được review trước thay đổi là [797eba1](https://github.com/June-wap/Audio-mBasic/actions/runs/49060202502).
+
 ## Phase 2 · Windows 11 · 13/12/2026
 
 - npm.cmd --prefix frontend run build đạt TypeScript và Vite 7.3.8. uv lock --check và Ruff cho module AI cùng test gateway, restore đạt.

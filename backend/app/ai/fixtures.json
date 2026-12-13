@@ -1,0 +1,103 @@
+[
+  {
+    "task": "P01",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "ideas": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "ideas"
+      ],
+      "additionalProperties": false
+    },
+    "output": {
+      "ideas": [
+        {
+          "id": "1",
+          "title": "MOCK 1"
+        },
+        {
+          "id": "2",
+          "title": "MOCK 2"
+        },
+        {
+          "id": "3",
+          "title": "MOCK 3"
+        }
+      ]
+    }
+  },
+  {
+    "task": "P02",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "reviews": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "reviews"
+      ],
+      "additionalProperties": false
+    },
+    "output": {
+      "reviews": [
+        {
+          "id": "1",
+          "score": 0,
+          "blocking": true
+        },
+        {
+          "id": "2",
+          "score": 0,
+          "blocking": true
+        },
+        {
+          "id": "3",
+          "score": 0,
+          "blocking": true
+        }
+      ]
+    }
+  },
+  {
+    "task": "P04",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "chapters": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "chapters"
+      ],
+      "additionalProperties": false
+    },
+    "output": {
+      "chapters": [
+        {
+          "ordinal": 1,
+          "goal": "MOCK"
+        },
+        {
+          "ordinal": 2,
+          "goal": "MOCK"
+        }
+      ]
+    }
+  }
+]

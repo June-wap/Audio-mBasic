@@ -24,6 +24,9 @@ class MemoryVault:
     def put(self, ref, key):
         self.keys[ref] = key
 
+    def delete(self, ref):
+        self.keys.pop(ref, None)
+
 
 def openai(text="hello"):
     return {
@@ -307,7 +310,6 @@ def test_mock_isolated(ai):
 
 
 def test_windows_vault_roundtrip():
-    import win32cred
     from backend.app.ai.vault import WindowsVault
 
     target = "AIStoryFactory/test/" + uuid4().hex
@@ -317,7 +319,10 @@ def test_windows_vault_roundtrip():
     try:
         assert vault.get(target) == dummy
     finally:
-        win32cred.CredDelete(target, win32cred.CRED_TYPE_GENERIC, 0)
+        vault.delete(target)
+    vault.delete(target)
+    with pytest.raises(Fault):
+        vault.get(target)
 
 
 def test_interrupt_reconciliation(ai):
@@ -343,3 +348,213 @@ def test_quota_no_retry(ai):
     )
     assert ai.run([a, b]).json()["code"] == "quota"
     assert len(ai.calls) == 1
+
+
+def test_bill_above_reservation_and_limit(ai):
+    mid = ai.setup(budget="0.003")
+    ai.route(mid)
+    response = openai()
+    response["usage"] = {"input_tokens": 2100, "output_tokens": 600}
+    ai.responses.append(response)
+    data = ai.run([mid]).json()
+    assert data["cost_microusd"] == 6000
+    assert data["billing"]["budget_excess"] == 3000
+    row = ai.get("usage").json()[0]
+    assert row["reservation_excess"] == 6000 - row["initial_hold"] > 0
+    assert (row["input_tokens"], row["output_tokens"], row["reserved"]) == (
+        2100,
+        600,
+        0,
+    )
+    assert ai.run([mid]).json()["code"] == "budget_overrun"
+    assert len(ai.calls) == 1
+    ai.setup(budget="0.01")
+    ai.responses.append(openai())
+    assert ai.run([mid]).status_code == 200
+
+
+def test_concurrent_overrun_no_lost_cost(ai, monkeypatch):
+    from threading import Barrier
+
+    mid = ai.setup(budget="0.005")
+    ai.route(mid)
+    barrier = Barrier(2)
+
+    def respond(request):
+        barrier.wait(timeout=5)
+        response = openai()
+        response["usage"] = {"input_tokens": 2000, "output_tokens": 0}
+        return httpx.Response(200, json=response)
+
+    monkeypatch.setattr(api.registry, "transport", httpx.MockTransport(respond))
+    request = Request(task="P01", prompt="test", approved_models=[mid])
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(api.gateway.generate, [request, request]))
+    assert sorted(x["billing"]["budget_excess"] for x in results) == [0, 3000]
+    totals = ai.get("providers").json()["providers"][0]
+    assert totals["spent"] == 8000 and totals["held"] == 0
+    assert ai.run([mid]).json()["code"] == "budget_overrun"
+
+
+def test_partial_overrun_and_unreconciled(ai):
+    mid = ai.setup(budget="0.01")
+    ai.route(mid)
+    data = openai("[]")
+    data["usage"] = {"input_tokens": 1500, "output_tokens": 200}
+    ai.responses.extend([data, httpx.ReadTimeout("offline")])
+    assert ai.run([mid], output_schema={"type": "object"}).json()["code"] == "schema"
+    assert ai.get("usage").json()[0]["reservation_excess"] > 0
+    assert ai.run([mid]).status_code == 504
+    before = ai.get("providers").json()["providers"][0]
+    assert (
+        before["unresolved"] == 1
+        and before["uncertain"] > 0
+        and before["charged"] == 3600
+    )
+    attempt = ai.get("usage").json()[0]["attempt_id"]
+    result = ai.post("usage/reconcile", attempt_id=attempt, cost_usd="0.008").json()
+    assert result["billing"]["budget_excess"] == 1600
+    assert result["billing"]["balance"]["unresolved"] == 0
+    assert ai.run([mid]).json()["code"] == "budget_overrun"
+
+
+def page(names, token=None):
+    return {
+        "models": [
+            {"name": "models/" + n, "supportedGenerationMethods": ["generateContent"]}
+            for n in names
+        ],
+        "nextPageToken": token,
+    }
+
+
+def test_pagination(ai):
+    ai.setup("gemini")
+    first = page(["a", "b"], "p +/=")
+    first["models"].append(
+        {"name": "models/other", "supportedGenerationMethods": ["embedContent"]}
+    )
+    ai.responses.extend([first, page(["a", "c"], "second"), page(["b", "d"])])
+    result = ai.post("providers/test", provider="gemini", approved=True)
+    assert result.json()["models"] == ["a", "b", "c", "d"]
+    assert [r.url.params.get("pageToken") for r in ai.calls] == [
+        None,
+        "p +/=",
+        "second",
+    ]
+
+
+@pytest.mark.parametrize(
+    "tokens,code", [(["x", "y", "x"], "pagination"), (list("abcdefghij"), "page_limit")]
+)
+def test_bound_pagination(ai, tokens, code):
+    ai.setup("gemini")
+    ai.responses.extend(page([], x) for x in tokens)
+    assert (
+        ai.post("providers/test", provider="gemini", approved=True).json()["code"]
+        == code
+    )
+    assert len(ai.calls) == len(tokens)
+
+
+def test_mock_fixtures(ai):
+    from backend.app.ai.fixtures import Fixtures
+    from backend.app.ai.providers import MockProvider
+
+    fixtures = Fixtures()
+    mock = MockProvider(fixtures)
+    schema = {
+        "type": "object",
+        "properties": {"ideas": {"type": "array", "items": {"type": "object"}}},
+        "required": ["ideas"],
+        "additionalProperties": False,
+    }
+    primary = Request(task="P01", prompt="mock", output_schema=schema)
+    assert len(json.loads(mock.generate("test", primary).text)["ideas"]) == 3
+    fixtures.register("P02", schema, {"ideas": []})
+    assert json.loads(
+        mock.generate("test", primary.model_copy(update={"task": "P02"})).text
+    ) == {"ideas": []}
+    assert json.loads(
+        mock.generate(
+            "test", primary.model_copy(update={"output_schema": {"type": "object"}})
+        ).text
+    ) == {"simulation": True}
+    mid = ai.setup("mock")
+    ai.route(mid)
+    assert len(ai.run([], output_schema=schema).json()["data"]["ideas"]) == 3
+    assert not ai.calls
+
+
+@pytest.mark.parametrize(
+    "scenario,error",
+    [
+        ("schema_error", "schema"),
+        ("timeout", "timeout"),
+        ("rate_limit", "http_429"),
+        ("incomplete", "incomplete"),
+    ],
+)
+def test_mock_scenarios(ai, scenario, error):
+    mid = ai.setup("mock")
+    ai.route(mid)
+    assert (
+        ai.run([], mock_scenario=scenario, single_attempt=True).json()["code"] == error
+    )
+    assert not ai.calls and not ai.delays
+    assert ai.get("providers").json()["providers"][0]["unresolved"] == 0
+    assert ai.get("usage").json()[0]["cost_microusd"] == 0
+
+
+def test_single_smoke_no_fallback(ai):
+    a, b = ai.setup(), ai.setup("gemini")
+    ai.route(a, allow_fallback=True, fallback_model=b)
+    ai.responses.append(429)
+    assert (
+        ai.run([a, b], single_attempt=True, max_tokens=64).json()["code"] == "http_429"
+    )
+    assert len(ai.calls) == 1 and not ai.delays
+    assert json.loads(ai.calls[0].content)["max_output_tokens"] == 64
+    assert ai.run([a], mock_scenario="timeout").status_code == 409
+
+
+def test_replace_disable_delete(ai, caplog):
+    mid = ai.setup()
+    ai.route(mid)
+    replacement = secrets.token_hex(24)
+    assert ai.post(
+        "providers", kind="openai", api_key=replacement, budget=1, enabled=True
+    ).is_success
+    ai.responses.append(openai())
+    assert ai.run([mid]).is_success
+    assert ai.calls[-1].headers["Authorization"] == "Bearer " + replacement
+    assert ai.post("providers", kind="openai", enabled=False).is_success
+    assert ai.run([mid]).json()["code"] == "disabled"
+    assert ai.post("providers/delete-key", provider="openai").status_code == 403
+    assert ai.post("providers/delete-key", provider="openai", approved=True).is_success
+    assert not ai.vault.keys
+    snapshot = ai.get("providers")
+    assert not snapshot.json()["providers"][0]["has_key"]
+    assert ai.post("providers", kind="openai", enabled=True).status_code == 400
+    assert (
+        ai.post("providers/test", provider="openai", approved=True).status_code == 409
+    )
+    assert ai.run([mid]).json()["code"] == "disabled" and len(ai.calls) == 1
+    assert replacement not in caplog.text + snapshot.text + ai.get("usage").text
+
+
+def test_delete_busy_and_vault_failure(ai, monkeypatch):
+    ai.setup()
+
+    def remove():
+        return ai.post("providers/delete-key", provider="openai", approved=True)
+
+    with api.registry.adapter("openai"):
+        assert remove().json()["code"] == "busy"
+
+    def fail(ref):
+        raise Fault("vault", "Không thể xóa.", 503)
+
+    monkeypatch.setattr(ai.vault, "delete", fail)
+    assert remove().status_code == 503
+    assert not ai.get("providers").json()["providers"][0]["enabled"]
