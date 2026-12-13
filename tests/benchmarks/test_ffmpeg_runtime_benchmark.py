@@ -30,6 +30,11 @@ def test_benchmark_ffmpeg_runtime_5_10_20(quantity: int, seed: int):
         data_root=DATA,
     )
 
+    assert result.benchmark_kind == "SHORT_AUDIO_FFMPEG_BENCHMARK"
+    assert result.is_full_duration_production is False
+    assert result.chunk_duration_ms == 250
+    assert result.target_duration_ms == 45 * 60_000
+    assert 0 < result.actual_duration_ms < result.target_duration_ms
     assert result.quantity == quantity
     assert result.simulation is True
     assert result.mode == "MOCK"

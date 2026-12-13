@@ -1,4 +1,4 @@
-"""AI Story Factory — Phase 7 Automation & QA Module (Audio-Only V1.1 Hardened)."""
+"""AI Story Factory — Phase 7 Automation & QA Module (Audio-Only V1.1 Final Hardened)."""
 
 from .audio_adapter import (
     AudioRuntimeUnavailableError,
@@ -8,11 +8,17 @@ from .audio_adapter import (
 )
 from .batch import BatchOrchestrator, BatchProductionReport, BatchProductionSpec, StoryProductionOutcome
 from .benchmark import (
+    BenchmarkKind,
     BenchmarkResult,
     FFmpegBenchmarkResult,
+    FullDurationBenchmarkResult,
     MockTTSFFmpegEngine,
+    ShortAudioFFmpegBenchmarkResult,
     run_batch_benchmark,
     run_ffmpeg_audio_benchmark,
+    run_fixture_benchmark,
+    run_full_duration_runtime_benchmark,
+    run_short_audio_ffmpeg_benchmark,
 )
 from .db_utils import automation_tx, connect_automation_sqlite, ensure_wal_once, retry_sqlite_locked
 from .exporter import (
@@ -26,11 +32,14 @@ from .exporter import (
 )
 from .limits import (
     APPROVED_SAFE_LIVE_DEFAULT,
+    AccountingVerificationError,
+    BudgetConfigError,
     BudgetExceededError,
     BudgetGuard,
     BudgetReservation,
     PersistentBudgetGuard,
     PersistentRateLimiter,
+    ProviderDisabledError,
     RateLimitConfigError,
     RateLimitExceeded,
     RateLimiter,
@@ -63,13 +72,16 @@ __all__ = [
     "ALLOWED_TRANSITIONS",
     "APPROVED_SAFE_LIVE_DEFAULT",
     "AUDIO_ONLY_REQUIRED_FILES",
+    "AccountingVerificationError",
     "ApprovalGateError",
     "AudioRuntimeUnavailableError",
     "AudioServiceAdapter",
     "BatchOrchestrator",
     "BatchProductionReport",
     "BatchProductionSpec",
+    "BenchmarkKind",
     "BenchmarkResult",
+    "BudgetConfigError",
     "BudgetExceededError",
     "BudgetGuard",
     "BudgetReservation",
@@ -78,12 +90,14 @@ __all__ = [
     "ExportValidationError",
     "FFmpegBenchmarkResult",
     "FORBIDDEN_VIDEO_EXTENSIONS",
+    "FullDurationBenchmarkResult",
     "InjectedFault",
     "MockTTSFFmpegEngine",
     "PersistentBudgetGuard",
     "PersistentRateLimiter",
     "PoolMetrics",
     "ProductionScheduler",
+    "ProviderDisabledError",
     "RateLimitConfigError",
     "RateLimitExceeded",
     "RateLimitPolicy",
@@ -96,6 +110,7 @@ __all__ = [
     "ScheduleSpec",
     "SchedulerRuntime",
     "ScriptBinding",
+    "ShortAudioFFmpegBenchmarkResult",
     "StateTransitionError",
     "StoryProductionOutcome",
     "WorkerPool",
@@ -114,6 +129,9 @@ __all__ = [
     "retry_sqlite_locked",
     "run_batch_benchmark",
     "run_ffmpeg_audio_benchmark",
+    "run_fixture_benchmark",
+    "run_full_duration_runtime_benchmark",
+    "run_short_audio_ffmpeg_benchmark",
     "scan_for_secrets",
     "validate_relative_path",
     "validate_transition",

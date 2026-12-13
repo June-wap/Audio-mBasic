@@ -34,7 +34,7 @@ class AudioServiceAdapter(Protocol):
 
 
 class RuntimeAudioAdapter:
-    """Production adapter targeting `backend.app.audio.service` (Integration Milestone 01, 55f5b43).
+    """Production adapter targeting `backend.app.audio.service` (Integration baseline 26826b4+).
 
     Uses persistent `audio_runs` enqueue -> worker `resume(worker_id)` -> verified export files.
     Never imports or uses any test fixture.
@@ -67,7 +67,7 @@ class RuntimeAudioAdapter:
         except ModuleNotFoundError as exc:
             raise AudioRuntimeUnavailableError(
                 "Integrated backend.app.audio.service is not present on this branch. "
-                "Agent C must merge Integration Milestone 01 (55f5b43) or pass a runtime service."
+                "Agent C must integrate on baseline 26826b4+ or pass a runtime service."
             ) from exc
         return self._service
 

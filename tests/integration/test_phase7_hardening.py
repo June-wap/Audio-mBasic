@@ -118,14 +118,20 @@ def test_asf043_default_orchestrator_does_not_fallback_to_mock_fixture():
 
 def test_asf044_persistent_budget_restart_unknown_overrun_and_reconcile(tmp_path):
     db_path = tmp_path / "limits.sqlite"
-    guard1 = PersistentBudgetGuard(db_path=db_path, sync_core_accounting=False)
+    now = [1_700_000_000.0]
+    guard1 = PersistentBudgetGuard(
+        db_path=db_path, clock=lambda: now[0], sync_core_accounting=False, owner_id="proc-1"
+    )
     guard1.set_limit("batch:p1", 1000)
 
-    # Reserve 600, then simulate process crash (never settled)
-    r1 = guard1.reserve("batch:p1", 600, provider="openai", mode="LIVE")
+    # Reserve 600, then simulate process crash (lease expires)
+    r1 = guard1.reserve("batch:p1", 600, provider="openai", mode="LIVE", lease_seconds=10.0)
 
-    # Restart -> new instance recovers pending into unknown:interrupted WITHOUT releasing hold!
-    guard2 = PersistentBudgetGuard(db_path=db_path, sync_core_accounting=False)
+    # Restart after lease expiry -> new instance recovers expired pending into unknown WITHOUT releasing hold!
+    now[0] += 15.0
+    guard2 = PersistentBudgetGuard(
+        db_path=db_path, clock=lambda: now[0], sync_core_accounting=False, owner_id="proc-2"
+    )
     recovered = guard2.recover_pending()
     assert recovered == 1
     bal = guard2.balance("batch:p1")

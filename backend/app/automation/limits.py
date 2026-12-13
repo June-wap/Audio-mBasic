@@ -1,12 +1,16 @@
-"""Persistent Budget Guard (ASF-044) and Synchronized Rate Limiter (ASF-045).
+"""Unified Persistent Budget Guard & Rate Limiter (ASF-044, ASF-045, ASF-055..ASF-059).
 
-- Production runtime uses SQLite WAL-backed `PersistentBudgetGuard` and `PersistentRateLimiter`
-  that synchronize with Core AI Gateway (`providers`, `usage`) and TTS usage ledgers.
-- In-memory `BudgetGuard` / `RateLimiter` remain available solely as lightweight test helpers.
-- Critical ASF-044 rule: Reservations with unknown actual cost are NEVER released; they stay
-  held as `unknown:<reason>` until explicit reconciliation.
-- Critical ASF-045 rule: LIVE providers without configured quota are blocked (fail-closed)
-  unless explicitly opted into the approved conservative safe default policy.
+Enforces:
+- ASF-055: Fail-closed LIVE budget checks (missing scope, zero budget, invalid/disabled provider,
+  indeterminate cost, exhausted budget, unhandled overrun).
+- ASF-056: Typed `AccountingVerificationError` on Core DB lock/unavailable/query error in LIVE
+  (never silently catches and allows provider calls).
+- ASF-057: Unified persistent accounting across AI, TTS, and Automation without double-counting
+  or concurrent overspend race conditions.
+- ASF-058: Unified rate limiting counting story-scoped usage, rejecting disabled providers, and
+  blocking unapproved LIVE defaults.
+- ASF-059: Lease-aware reservation recovery using `owner_id`, `fencing_token`, and `lease_until`
+  so active worker reservations are NEVER prematurely marked `unknown`.
 """
 
 from __future__ import annotations
@@ -25,6 +29,30 @@ from backend.app.db import DATA, transaction
 from .db_utils import automation_tx, ensure_wal_once
 
 
+class AccountingVerificationError(RuntimeError):
+    """Typed error raised when Core/Automation accounting cannot be verified (ASF-056)."""
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        super().__init__(f"{code}: {message}")
+
+
+class BudgetConfigError(ValueError):
+    """Raised when LIVE budget configuration is missing or invalid (ASF-055)."""
+
+    def __init__(self, code: str, message: str):
+        self.code = code
+        super().__init__(f"{code}: {message}")
+
+
+class ProviderDisabledError(RuntimeError):
+    """Raised when a target provider is disabled in Core `providers` (ASF-055, ASF-058)."""
+
+    def __init__(self, provider: str):
+        self.provider = provider
+        super().__init__(f"Provider '{provider}' is disabled and blocked from execution.")
+
+
 class RateLimitExceeded(Exception):
     """Raised when a provider exceeds configured RPM or unit-per-minute quota."""
 
@@ -38,9 +66,9 @@ class RateLimitExceeded(Exception):
 
 
 class RateLimitConfigError(ValueError):
-    """Raised when a LIVE provider lacks an approved rate limit configuration (ASF-045)."""
+    """Raised when a LIVE provider lacks a Project-Owner-approved quota configuration (ASF-058)."""
 
-    def __init__(self, provider: str, message: str = "LIVE provider has no configured quota"):
+    def __init__(self, provider: str, message: str = "LIVE provider has no approved quota"):
         self.provider = provider
         super().__init__(f"{provider}: {message}")
 
@@ -69,13 +97,15 @@ class RateLimitPolicy:
     requests_per_minute: int = 60
     units_per_minute: int = 100_000
     window_seconds: float = 60.0
+    approved_by_owner: bool = False
 
 
-# Approved conservative fallback for LIVE providers ONLY when explicitly opted-in.
+# Conservative fallback ONLY when explicitly approved by Project Owner (`owner_approved_live_default=True`).
 APPROVED_SAFE_LIVE_DEFAULT = RateLimitPolicy(
     requests_per_minute=5,
     units_per_minute=10_000,
     window_seconds=60.0,
+    approved_by_owner=True,
 )
 
 
@@ -90,29 +120,38 @@ CREATE TABLE IF NOT EXISTS budget_reservations (
     reservation_id TEXT PRIMARY KEY,
     scope TEXT NOT NULL,
     provider TEXT NOT NULL,
+    component TEXT NOT NULL DEFAULT 'automation' CHECK(component IN ('ai', 'tts', 'automation')),
     mode TEXT NOT NULL CHECK(mode IN ('MOCK', 'LIVE')),
     status TEXT NOT NULL,
     initial_hold INTEGER NOT NULL CHECK(initial_hold >= 0),
     reserved INTEGER NOT NULL CHECK(reserved >= 0),
     cost_microusd INTEGER,
     budget_excess INTEGER NOT NULL DEFAULT 0,
+    owner_id TEXT NOT NULL DEFAULT 'default-owner',
+    fencing_token INTEGER NOT NULL DEFAULT 1,
+    lease_until REAL NOT NULL DEFAULT 0,
+    core_attempt_id TEXT,
     note TEXT,
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_budget_res_scope ON budget_reservations(scope, status);
+CREATE INDEX IF NOT EXISTS idx_budget_res_provider ON budget_reservations(provider, status);
+CREATE INDEX IF NOT EXISTS idx_budget_res_lease ON budget_reservations(status, lease_until);
 
 CREATE TABLE IF NOT EXISTS rate_limit_policies (
     provider TEXT PRIMARY KEY,
     requests_per_minute INTEGER NOT NULL CHECK(requests_per_minute >= 1),
     units_per_minute INTEGER NOT NULL CHECK(units_per_minute >= 1),
     window_seconds REAL NOT NULL CHECK(window_seconds > 0),
+    approved_by_owner INTEGER NOT NULL DEFAULT 0,
     updated_at REAL NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS rate_limit_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     provider TEXT NOT NULL,
+    component TEXT NOT NULL DEFAULT 'automation',
     units INTEGER NOT NULL CHECK(units >= 0),
     created_at REAL NOT NULL
 );
@@ -120,17 +159,65 @@ CREATE INDEX IF NOT EXISTS idx_rl_events_provider_time ON rate_limit_events(prov
 """
 
 
+def _classify_db_error(exc: BaseException) -> AccountingVerificationError:
+    msg = str(exc).lower()
+    if "locked" in msg or "busy" in msg:
+        return AccountingVerificationError("db_locked", str(exc))
+    if "unable to open" in msg or "no such file" in msg or "unavailable" in msg:
+        return AccountingVerificationError("db_unavailable", str(exc))
+    return AccountingVerificationError("accounting_query_error", str(exc))
+
+
+def _ensure_limits_schema(db_path: Path) -> None:
+    """Initialize WAL + tables and safely upgrade local limits.sqlite if older columns exist."""
+    ensure_wal_once(db_path, LIMITS_SCHEMA_SQL)
+    with automation_tx(db_path, write=True) as conn:
+        cols = {
+            r["name"]
+            for r in conn.execute("PRAGMA table_info(budget_reservations)").fetchall()
+        }
+        upgrades = [
+            ("component", "ALTER TABLE budget_reservations ADD COLUMN component TEXT NOT NULL DEFAULT 'automation'"),
+            ("owner_id", "ALTER TABLE budget_reservations ADD COLUMN owner_id TEXT NOT NULL DEFAULT 'default-owner'"),
+            ("fencing_token", "ALTER TABLE budget_reservations ADD COLUMN fencing_token INTEGER NOT NULL DEFAULT 1"),
+            ("lease_until", "ALTER TABLE budget_reservations ADD COLUMN lease_until REAL NOT NULL DEFAULT 0"),
+            ("core_attempt_id", "ALTER TABLE budget_reservations ADD COLUMN core_attempt_id TEXT"),
+        ]
+        for col, ddl in upgrades:
+            if col not in cols:
+                conn.execute(ddl)
+
+        rl_cols = {
+            r["name"]
+            for r in conn.execute("PRAGMA table_info(rate_limit_policies)").fetchall()
+        }
+        if "approved_by_owner" not in rl_cols:
+            conn.execute(
+                "ALTER TABLE rate_limit_policies ADD COLUMN approved_by_owner INTEGER NOT NULL DEFAULT 0"
+            )
+        ev_cols = {
+            r["name"]
+            for r in conn.execute("PRAGMA table_info(rate_limit_events)").fetchall()
+        }
+        if "component" not in ev_cols:
+            conn.execute(
+                "ALTER TABLE rate_limit_events ADD COLUMN component TEXT NOT NULL DEFAULT 'automation'"
+            )
+
+
 # ---------------------------------------------------------------------------
-# ASF-045: Persistent & Gateway-Synchronized Rate Limiter
+# ASF-045 & ASF-058: Unified Persistent Rate Limiter
 # ---------------------------------------------------------------------------
 
 
 class PersistentRateLimiter:
-    """SQLite WAL-backed rate limiter synchronized with Core AI Gateway `providers.rpm` & `usage`.
+    """SQLite WAL-backed rate limiter unified across AI Gateway, TTS, and Automation (ASF-058).
 
-    - Shared across threads and processes via SQLite `BEGIN IMMEDIATE`.
-    - Reads Core `providers.rpm` & `usage` window when provider exists in Core AI Gateway.
-    - Blocks unconfigured LIVE providers (fail-closed) unless `allow_safe_live_default=True`.
+    - Counts ALL Core `usage` rows including story-scoped usage (no `story_id IS NULL` omission).
+    - Blocks disabled providers (`providers.enabled == 0`) with `ProviderDisabledError`.
+    - Fails closed (`AccountingVerificationError`) if Core DB cannot be queried in `LIVE` mode.
+    - Blocks unconfigured LIVE providers unless Project Owner explicitly approved a policy
+      (`approved_by_owner=True` or `owner_approved_live_default=True`).
     """
 
     def __init__(
@@ -139,44 +226,74 @@ class PersistentRateLimiter:
         *,
         clock: Callable[[], float] | None = None,
         allow_safe_live_default: bool = False,
+        owner_approved_live_default: bool | None = None,
         sync_core_gateway: bool = True,
+        core_tx_factory: Callable | None = None,
     ):
         self.db_path = (db_path or (DATA / "automation" / "limits.sqlite")).resolve()
         self._clock = clock or time
-        self.allow_safe_live_default = allow_safe_live_default
+        self.owner_approved_live_default = (
+            owner_approved_live_default
+            if owner_approved_live_default is not None
+            else allow_safe_live_default
+        )
         self.sync_core_gateway = sync_core_gateway
-        ensure_wal_once(self.db_path, LIMITS_SCHEMA_SQL)
+        self._core_tx = core_tx_factory or transaction
+        _ensure_limits_schema(self.db_path)
 
     def configure(self, provider: str, policy: RateLimitPolicy) -> None:
         now = self._clock()
         with automation_tx(self.db_path, write=True) as conn:
             conn.execute(
-                """INSERT INTO rate_limit_policies(provider, requests_per_minute, units_per_minute, window_seconds, updated_at)
-                VALUES(?,?,?,?,?)
+                """INSERT INTO rate_limit_policies(
+                    provider, requests_per_minute, units_per_minute, window_seconds, approved_by_owner, updated_at
+                ) VALUES(?,?,?,?,?,?)
                 ON CONFLICT(provider) DO UPDATE SET
                     requests_per_minute=excluded.requests_per_minute,
                     units_per_minute=excluded.units_per_minute,
                     window_seconds=excluded.window_seconds,
+                    approved_by_owner=excluded.approved_by_owner,
                     updated_at=excluded.updated_at""",
-                (provider, policy.requests_per_minute, policy.units_per_minute, policy.window_seconds, now),
+                (
+                    provider,
+                    policy.requests_per_minute,
+                    policy.units_per_minute,
+                    policy.window_seconds,
+                    int(policy.approved_by_owner),
+                    now,
+                ),
             )
 
-    def _core_gateway_rpm(self, provider: str, now: float) -> tuple[int | None, int]:
-        """Read (rpm_limit, recent_60s_count) from Core AI Gateway tables if present."""
+    def _query_core_provider_quota(
+        self, provider: str, now: float, *, mode: Literal["MOCK", "LIVE"]
+    ) -> tuple[int | None, int]:
+        """Read (rpm_limit, recent_60s_all_usage) from Core DB.
+
+        Counts BOTH standalone AND story-scoped usage (`ASF-058`).
+        Raises `ProviderDisabledError` if provider is disabled.
+        Raises `AccountingVerificationError` on DB failure in LIVE mode (`ASF-056`).
+        """
         if not self.sync_core_gateway:
             return None, 0
         try:
-            with transaction() as q:
+            with self._core_tx() as q:
                 prov = q("SELECT rpm, enabled FROM providers WHERE id=?", provider).first()
                 if not prov:
                     return None, 0
+                if not prov["enabled"]:
+                    raise ProviderDisabledError(provider)
+                # ASF-058: Count ALL usage for this provider in the last 60s (including story_id IS NOT NULL)
                 recent = q(
-                    "SELECT COUNT(*) AS n FROM usage WHERE provider=? AND created_at>? AND story_id IS NULL",
+                    "SELECT COUNT(*) AS n FROM usage WHERE provider=? AND created_at>?",
                     provider,
                     now - 60.0,
                 ).first()["n"]
                 return int(prov["rpm"]), int(recent)
-        except Exception:
+        except ProviderDisabledError:
+            raise
+        except Exception as exc:
+            if mode == "LIVE":
+                raise _classify_db_error(exc) from exc
             return None, 0
 
     def acquire(
@@ -185,50 +302,61 @@ class PersistentRateLimiter:
         units: int = 1,
         *,
         mode: Literal["MOCK", "LIVE"] = "MOCK",
+        component: Literal["ai", "tts", "automation"] = "automation",
     ) -> None:
         if units < 0:
             raise ValueError("units must be non-negative")
         now = self._clock()
-        core_rpm, core_recent = self._core_gateway_rpm(provider, now)
 
+        # Serialize cross-component/cross-process check+record via BEGIN IMMEDIATE on limits.sqlite
         with automation_tx(self.db_path, write=True) as conn:
+            core_rpm, core_recent = self._query_core_provider_quota(provider, now, mode=mode)
             row = conn.execute(
-                "SELECT requests_per_minute, units_per_minute, window_seconds FROM rate_limit_policies WHERE provider=?",
+                """SELECT requests_per_minute, units_per_minute, window_seconds, approved_by_owner
+                FROM rate_limit_policies WHERE provider=?""",
                 (provider,),
             ).fetchone()
 
             if row is not None:
+                if mode == "LIVE" and core_rpm is None and not bool(row["approved_by_owner"]):
+                    raise RateLimitConfigError(
+                        provider,
+                        "LIVE rate limit policy is not approved by Project Owner (ASF-058).",
+                    )
                 policy = RateLimitPolicy(
                     requests_per_minute=int(row["requests_per_minute"]),
                     units_per_minute=int(row["units_per_minute"]),
                     window_seconds=float(row["window_seconds"]),
+                    approved_by_owner=bool(row["approved_by_owner"]),
                 )
             elif core_rpm is not None:
                 policy = RateLimitPolicy(
                     requests_per_minute=core_rpm,
                     units_per_minute=1_000_000,
                     window_seconds=60.0,
+                    approved_by_owner=True,
                 )
             elif mode == "LIVE":
-                if not self.allow_safe_live_default:
+                if not self.owner_approved_live_default:
                     raise RateLimitConfigError(
                         provider,
-                        "LIVE provider quota is not configured; blocked by ASF-045 fail-closed policy.",
+                        "LIVE provider quota is unconfigured and default is not approved by Project Owner (ASF-058).",
                     )
                 policy = APPROVED_SAFE_LIVE_DEFAULT
             else:
-                # Offline MOCK provider without explicit cap: record event for observability and allow
                 conn.execute(
-                    "INSERT INTO rate_limit_events(provider, units, created_at) VALUES(?,?,?)",
-                    (provider, units, now),
+                    "INSERT INTO rate_limit_events(provider, component, units, created_at) VALUES(?,?,?,?)",
+                    (provider, component, units, now),
                 )
                 return
 
-            # Enforce strictest RPM between local policy and Core AI Gateway provider table
-            effective_rpm = min(policy.requests_per_minute, core_rpm) if core_rpm is not None else policy.requests_per_minute
+            effective_rpm = (
+                min(policy.requests_per_minute, core_rpm)
+                if core_rpm is not None
+                else policy.requests_per_minute
+            )
             cutoff = now - policy.window_seconds
 
-            # Prune expired events for this provider
             conn.execute(
                 "DELETE FROM rate_limit_events WHERE provider=? AND created_at<=?",
                 (provider, cutoff),
@@ -242,7 +370,11 @@ class PersistentRateLimiter:
             active_requests = int(agg["n"]) + core_recent
             active_units = int(agg["total_units"])
             oldest = agg["oldest"]
-            retry_after = (float(oldest) + policy.window_seconds - now) if oldest is not None else policy.window_seconds
+            retry_after = (
+                (float(oldest) + policy.window_seconds - now)
+                if oldest is not None
+                else policy.window_seconds
+            )
 
             if active_requests + 1 > effective_rpm:
                 raise RateLimitExceeded(provider, retry_after, reason="rpm_exceeded")
@@ -250,13 +382,13 @@ class PersistentRateLimiter:
                 raise RateLimitExceeded(provider, retry_after, reason="units_exceeded")
 
             conn.execute(
-                "INSERT INTO rate_limit_events(provider, units, created_at) VALUES(?,?,?)",
-                (provider, units, now),
+                "INSERT INTO rate_limit_events(provider, component, units, created_at) VALUES(?,?,?,?)",
+                (provider, component, units, now),
             )
 
     def snapshot(self, provider: str) -> dict:
         now = self._clock()
-        core_rpm, core_recent = self._core_gateway_rpm(provider, now)
+        core_rpm, core_recent = self._query_core_provider_quota(provider, now, mode="MOCK")
         with automation_tx(self.db_path, write=False) as conn:
             row = conn.execute(
                 "SELECT requests_per_minute, units_per_minute, window_seconds FROM rate_limit_policies WHERE provider=?",
@@ -279,7 +411,7 @@ class PersistentRateLimiter:
 
 
 # ---------------------------------------------------------------------------
-# ASF-044: Persistent Budget Guard (SQLite WAL + Core Accounting + Unknown Cost)
+# ASF-044, ASF-055, ASF-056, ASF-057, ASF-059: Unified Persistent Budget Guard
 # ---------------------------------------------------------------------------
 
 
@@ -291,21 +423,14 @@ class BudgetReservation:
     settled_microusd: int | None = None
     released: bool = False
     status: str = "pending"
+    owner_id: str = "default-owner"
+    fencing_token: int = 1
+    lease_until: float = 0.0
+    component: str = "automation"
 
 
 class PersistentBudgetGuard:
-    """SQLite WAL-backed budget ledger synchronized with AI Gateway & TTS accounting (ASF-044).
-
-    Guarantees:
-    - Survives process restarts (state persisted in SQLite WAL).
-    - Serializes concurrent workers via `BEGIN IMMEDIATE`.
-    - `recover_pending()` marks interrupted `pending` rows as `unknown:interrupted` WITHOUT
-      releasing held reservations.
-    - `mark_unknown()` retains `reserved` hold when actual provider cost is indeterminate.
-    - `reconcile()` finalizes `unknown:*` rows once actual cost is verified.
-    - Blocks new reservations if `overrun > 0` or `requested > available` (including Core
-      provider balance check when `provider` exists in Core `providers` table).
-    """
+    """Unified SQLite WAL-backed budget coordinator (ASF-044, ASF-055..057, ASF-059)."""
 
     def __init__(
         self,
@@ -313,11 +438,17 @@ class PersistentBudgetGuard:
         *,
         clock: Callable[[], float] | None = None,
         sync_core_accounting: bool = True,
+        owner_id: str | None = None,
+        default_lease_seconds: float = 60.0,
+        core_tx_factory: Callable | None = None,
     ):
         self.db_path = (db_path or (DATA / "automation" / "limits.sqlite")).resolve()
         self._clock = clock or time
         self.sync_core_accounting = sync_core_accounting
-        ensure_wal_once(self.db_path, LIMITS_SCHEMA_SQL)
+        self.owner_id = owner_id or f"worker-{uuid4().hex[:10]}"
+        self.default_lease_seconds = default_lease_seconds
+        self._core_tx = core_tx_factory or transaction
+        _ensure_limits_schema(self.db_path)
 
     def set_limit(self, scope: str, limit_microusd: int) -> None:
         if limit_microusd < 0:
@@ -331,16 +462,77 @@ class PersistentBudgetGuard:
             )
 
     def recover_pending(self) -> int:
-        """Mark all interrupted `pending` reservations as `unknown:interrupted` (keep hold!)."""
+        """Recover ONLY expired-lease pending reservations (`ASF-059`).
+
+        Active leases (`lease_until > now`) belonging to live workers are NEVER touched.
+        """
         now = self._clock()
         with automation_tx(self.db_path, write=True) as conn:
             cur = conn.execute(
                 """UPDATE budget_reservations
-                SET status='unknown:interrupted', updated_at=?, note='Recovered after restart with unknown cost'
-                WHERE status='pending'""",
-                (now,),
+                SET status='unknown:lease_expired', updated_at=?,
+                    note='Lease expired without settlement; reservation retained'
+                WHERE status='pending' AND lease_until <= ?""",
+                (now, now),
             )
             return cur.rowcount
+
+    def recover_owner(self, dead_owner_id: str) -> int:
+        """Mark pending reservations of a confirmed dead/interrupted process as `unknown:interrupted`."""
+        now = self._clock()
+        with automation_tx(self.db_path, write=True) as conn:
+            cur = conn.execute(
+                """UPDATE budget_reservations
+                SET status='unknown:interrupted', updated_at=?,
+                    note='Owner process interrupted; reservation retained'
+                WHERE status='pending' AND owner_id=?""",
+                (now, dead_owner_id),
+            )
+            return cur.rowcount
+
+    def renew_lease(
+        self,
+        reservation_id: str,
+        *,
+        owner_id: str | None = None,
+        fencing_token: int,
+        lease_seconds: float | None = None,
+    ) -> bool:
+        """Renew an active reservation lease only if `(owner_id, fencing_token)` match."""
+        now = self._clock()
+        owner = owner_id or self.owner_id
+        new_until = now + (lease_seconds if lease_seconds is not None else self.default_lease_seconds)
+        with automation_tx(self.db_path, write=True) as conn:
+            cur = conn.execute(
+                """UPDATE budget_reservations
+                SET lease_until=?, updated_at=?
+                WHERE reservation_id=? AND status='pending' AND owner_id=? AND fencing_token=? AND lease_until>?""",
+                (new_until, now, reservation_id, owner, fencing_token, now),
+            )
+            return cur.rowcount == 1
+
+    def reservation_state(self, reservation_id: str) -> str:
+        """Classify reservation into ASF-059 canonical states."""
+        now = self._clock()
+        with automation_tx(self.db_path, write=False) as conn:
+            row = conn.execute(
+                "SELECT status, lease_until FROM budget_reservations WHERE reservation_id=?",
+                (reservation_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"Unknown reservation_id: {reservation_id}")
+        status = str(row["status"])
+        if status == "pending":
+            return "ACTIVE_LEASE" if float(row["lease_until"]) > now else "EXPIRED_LEASE"
+        if status == "unknown:interrupted":
+            return "INTERRUPTED"
+        if status == "unknown:lease_expired":
+            return "EXPIRED_LEASE"
+        if status.startswith("unknown"):
+            return "UNKNOWN_PROVIDER_RESULT"
+        if status in ("settled", "reconciled"):
+            return "SETTLED"
+        return "RELEASED"
 
     def _balance_in_conn(self, conn, scope: str) -> dict[str, int]:
         limit_row = conn.execute(
@@ -375,51 +567,103 @@ class PersistentBudgetGuard:
         with automation_tx(self.db_path, write=False) as conn:
             return self._balance_in_conn(conn, scope)
 
-    def _check_core_provider_budget(self, provider: str, estimated_microusd: int) -> None:
+    def _verify_unified_core_provider_budget(
+        self, conn, provider: str, estimated_microusd: int
+    ) -> None:
+        """Atomically verify shared Core provider budget + unmirrored Automation holds (`ASF-056`, `ASF-057`).
+
+        Never swallows DB exceptions in LIVE mode; never double-counts mirrored `core_attempt_id` rows.
+        """
         if not self.sync_core_accounting:
             return
         try:
-            with transaction() as q:
-                exists = q("SELECT 1 FROM providers WHERE id=?", provider).first()
-                if not exists:
-                    return
-                totals = core_provider_balance(q, provider)
-        except Exception:
-            return
-        if totals["overrun"] > 0:
+            with self._core_tx() as q:
+                prov = q("SELECT id, enabled, budget FROM providers WHERE id=?", provider).first()
+                if not prov:
+                    raise BudgetConfigError(
+                        "invalid_provider", f"LIVE provider '{provider}' is not registered in Core providers."
+                    )
+                if not prov["enabled"]:
+                    raise ProviderDisabledError(provider)
+                core_totals = core_provider_balance(q, provider)
+        except (BudgetConfigError, ProviderDisabledError):
+            raise
+        except Exception as exc:
+            raise _classify_db_error(exc) from exc
+
+        # Add ONLY automation reservations for this provider that are NOT already mirrored in Core `usage`
+        unmirrored = conn.execute(
+            """SELECT COALESCE(SUM(cost_microusd), 0) AS charged, COALESCE(SUM(reserved), 0) AS held
+            FROM budget_reservations
+            WHERE provider=? AND core_attempt_id IS NULL""",
+            (provider,),
+        ).fetchone()
+        extra_charged = int(unmirrored["charged"])
+        extra_held = int(unmirrored["held"])
+
+        limit = int(core_totals["charged"] + core_totals["held"] + core_totals["available"]) - int(
+            core_totals["exposure"]
+        )
+        unified_charged = int(core_totals["charged"]) + extra_charged
+        unified_spent = unified_charged + int(core_totals["held"]) + extra_held
+        unified_overrun = max(0, unified_charged - limit)
+        unified_available = max(0, limit - unified_spent)
+
+        if limit <= 0:
             raise BudgetExceededError(
-                f"provider:{provider}",
-                estimated_microusd,
-                totals["available"],
-                reason="core_provider_overrun",
+                f"provider:{provider}", estimated_microusd, 0, reason="zero_budget"
             )
-        if estimated_microusd > totals["available"]:
+        if unified_overrun > 0:
             raise BudgetExceededError(
-                f"provider:{provider}",
-                estimated_microusd,
-                totals["available"],
-                reason="core_provider_budget",
+                f"provider:{provider}", estimated_microusd, unified_available, reason="core_provider_overrun"
+            )
+        if estimated_microusd > unified_available:
+            raise BudgetExceededError(
+                f"provider:{provider}", estimated_microusd, unified_available, reason="core_provider_budget"
             )
 
     def reserve(
         self,
         scope: str,
-        estimated_microusd: int,
+        estimated_microusd: int | None,
         *,
         provider: str = "mock_tts",
         mode: Literal["MOCK", "LIVE"] = "MOCK",
+        component: Literal["ai", "tts", "automation"] = "automation",
+        owner_id: str | None = None,
+        lease_seconds: float | None = None,
+        core_attempt_id: str | None = None,
     ) -> BudgetReservation:
+        # ASF-055: Fail-closed for indeterminate cost or invalid provider in LIVE
+        if estimated_microusd is None:
+            raise BudgetConfigError("indeterminate_cost", "Estimated cost must be specified before reservation.")
         if estimated_microusd < 0:
             raise ValueError("estimated_microusd must be non-negative")
-        if mode == "LIVE" and estimated_microusd > 0:
-            self._check_core_provider_budget(provider, estimated_microusd)
+        if mode == "LIVE" and (not provider or not provider.strip()):
+            raise BudgetConfigError("invalid_provider", "LIVE reservation requires a valid provider id.")
 
         now = self._clock()
+        owner = owner_id or self.owner_id
+        lease_until = now + (lease_seconds if lease_seconds is not None else self.default_lease_seconds)
         rid = uuid4().hex
+
         with automation_tx(self.db_path, write=True) as conn:
             limit_row = conn.execute(
                 "SELECT limit_microusd FROM budget_scopes WHERE scope=?", (scope,)
             ).fetchone()
+
+            if mode == "LIVE":
+                # ASF-055: Fail-closed when budget scope is missing or zero
+                if limit_row is None:
+                    raise BudgetConfigError(
+                        "missing_budget_scope",
+                        f"LIVE budget scope '{scope}' is not configured (fail-closed ASF-055).",
+                    )
+                if int(limit_row["limit_microusd"]) == 0:
+                    raise BudgetExceededError(scope, estimated_microusd, 0, reason="zero_budget")
+                # ASF-056 & ASF-057: Atomic unified verification against Core provider ledger
+                self._verify_unified_core_provider_budget(conn, provider, estimated_microusd)
+
             if limit_row is not None:
                 totals = self._balance_in_conn(conn, scope)
                 if totals["overrun"] > 0:
@@ -430,18 +674,37 @@ class PersistentBudgetGuard:
                     raise BudgetExceededError(
                         scope, estimated_microusd, totals["available"], reason="insufficient_budget"
                     )
+
             conn.execute(
                 """INSERT INTO budget_reservations(
-                    reservation_id, scope, provider, mode, status, initial_hold, reserved,
-                    cost_microusd, budget_excess, note, created_at, updated_at
-                ) VALUES(?,?,?,?, 'pending', ?, ?, NULL, 0, NULL, ?, ?)""",
-                (rid, scope, provider, mode, estimated_microusd, estimated_microusd, now, now),
+                    reservation_id, scope, provider, component, mode, status, initial_hold, reserved,
+                    cost_microusd, budget_excess, owner_id, fencing_token, lease_until, core_attempt_id,
+                    note, created_at, updated_at
+                ) VALUES(?,?,?,?,?, 'pending', ?, ?, NULL, 0, ?, 1, ?, ?, NULL, ?, ?)""",
+                (
+                    rid,
+                    scope,
+                    provider,
+                    component,
+                    mode,
+                    estimated_microusd,
+                    estimated_microusd,
+                    owner,
+                    lease_until,
+                    core_attempt_id,
+                    now,
+                    now,
+                ),
             )
         return BudgetReservation(
             reservation_id=rid,
             scope=scope,
             reserved_microusd=estimated_microusd,
             status="pending",
+            owner_id=owner,
+            fencing_token=1,
+            lease_until=lease_until,
+            component=component,
         )
 
     def settle(self, reservation_id: str, actual_microusd: int) -> dict[str, int]:
@@ -476,7 +739,7 @@ class PersistentBudgetGuard:
             }
 
     def mark_unknown(self, reservation_id: str, reason: str = "timeout") -> dict:
-        """Keep reservation held when actual cost is unknown (ASF-044 mandatory invariant)."""
+        """Keep reservation held when actual provider result is unknown."""
         now = self._clock()
         status = f"unknown:{reason}" if not reason.startswith("unknown") else reason
         with automation_tx(self.db_path, write=True) as conn:
@@ -533,11 +796,7 @@ class PersistentBudgetGuard:
             }
 
     def release(self, reservation_id: str, *, verified_no_provider_call: bool = True) -> None:
-        """Release a pending reservation ONLY when verified that no provider call was made.
-
-        If `verified_no_provider_call` is False, converts to `unknown:unverified_abort`
-        instead of releasing funds (ASF-044).
-        """
+        """Release a pending reservation ONLY when verified that no provider call was made."""
         if not verified_no_provider_call:
             self.mark_unknown(reservation_id, reason="unverified_abort")
             return
@@ -586,6 +845,7 @@ class RateLimiter:
         units: int = 1,
         *,
         mode: Literal["MOCK", "LIVE"] = "MOCK",
+        component: Literal["ai", "tts", "automation"] = "automation",
     ) -> None:
         if units < 0:
             raise ValueError("units must be non-negative")
@@ -665,15 +925,23 @@ class BudgetGuard:
     def reserve(
         self,
         scope: str,
-        estimated_microusd: int,
+        estimated_microusd: int | None,
         *,
         provider: str = "mock_tts",
         mode: Literal["MOCK", "LIVE"] = "MOCK",
+        component: Literal["ai", "tts", "automation"] = "automation",
+        owner_id: str | None = None,
+        lease_seconds: float | None = None,
+        core_attempt_id: str | None = None,
     ) -> BudgetReservation:
+        if estimated_microusd is None:
+            raise BudgetConfigError("indeterminate_cost", "Estimated cost required.")
         if estimated_microusd < 0:
             raise ValueError("estimated_microusd must be non-negative")
         with self._lock:
             limit = self._limits.get(scope)
+            if mode == "LIVE" and limit is None:
+                raise BudgetConfigError("missing_budget_scope", f"Missing scope {scope}")
             charged = self._charged.get(scope, 0)
             held = self._held.get(scope, 0)
             if limit is not None:
@@ -685,6 +953,7 @@ class BudgetGuard:
                 reservation_id=rid,
                 scope=scope,
                 reserved_microusd=estimated_microusd,
+                component=component,
             )
             self._reservations[rid] = res
             self._held[scope] = held + estimated_microusd
