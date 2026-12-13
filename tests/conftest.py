@@ -20,6 +20,9 @@ def migrate():
 
 @pytest.fixture(autouse=True)
 def clean(migrate):
+    import shutil
+    from backend.app.db import DATA
+
     with engine.begin() as conn:
         conn.exec_driver_sql("UPDATE stories SET approved_script_id=NULL")
         for table in (
@@ -48,3 +51,9 @@ def clean(migrate):
             "batches",
         ):
             conn.exec_driver_sql("DELETE FROM " + table)
+    auto_dir = DATA / "automation"
+    if auto_dir.exists():
+        shutil.rmtree(auto_dir, ignore_errors=True)
+    import backend.app.api as _api_mod
+
+    _api_mod._scheduler_runtime = None
