@@ -1,0 +1,31 @@
+# Bàn giao tích hợp Story và Quality · Agent A
+
+Ngày 13/12/2026. Nhánh hỗ trợ `feature/story-quality-integration-handoff` xuất phát từ `4a05a6a9a2f8e1c03ef4f91e35ed16aeaf5fed86`. Giữ nguyên `feature/story-quality-live`. Agent A chỉ bổ sung kiểm thử, bộ chuẩn bị dữ liệu và tài liệu. Không sửa Core API, Queue, Worker, migration, Audio hoặc UI. Không merge main. Không gọi dịch vụ trả phí hay tạo video.
+
+## Kết luận và phạm vi bằng chứng
+
+- ASF-021 và ASF-022 ở trạng thái **VERIFIED_OFFLINE**. ASF-027 vẫn **PENDING_LIVE_VALIDATION**. Chưa nghiệm thu LIVE. Không cấp quyền tự động gọi API theo lô.
+- Bản sao thứ nhất dùng cây Git `0de16808ecc6cbaa4de18b49afb538826bfe387f` tạo bằng `git merge-tree --write-tree 55f5b43 4a05a6a` rồi giải nén bằng git archive. Đây là ảnh thử nghiệm cục bộ. Không thay nhánh tích hợp. TypeScript và Vite đạt. Toàn bộ 151/151 bài pytest đạt trong 895,70 giây, gồm Playwright, hợp đồng, Story, Quality, Audio MOCK, MP3/WAV, phụ đề và kiểm tra stale khi sửa bản đã xuất.
+- Trong thời gian thử, Agent C đã đưa commit 4a05a6a vào nhánh tích hợp tại merge `4a54024a69daabd27d1f86038b23537b8532e332`. Xác minh 4a05a6a là tổ tiên của `20f6a59975db2c7b466e72b9d1689c522c54cc49`. Mã Story và AI không có diff so với 4a05a6a. API_CONTRACT.md giữ cùng blob với `5cdc5d60b58bb824773518361401fd013a0dd566`. Migration 001–005 không có diff.
+- Bản sao thứ hai giải nén trực tiếp 20f6a59 và chép thêm tests/story_v11_probe.py. Trong DB tạm sạch, chạy `.venv/Scripts/python.exe -m pytest -q tests/story_v11_probe.py tests/contract tests/test_story_live.py tests/test_story_handoff.py tests/test_story_similarity.py`. Kết quả **50/50** trong 110,84 giây, gồm 24 bài hợp đồng, 24 bài Story LIVE và hai ca kiểm tra bàn giao. Đây là phạm vi chạy lại của Agent A trên 20f6a59. Không cộng các lượt thử có bài trùng nhau. Còn cảnh báo Starlette TestClient dùng httpx.
+- Trên nhánh hỗ trợ, ba bài kiểm thử bộ dữ liệu và một bài fixture đạt 4/4. Ruff đạt trên các file Python bổ sung. Kiểm tra Git diff và quét mẫu bí mật trước khi push. Môi trường thử độc lập, ngoài Git.
+- CI của từng nhánh phải được đọc theo đúng SHA. [Windows CI của Agent C tại 20f6a59](https://github.com/June-wap/Audio-mBasic/actions/runs/49115509319) độc lập với CI nhánh hỗ trợ.
+
+## Phát hiện cần Agent C xử lý · OPEN
+
+**Sai trạng thái tổng hợp khi P01 đang đợi duyệt chi phí.** Trên DB tạm 20f6a59, gọi `live.create(live.Create(budget_usd=1), idempotency_key)`, sau đó `live.advance(sid, live.Advance(stage="SELECTION", cursor=initial["cursor"]))`. Không truyền consent. Bước kế tiếp là P01, bảng jobs có WAITING_APPROVAL, chưa có phiên bản kịch bản. Tuy nhiên `service.list_story_audio(sid)["production_status"]` trả NEEDS_QUALITY_CHECK. Đề nghị Agent C ưu tiên trạng thái đợi xác nhận của job trước nhánh UNCHECKED, ánh xạ LIVE_CHECK theo Contract và phân biệt chờ chi phí với chờ phê duyệt bản cuối. Kiểm tra lại trước khi mở UI Story LIVE. Worker vẫn đứng yên và P01 thiếu consent bị chặn, không phát sinh usage. Không tự động chuyển lượt chờ thành QUEUED.
+
+## Cách dùng fixture và binding
+
+1. Chỉ trong pytest với conftest tạo DB tạm, hàng đợi và thư viện trống, import `build_approved_mock` từ `tests/story_audio_fixture.py`. Hàm tạo truyện 7 chương qua worker, chạy quality.run và approve thật ở chế độ MOCK. Trả mode, simulation, script_binding và chapters. Không nạp fixture vào DB người dùng.
+2. Trong giao dịch của bên nhận, gọi `approved_binding(q, sid, version, mode=request.mode)` từ `backend.app.story.binding` tại enqueue. So sánh đúng story_id, script_version, approved_script_id, script_sha256 và full_script_json_sha256. SHA của TXT lấy trên byte UTF-8 ghép bằng hai newline giữa các chương, giữ khoảng trắng. ID duyệt trỏ vào artifact JSON.
+3. Khi claim và ngay trước publish, đối chiếu binding gốc bằng tham số expected. Không giữ khóa ghi SQLite khi tổng hợp. Lỗi 409 approval_gate hoặc mode_mismatch phải dừng. Kiểm tra lại kể cả sau khi lấy cache. Không dùng approval MOCK để chạy Audio LIVE.
+4. Ở 20f6a59, service.verify_approval_gate gọi approved_binding và trả binding kèm JSON đã duyệt. Nếu Agent C cần chuyển sang ApprovedScriptContract cũ, lưu ý compute_script_checksum của module provisional strip khoảng trắng từng chương. Không thay checksum V1.1 bằng giá trị đã strip. Bảng script_versions ghi thời điểm xuất, không được dùng làm thời điểm duyệt. Không suy diễn approved_at hoặc tạo ID báo cáo giả.
+5. Ca test_story_binding_three_gates ghi nhận cả ba lần gọi hàm thật. Sau khi ghi tệp manifest tạm nhưng trước giao dịch publish, bài thử sửa chương qua storage.edit và nhận v2. Run cũ bị chặn, không có hàng audio_exports hoặc artifact audio_manifest.json, binding v1 vô hiệu. Ca test_live_waits_for_explicit_consent xác nhận worker không tự chạy P01. Hai ca nằm trong file chạy tường minh vì nhánh Story riêng không chứa Audio và DB 006.
+
+## Chuẩn bị 15 truyện thật cho ASF-027
+
+- Từ gốc dự án, chạy `.venv/Scripts/python.exe -m tests.story_evaluation prepare` để tạo `outputs/ASF-027/readers.json`. Lệnh tạo độc quyền, không ghi đè phiếu cũ. Không đọc vault hay gọi provider. Thư mục outputs bị Git bỏ qua.
+- Phiếu có 15 vị trí và đề bài riêng theo năm nhóm Trọng sinh, Xuyên không, Linh dị/quy tắc, Tu tiên và Mạt thế. A là bản gốc, B cùng thể loại và trope với cốt truyện khác, C diễn đạt lại A. Chưa có văn bản thật. Chỉ lấy nội dung có quyền sử dụng sau khi Project Owner phê duyệt. Không nhập khóa, dữ liệu nhận diện độc giả hay thông tin đăng nhập.
+- Ghi text nguyên văn, quyền sử dụng, model, prompt_versions, script_version, cost_microusd và sáu đặc trưng premise, conflict, motive, twist, events, ending theo cùng quy ước. Hai người đọc gắn nhãn độc lập duplicate hoặc distinct cho 15 cặp A–B, A–C, A–A khác nhóm. Chỉ nhập adjudication khi có bất đồng. Che vai trò A/B/C, đề bài và điểm máy khi chuyển văn bản cho từng người đọc.
+- Sau khi khóa nhãn chạy `.venv/Scripts/python.exe -m tests.story_evaluation score`. Kiểm tra đủ văn bản, quyền và nhãn. Đo TP, TN, FP, FN, FPR, FNR bằng bộ so trùng hiện hành. Tách 10 đối chứng chép nguyên và chuẩn hóa khỏi mẫu tính tỷ lệ. Báo cáo chỉ chứa hash, chỉ số, lý do và ID cặp. Giữ dữ liệu ngoài Git. Không hạ ngưỡng hoặc coi kết quả trên đề bài giả lập là hiệu chỉnh trên truyện thật.
