@@ -1,0 +1,62 @@
+.studio {
+  padding-bottom: 40px;
+}
+.studio .narrow {
+  max-width: 680px;
+  margin: auto;
+}
+.shelves {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) minmax(0, 2.5fr);
+  gap: 16px;
+  align-items: start;
+}
+.shelf {
+  margin-top: 12px;
+  max-height: 65vh;
+  overflow: auto;
+}
+.shelf button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid #eceef4;
+  padding: 12px;
+  font-weight: 600;
+}
+.shelf button[aria-pressed="true"] {
+  background: #f1efff;
+  color: #5039b9;
+  border-radius: 10px;
+}
+.studio summary {
+  cursor: pointer;
+  padding: 12px 0;
+  border-top: 1px solid #eceef4;
+  font-weight: 600;
+}
+.studio h3 {
+  margin-top: 18px;
+  color: #6358ad;
+}
+.studio .editor {
+  font:
+    17px/1.75 Georgia,
+    serif;
+  padding: 15px;
+  background: #fffdf7;
+}
+.studio .actions {
+  align-items: center;
+}
+.studio .actions select {
+  width: auto;
+}
+@media (max-width: 760px) {
+  .shelves {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shelf {
+    max-height: 190px;
+  }
+}

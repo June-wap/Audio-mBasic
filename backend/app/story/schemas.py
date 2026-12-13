@@ -1,0 +1,185 @@
+from typing import Literal
+from pydantic import Field
+from ..ai.contracts import Input
+
+
+class Selection(Input):
+    genre: str
+    trope: str
+    setting: str
+    pov: str
+    ending: str
+    seed: int
+    rule: str
+
+
+class Idea(Input):
+    id: str
+    title: str
+    hook: str
+    premise: str
+    protagonist_goal: str
+    antagonist_motive: str
+    central_conflict: str
+    stakes: str
+    twist: str
+    ending: str
+    distinctive_element: str
+
+
+class Ideas(Input):
+    ideas: list[Idea] = Field(min_length=3, max_length=3)
+
+
+class Review(Input):
+    id: str
+    score: int = Field(ge=0, le=100)
+    issues: list[str]
+    blocking: bool
+    reason: str
+
+
+class Ranking(Input):
+    reviews: list[Review] = Field(min_length=3, max_length=3)
+    recommended_id: str
+
+
+class Character(Input):
+    id: str
+    name: str
+    goal: str
+    motive: str
+
+
+class Fixed(Input):
+    characters: list[Character] = Field(min_length=2)
+    world_rules: list[str] = Field(min_length=1)
+    setting: str
+    pov: str
+    timeline_constraints: str
+
+
+class State(Input):
+    character_states: dict[str, str]
+    relationships: dict[str, str]
+    known_facts: list[str]
+    resources: list[str]
+    open_threads: list[str]
+    timeline: list[str]
+    revealed: list[str]
+    summary: str
+    world_rules: list[str]
+
+
+class Bible(Input):
+    fixed: Fixed
+    initial_state: State
+    planned_reveals: list[str]
+
+
+class Plan(Input):
+    ordinal: int = Field(ge=1)
+    target_units: int = Field(ge=800, le=1200)
+    goal: str
+    events: list[str]
+    characters: list[str]
+    required_facts: list[str]
+    thread_updates: list[str]
+    transition: str
+
+
+class Outline(Input):
+    chapters: list[Plan]
+    ending_payoffs: list[str]
+
+
+class Hook(Input):
+    text: str
+    question: str
+    outline_reference: int
+
+
+class Hooks(Input):
+    hooks: list[Hook] = Field(min_length=3, max_length=3)
+
+
+class Context(Input):
+    fixed_bible: Fixed
+    story_state: State
+    chapter_outline: Plan
+    previous_summary: str
+    previous_tail: str
+    target_units: int
+    approved_hook_if_first: str
+
+
+class Chapter(Input):
+    ordinal: int
+    text: str = Field(min_length=1)
+    summary: str
+    proposed_state_delta: dict[str, str]
+    thread_updates: list[str]
+
+
+class ChapterIssue(Input):
+    severity: Literal["critical", "high", "medium", "low"]
+    type: str
+    evidence: str
+    required_action: str
+
+
+class ChapterCheck(Input):
+    issues: list[ChapterIssue]
+    passed: bool
+    reason: str
+
+
+class Change(Input):
+    entity_id: str
+    field: str
+    old_value: str
+    new_value: str
+    evidence: str
+
+
+class Memory(Input):
+    changes: list[Change]
+    open_threads: list[str]
+    closed_threads: list[str]
+    conflicts: list[str]
+    summary: str
+    state: State
+
+
+class Script(Input):
+    full_script: str
+    units: int
+    chapters: int
+
+
+class Manifest(Input):
+    simulation: Literal[True]
+    story_id: str
+    version: int
+    chapters: int
+    units: int
+    prompt_versions: dict[str, int]
+    sha256: str
+    files: list[str]
+    cost_microusd: int
+
+
+OUTPUT = {
+    "SELECTION": Selection,
+    "P01": Ideas,
+    "P02": Ranking,
+    "P03": Bible,
+    "P04": Outline,
+    "P05": Hooks,
+    "CONTEXT": Context,
+    "P06": Chapter,
+    "P07": Memory,
+    "P08": ChapterCheck,
+    "ASSEMBLY": Script,
+    "EXPORT": Manifest,
+}

@@ -6,7 +6,8 @@ from uuid import uuid4
 from jsonschema import Draft202012Validator
 from ..db import transaction
 from .contracts import Fault, Request
-from .providers import BAD_DATA
+from .providers import BAD_DATA, MockProvider
+from .fixtures import Fixtures
 from .registry import model, require
 from .accounting import balance, audit
 
@@ -36,7 +37,7 @@ def reserve(req, mid):
             )
         now = time.time()
         count = q(
-            "SELECT COUNT(*) AS n FROM usage WHERE provider=? AND created_at>?",
+            "SELECT COUNT(*) AS n FROM usage WHERE provider=? AND created_at>? AND story_id IS NULL",
             kind,
             now - 60,
         ).first()["n"]
@@ -102,6 +103,22 @@ def transient(code):
 
 
 class Gateway:
+    @staticmethod
+    def story_mock(task, prompt, contract, fixture):
+        """Internal offline-only path. No route lookup, vault access or HTTP."""
+        schema = contract.model_json_schema()
+        fixtures = Fixtures()
+        fixtures.register(task, schema, fixture.model_dump(mode="json"))
+        # Only trusted local Pydantic contracts may contain $defs and local references.
+        request = Request(task=task, prompt=prompt, single_attempt=True).model_copy(
+            update={"output_schema": schema}
+        )
+        reply = MockProvider(fixtures).generate(task, request)
+        result = contract.model_validate(validate(reply, schema))
+        return result, dict(
+            input_tokens=reply.inputs, output_tokens=reply.outputs, cost_microusd=0
+        )
+
     def __init__(self, registry, sleep=time.sleep):
         self.registry, self.sleep = registry, sleep
 

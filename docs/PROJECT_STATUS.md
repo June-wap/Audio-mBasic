@@ -1,6 +1,6 @@
 # Trạng thái ngày 13/12/2026
-Nhánh feature/phase-2-ai-gateway xuất phát từ 7460c03, chờ review. Chưa merge. Nguồn yêu cầu chính thức nằm trong docs/. Phase 0–1 có kết quả kiểm thử nội bộ, chưa nghiệm thu độc lập.
+Phase 2 được chấp thuận trong phạm vi MOCK/offline tại e41e8a0. Phase 3 triển khai trên feature/phase-3-story-engine từ đúng commit này. Hai nhánh chưa merge. PR Phase 2 chưa tạo vì quyền trình duyệt đã lưu chặn GitHub.
 
-Đã rà soát từ 797eba1. CI Windows của bản đó đạt. Bản bổ sung lưu mức dự trù và khoản vượt, xử lý phân trang Gemini, fixture MOCK, vòng đời khóa và mẫu thử LIVE. Hàng đợi vẫn chạy MOCK. Cơ sở dữ liệu cục bộ đã sao lưu và nâng lên 003. Build và 51 bài kiểm thử cục bộ đạt. Xem TEST_REPORT.md, AI_GATEWAY.md và LIVE_SMOKE.md.
+Đã triển khai Story Engine MOCK, phiên bản prompt, hàng đợi, lưu chương và trạng thái, kho truyện, chỉnh sửa, duyệt mô phỏng và xuất TXT/JSON. DB cục bộ sao lưu trước khi nâng lên 004. Build, Ruff trong phạm vi thay đổi và 62 bài kiểm thử cục bộ đạt. Xem TEST_REPORT.md và README.md.
 
-Chưa thử dịch vụ thật, giá thực tế hoặc nghiệm thu V1. Chưa triển khai Phase 3–9. Không tự chuyển phase hay merge trước khi được duyệt.
+Chưa nghiệm thu LIVE, chưa đánh giá chất lượng sáng tác, chưa đo audio. Chờ review Phase 3, không chuyển Phase 4 hoặc merge.

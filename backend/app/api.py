@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 
 from . import queue
 from .ai.api import router
+from .story.api import router as story_router, export as story_export
 from .ai.contracts import Fault
 from .db import ROOT, transaction
 from .mock import Batch
@@ -20,6 +21,7 @@ prefix = "/api/v1"
 session = secrets.token_hex(32)
 csrf = secrets.token_hex(32)
 app.include_router(router, prefix=prefix)
+app.include_router(story_router, prefix=prefix)
 
 
 @app.exception_handler(Fault)
@@ -159,8 +161,15 @@ def log(job: str):
 
 @app.get(prefix + "/jobs/{job}/manifest")
 def manifest(job: str):
-    if detail(job)["status"] != "COMPLETED":
+    info = detail(job)
+    if info["status"] != "COMPLETED":
         raise queue.Conflict("Chưa hoàn tất mô phỏng")
+    if info["stage"] == "EXPORT":
+        with transaction() as q:
+            version = q(
+                "SELECT script_version FROM stories WHERE id=?", info["story_id"]
+            ).first()["script_version"]
+        return story_export(info["story_id"], "manifest.json", version)
     try:
         return queue.checkpoint(job)[0]
     except (ValueError, OSError):

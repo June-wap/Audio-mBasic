@@ -1,10 +1,19 @@
-# AI Story Factory · Phase 2
+# AI Story Factory · Phase 3 MOCK
 
 Ứng dụng web tiếng Việt chạy trên Windows cho một người tại máy cục bộ. Hàng đợi sản xuất vẫn mô phỏng. Màn hình **Nhà cung cấp AI** hỗ trợ thử thủ công MOCK hoặc LIVE. Chưa có quy trình viết truyện thật, TTS, phụ đề hay dựng video. Không đăng lên nền tảng.
 
-Nếu nâng cấp từ bản cũ, chạy STOP.bat, BACKUP.bat rồi INSTALL.bat để đồng bộ thư viện và nâng DB lên 003. Đọc [hướng dẫn AI Gateway](docs/AI_GATEWAY.md) và [quy trình kiểm thử LIVE](docs/LIVE_SMOKE.md) trước khi bật LIVE. LIVE có thể phát sinh phí. Ba tài liệu nguồn trong docs/ là bản chính thức. Bản ở thư mục gốc được giữ nguyên để tham chiếu.
+Nếu nâng cấp từ bản cũ, chạy STOP.bat, BACKUP.bat rồi INSTALL.bat để đồng bộ thư viện và nâng DB lên 004. Ba tài liệu nguồn trong docs/ là bản chính thức. Bản ở thư mục gốc được giữ nguyên để tham chiếu. Không cần nhập khóa cho Story Engine.
 
-## Chạy trên máy này
+## Thử Story Engine
+
+1. Mở START.bat, chọn **Kho truyện → Tạo lô truyện**. Đặt 1–20 truyện, 30–60 phút, thể loại, mô típ và seed tùy chọn. Bấm **Tạo truyện MOCK**. Để chạy thử nhanh, chọn một truyện 30 phút.
+2. Mở **Thể loại & mô típ** để chỉnh trọng số và khóa mục. **Mẫu prompt** lưu phiên bản mới cho các lô sau. MOCK điền dữ liệu mẫu cố định theo cấu hình. Thay prompt làm đổi đầu vào và lịch sử, không mô phỏng khả năng hiểu prompt của model thật.
+3. Chọn truyện, bấm **Xem hàng đợi** để theo dõi, tạm dừng hoặc tiếp tục. Sau khi hoàn tất, chọn chương để sửa, lưu và duyệt bản MOCK. Thay đổi chương làm mất duyệt. Bộ nhớ gốc có thể không còn khớp từ chương đã sửa. JSON mới bỏ state cũ khi có cảnh báo này.
+4. Chọn bản xuất và tải full_script.txt, full_script.json hoặc manifest.json. Các bản nằm trong data/workspace theo mã truyện và phiên bản. File TXT là dữ liệu thử tiếng Việt, có câu lặp theo mẫu. Con số phút là mục tiêu tính theo độ dài, chưa đo bằng TTS.
+
+Không sử dụng kịch bản MOCK để đánh giá chất lượng sáng tác. [AI Gateway](docs/AI_GATEWAY.md) và [kiểm thử LIVE](docs/LIVE_SMOKE.md) là luồng riêng, chưa được nghiệm thu.
+
+## Kiểm tra hàng đợi Phase 1
 
 1. Mở thư mục chứa README, chạy START.bat. Giữ cửa sổ này mở. Trình duyệt mở http://127.0.0.1:8765 sau khi API sẵn sàng.
 2. Bấm **Tạo lô thử**, chọn từ 1 đến 20 nhiệm vụ, thời lượng mục tiêu 30–60 phút và ít nhất một khung hình. Chọn **Đưa vào hàng đợi**.

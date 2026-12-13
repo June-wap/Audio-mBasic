@@ -60,17 +60,19 @@ def generate(data: Request):
 
 
 @router.get("/usage")
-def usage(before: int | None = None):
+def usage(before: int | None = None,story_id:str|None=None):
     with transaction() as q:
         return [
             dict(row)
             for row in q(
-                """SELECT id,attempt_id,provider,model,task,created_at,status,
+                """SELECT id,attempt_id,provider,model,task,created_at,status,story_id,
             input_tokens,output_tokens,cost_microusd,reserved,initial_hold,budget_excess,
             MAX(0,cost_microusd-initial_hold) AS reservation_excess FROM usage
-            WHERE (? IS NULL OR id<?) ORDER BY id DESC LIMIT 100""",
+            WHERE (? IS NULL OR id<?) AND (? IS NULL OR story_id=?) ORDER BY id DESC LIMIT 100""",
                 before,
                 before,
+                story_id,
+                story_id,
             )
         ]
 

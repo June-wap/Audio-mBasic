@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from . import queue
 from .mock import MockGateway
+from .story.pipeline import execute
+from .mock import STAGES
 
 WORKER = uuid4().hex
 
@@ -23,9 +25,14 @@ def tick(delay=0):
     pulse = Thread(target=renew, args=(task, stop), daemon=True)
     pulse.start()
     try:
-        previous, parents = queue.checkpoint(task["job_id"])
-        result = MockGateway().run(task["stage"], task["config_snapshot"], previous)
-        sleep(delay)
+        writing = task["stage"] not in STAGES
+        previous, parents = queue.checkpoint(task["job_id"], all_steps=writing)
+        result = (
+            execute(task, previous)
+            if writing
+            else MockGateway().run(task["stage"], task["config_snapshot"], previous)
+        )
+        sleep(delay if delay is not None else (0 if writing else 1))
         queue.finish(task, result, parents)
     except OSError as exc:
         queue.fail(task, f"Lỗi đọc/ghi đĩa ({exc.errno})", transient=True)
@@ -42,5 +49,5 @@ def tick(delay=0):
 
 if __name__ == "__main__":
     while True:
-        if not tick(1):
+        if not tick(None):
             sleep(0.5)

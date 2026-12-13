@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from .db import DATA, transaction
 from .mock import STAGES, Batch
+from .story import catalog, pipeline, storage
 
 LEASE = 15
 ACTIONS = {
@@ -40,12 +41,12 @@ def record(q, job, message):
     )
 
 
-def enqueue(q, job, index, digest):
+def enqueue(q, job, index, digest, stages=STAGES):
     q(
         """INSERT INTO steps(job_id,stage,unit_index,input_hash,status)
          VALUES (?,?,?,?,'QUEUED')""",
         job,
-        STAGES[index],
+        stages[index],
         index,
         digest,
     )
@@ -68,6 +69,9 @@ def submit(batch: Batch, key):
             int(batch.budget_usd * 1000000),
             time(),
         )
+        writing = isinstance(batch, catalog.StoryBatch)
+        stages = pipeline.stages(batch.duration) if writing else STAGES
+        common = catalog.settings(q) if writing else None
         for n in range(batch.quantity):
             job, story = uuid4().hex, uuid4().hex
             q(
@@ -76,18 +80,19 @@ def submit(batch: Batch, key):
                 f"Mô phỏng {n + 1:02} · {bid[:6]}",
                 json.dumps(batch.genre),
             )
+            snapshot = catalog.pin(q, batch, n, story, common) if writing else config
             q(
                 """INSERT INTO jobs(id,batch_id,story_id,status,stage,config_snapshot,created_at,updated_at)
                  VALUES(?,?,?,'QUEUED',?,?,?,?)""",
                 job,
                 bid,
                 story,
-                STAGES[0],
-                config,
+                stages[0],
+                snapshot,
                 time(),
                 time(),
             )
-            enqueue(q, job, 0, sha256(config.encode()).hexdigest())
+            enqueue(q, job, 0, sha256(snapshot.encode()).hexdigest(), stages)
             record(q, job, "Đã tạo nhiệm vụ mô phỏng")
         return bid
 
@@ -190,7 +195,7 @@ def heartbeat(task):
         return True
 
 
-def checkpoint(job):
+def checkpoint(job, all_steps=False):
     with transaction() as q:
         rows = q(
             """SELECT a.* FROM steps s JOIN artifacts a ON a.id=s.output_artifact_id
@@ -198,6 +203,7 @@ def checkpoint(job):
             job,
         ).all()
     previous = None
+    records = {}
     parents = []
     for row in rows:
         path = (DATA / row["path"]).resolve()
@@ -207,8 +213,10 @@ def checkpoint(job):
         if sha256(raw).hexdigest() != row["sha256"]:
             raise ValueError("Checksum checkpoint không khớp")
         previous = json.loads(raw)
+        if all_steps:
+            records[row["kind"]] = previous
         parents = [row["id"]]
-    return previous, parents
+    return records if all_steps else previous, parents
 
 
 def finish(task, output, parents):
@@ -242,14 +250,19 @@ def finish(task, output, parents):
             aid,
             task["id"],
         )
-        done = index == len(STAGES)
+        cfg = json.loads(task["config_snapshot"])
+        stages = STAGES
+        if cfg.get("engine") == "story_mock":
+            stages = pipeline.stages(cfg["duration"])
+            storage.save(q, task, output, aid)
+        done = index == len(stages)
         if not done:
-            enqueue(q, job, index, digest)
+            enqueue(q, job, index, digest, stages)
         q(
             """UPDATE jobs SET status=?,stage=?,progress=?,updated_at=? WHERE id=?""",
             "COMPLETED" if done else "QUEUED",
-            STAGES[-1] if done else STAGES[index],
-            index * 100 // len(STAGES),
+            stages[-1] if done else stages[index],
+            index * 100 // len(stages),
             time(),
             job,
         )

@@ -1,5 +1,5 @@
 # Lộ trình và điều kiện nghiệm thu
-Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 đã triển khai và kiểm thử offline, chờ review. Phase 3–9 chưa triển khai.
+Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 được chấp thuận offline. Phase 3 trên nhánh riêng, chưa sang Phase 4.
 
 - [x] Workflow Windows, thử phục hồi, ghi nhận cảnh báo TestClient.
 - [x] Gateway, hai adapter LIVE và MOCK, vault, ngân sách, định tuyến, UI, hồi quy.
@@ -7,7 +7,11 @@ Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 đã triển 
 - [x] Bổ sung hạch toán vượt dự trù, cảnh báo, kiểm thử đồng thời và đối soát.
 - [x] Gemini tối đa 10 trang, chống lặp, loại trùng. Fixture MOCK theo task và schema. Kiểm tra thay, tắt và xóa khóa.
 - [x] Giao diện mẫu LIVE một lượt và hướng dẫn Project Owner.
-- [ ] Review nhánh sau cập nhật và quyết định nghiệm thu. Chưa được phép merge hoặc sang Phase 3.
+- [x] Review e41e8a0 và chấp thuận Phase 2 ở phạm vi MOCK. Không merge.
+- [ ] Mở PR Phase 2 cho Project Owner. Trình duyệt từ chối quyền vào github.com.
+- [x] Danh mục có trọng số, prompt theo phiên bản, ba ý tưởng, xếp hạng, hồ sơ, dàn ý, hook, chương, context và memory MOCK.
+- [x] Kho truyện, chỉnh sửa, duyệt và xuất phiên bản TXT/JSON, lưu manifest và chi phí từng truyện.
+- [ ] Project Owner review nhánh Phase 3. Chưa được phép triển khai Phase 4.
 - [ ] Thử kết nối LIVE và kiểm tra usage thực tế khi chủ máy cho phép. Không cần khóa để chạy test.
 
 |Phase|Bàn giao|Kiểm thử để chuyển mốc|

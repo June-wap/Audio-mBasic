@@ -1,0 +1,162 @@
+import hashlib
+import json
+from . import simulation as sim
+from .catalog import history, render
+from .schemas import OUTPUT, Selection, Script, Manifest
+from ..ai.gateway import Gateway
+from ..db import transaction
+
+
+def stages(duration):
+    seq = ["SELECTION", "P01", "P02", "P03", "P04", "P05"]
+    for i in range(1, sim.count(duration) + 1):
+        seq.extend(f"{name}-{i:02}" for name in ("CONTEXT", "P06", "P08", "P07"))
+    return seq + ["ASSEMBLY", "EXPORT"]
+
+
+def unpack(records):
+    return {
+        name: OUTPUT[name.split("-")[0]].model_validate(value["data"])
+        for name, value in records.items()
+    }
+
+
+def assemble(texts):
+    script = "\n\n".join(texts)
+    return Script(full_script=script, units=len(script.split()), chapters=len(texts))
+
+
+def manifest(story, version, script, prompts):
+    return Manifest(
+        simulation=True,
+        story_id=story,
+        version=version,
+        chapters=script.chapters,
+        units=script.units,
+        prompt_versions={k: v["version"] for k, v in prompts.items()},
+        cost_microusd=0,
+        files=["full_script.txt", "full_script.json", "manifest.json"],
+        sha256=hashlib.sha256(script.full_script.encode()).hexdigest(),
+    )
+
+
+def execute(task, records):
+    cfg = json.loads(task["config_snapshot"])
+    stage = task["stage"]
+    name, _, num = stage.partition("-")
+    duration = cfg["duration"]
+    story = task["story_id"]
+    sequence = stages(duration)
+    if (
+        list(records) != sequence[: task["unit_index"]]
+        or sequence[task["unit_index"]] != stage
+    ):
+        raise ValueError("Checkpoint không đúng thứ tự.")
+    data = unpack(records)
+    prompt = None
+    usage = None
+    inputs = {}
+    choice = Selection.model_validate(cfg["selection"])
+    if name == "SELECTION":
+        result = choice
+    elif name == "P01":
+        inputs = dict(
+            genre_config=choice.model_dump(),
+            recent_fingerprints=cfg["recent"],
+            duration=duration,
+            genre_rules=choice.rule,
+        )
+        result = sim.ideas(choice)
+    elif name == "P02":
+        inputs = dict(
+            ideas=data["P01"].model_dump()["ideas"], recent_matches=cfg["recent"]
+        )
+        result = sim.rank(data["P01"], choice.seed)
+    elif name in ("P03", "P04", "P05"):
+        idea = next(i for i in data["P01"].ideas if i.id == data["P02"].recommended_id)
+        if name == "P03":
+            inputs = dict(selected_idea=idea.model_dump(), genre_rules=choice.rule)
+            result = sim.bible(choice, idea)
+        elif name == "P04":
+            inputs = dict(
+                bible=data["P03"].model_dump(),
+                idea=idea.model_dump(),
+                target_units=duration * 230,
+            )
+            result = sim.outline(data["P03"], idea, duration)
+        else:
+            inputs = dict(
+                idea=idea.model_dump(),
+                bible=data["P03"].model_dump(),
+                outline=data["P04"].model_dump(),
+            )
+            result = sim.hooks(idea)
+    elif num:
+        i = int(num)
+        book = data["P03"]
+        plan = data["P04"].chapters[i - 1]
+        state = book.initial_state if i == 1 else data[f"P07-{i - 1:02}"].state
+        if name == "CONTEXT":
+            result = sim.context(
+                book,
+                plan,
+                state,
+                data.get(f"P06-{i - 1:02}"),
+                data["P05"].hooks[0].text,
+            )
+        elif name == "P06":
+            ctx = data["CONTEXT-" + num]
+            inputs = ctx.model_dump()
+            result = sim.write(ctx)
+        elif name == "P08":
+            chapter = data["P06-" + num]
+            inputs = dict(
+                chapter=chapter.model_dump(),
+                outline=plan.model_dump(),
+                fixed_bible=book.fixed.model_dump(),
+                previous_state=state.model_dump(),
+            )
+            result = sim.inspect_chapter(chapter, plan, book)
+        else:
+            if not data["P08-" + num].passed:
+                raise ValueError("Chương không khớp hồ sơ hoặc dàn ý MOCK.")
+            chapter = data["P06-" + num]
+            inputs = dict(
+                previous_state=state.model_dump(),
+                accepted_chapter=chapter.model_dump(),
+                fixed_bible=book.fixed.model_dump(),
+            )
+            result = sim.remember(state, chapter, book, plan)
+    elif name == "ASSEMBLY":
+        total = sim.count(duration)
+        last = data[f"P07-{total:02}"].state
+        if last.open_threads or last.revealed != data["P03"].planned_reveals:
+            raise ValueError("Còn nút thắt chưa giải quyết.")
+        result = assemble([data[f"P06-{i:02}"].text for i in range(1, total + 1)])
+    elif name == "EXPORT":
+        with transaction() as q:
+            result = manifest(story, 1, data["ASSEMBLY"], history(q, story))
+    else:
+        raise ValueError("Bước không hợp lệ.")
+    if inputs:
+        with transaction() as q:
+            source = history(q, story)[name]
+        text = render(source["template"], inputs)
+        result, usage = Gateway.story_mock(name, text, OUTPUT[name], result)
+        prompt = dict(
+            task=name,
+            version=source["version"],
+            sha256=hashlib.sha256(text.encode()).hexdigest(),
+        )
+    output = dict(
+        simulation=True,
+        stage=stage,
+        data=OUTPUT[name].model_validate(result).model_dump(),
+        prompt=prompt,
+        usage=usage,
+    )
+    if name == "P02":
+        output["selected"] = next(
+            i.model_dump() for i in data["P01"].ideas if i.id == result.recommended_id
+        )
+    return output

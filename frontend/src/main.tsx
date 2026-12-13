@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import Providers from "./Providers";
+import Stories from "./Stories";
 
 type Job = {
   id: string;
@@ -58,7 +59,7 @@ async function api(path: string, data?: object, key?: string) {
     url + path,
     data
       ? {
-          method: "POST",
+          method: path.startsWith("/chapters/") ? "PUT" : "POST",
           headers: {
             "Content-Type": "application/json",
             "X-CSRF": token,
@@ -75,6 +76,8 @@ async function api(path: string, data?: object, key?: string) {
 }
 
 function App() {
+  const [stories, setStories] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [ai, setAI] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [selected, select] = useState("");
@@ -182,7 +185,22 @@ function App() {
           <button
             className="outlineBtn"
             disabled={!ready}
-            onClick={() => setAI(!ai)}
+            onClick={() => {
+              if (dirty && !confirm("Bỏ bản sửa chương chưa lưu?")) return;
+              setAI(false);
+              setStories(!stories);
+            }}
+          >
+            {stories ? "Phòng sản xuất" : "Kho truyện"}
+          </button>
+          <button
+            className="outlineBtn"
+            disabled={!ready}
+            onClick={() => {
+              if (dirty && !confirm("Bỏ bản sửa chương chưa lưu?")) return;
+              setStories(false);
+              setAI(!ai);
+            }}
           >
             {ai ? "Phòng sản xuất" : "Nhà cung cấp AI"}
           </button>
@@ -193,7 +211,20 @@ function App() {
         </div>
       </header>
       {ai && <Providers api={api} />}
-      <main className="wrap" hidden={ai}>
+      {stories && (
+        <Stories
+          onDirty={setDirty}
+          api={api}
+          queue={(id) => {
+            select(id);
+            show("");
+            search("");
+            setStories(false);
+            refresh();
+          }}
+        />
+      )}
+      <main className="wrap" hidden={ai || stories}>
         <section className="hero">
           <div className="wave" aria-hidden>
             {Array.from({ length: 103 }, (_, i) => (
@@ -296,7 +327,7 @@ function App() {
                         </span>
                       </td>
                       <td>
-                        {stages[j.stage]} · {j.progress}%
+                        {stages[j.stage] ?? j.stage} · {j.progress}%
                         <progress max="100" value={j.progress} />
                       </td>
                       <td>
@@ -397,7 +428,8 @@ function App() {
                 <div className="entry" key={e.id}>
                   <span>{e.message}</span>
                   <small>
-                    {time(e.created_at)} · {stages[e.stage]} · {e.progress}%
+                    {time(e.created_at)} · {stages[e.stage] ?? e.stage} ·{" "}
+                    {e.progress}%
                   </small>
                 </div>
               ))}

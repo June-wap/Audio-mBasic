@@ -1,4 +1,6 @@
 # 13/12/2026
+Hoàn tất phạm vi MOCK Phase 3 cho review. Thêm P08 kiểm tra cấu trúc chương, ghim P01–P08, vô hiệu duyệt khi sửa chương, tra cứu usage theo story_id, xuất theo phiên bản. Cập nhật README, bộ test Python, Edge và báo cáo. 62 bài kiểm thử cục bộ đạt.
+Phase 3 thêm migration 004, backend/app/story, tuyến MOCK nội bộ của Gateway, hàng đợi nhiều bước và giao diện Stories. Lần build TypeScript và Vite đầu tiên đạt.
 Rà soát Phase 2 từ 797eba1. Thêm migration 003, accounting.py, fixtures.py và fixtures.json. Cập nhật gateway, registry, vault, API, contracts, providers và Providers.tsx. Bổ sung kiểm thử Gateway, Playwright, hướng dẫn LIVE_SMOKE.md và cập nhật tài liệu dự án. 51 bài qua cục bộ. LIVE chưa chạy.
 Phase 2 thêm workflow Windows, migration 002 và kiểm tra khôi phục sang ASF_DATA mới.
 Thêm backend/app/ai, nối API và launcher, cập nhật pyproject.toml, uv.lock và .gitignore. Thêm Providers.tsx, providers.css và điều hướng React. Thêm test Gateway, mở rộng Playwright, cập nhật README và tài liệu vận hành. 37 bài qua trên máy Windows. Không dùng khóa thật, chưa thử LIVE.

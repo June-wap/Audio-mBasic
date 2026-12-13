@@ -1,4 +1,14 @@
 # Kiểm thử
+## Phase 3 · Story Engine MOCK · 13/12/2026
+
+- Chạy .venv/Scripts/python.exe -m pytest -q --tb=short --durations=6 đạt **62/62** trong 83,30 giây. Giữ 51 bài hồi quy, thêm 10 bài unit và tích hợp Story Engine cùng một bài Playwright Edge. Còn một StarletteDeprecationWarning đã ghi nhận ở Phase 2.
+- Build npm.cmd --prefix frontend run build qua TypeScript và Vite 7.3.8. Ruff đạt trên các module story, queue, worker, API, gateway, migration 004 và hai tệp test story, browser. Đã sửa tên biến khó đọc và import thừa. Playwright ban đầu thấy hai nhãn thời lượng trùng nhau, đã chuyển sang chọn spinbutton hiển thị.
+- Kiểm tra phân bố 1.000 seed, mục khóa, trọng số 0, giảm trọng số lịch sử, ba ý tưởng, lựa chọn tốt nhất theo điểm MOCK, hồ sơ, dàn ý, tên, quan hệ, timeline, bằng chứng bộ nhớ, biến prompt và ghim phiên bản. Không cho luồng truyện dùng registry LIVE.
+- Kịch bản 30, 45 và 60 phút theo độ dài mục tiêu. Bản thử ban đầu có 29 bước ở 30 phút. Sau bổ sung P08, bản cuối lần lượt có 36, 48 và 64 bước. Mẫu 45 phút seed 20261213 được xuất vào thư mục riêng, 10 chương, 10.268 đơn vị, 35 lượt MOCK và 0 USD.
+- Ngắt tiến trình thật khi P07-01 đã nhận việc, kiểm tra chặn nhận lại trước khi giả lập lease hết hạn, pause/resume và retry. P06-01 chạy một lần, P07-01 nhận hai lần, đủ 7 chương duy nhất. Bài Phase 1 vẫn chờ lease hết hạn thật.
+- Lô 5 và 20 truyện 30 phút MOCK hoàn tất trong 4,98 và 20,44 giây ở bài test cục bộ. Kiểm tra 26 lượt theo từng story_id, 7 chương mỗi truyện, không lỗi FK. Đây là kiểm thử dữ liệu mẫu, không phải benchmark sản xuất thật.
+- Edge chạy qua START/STOP, tạo danh mục, xem prompt, tạo truyện, sửa chương thứ hai, tải và đọc lại TXT, kiểm tra trang rộng 390 px. API kiểm tra xung đột phiên bản, hủy duyệt, giữ bản cũ, SHA-256 và từ chối tệp sai checksum.
+- BACKUP.bat thành công trước khi nâng DB máy 003 lên 004. integrity_check trả ok, foreign_key_check không có dòng lỗi. Không gửi yêu cầu tới nhà cung cấp LIVE.
 ## Rà soát Phase 2 từ 797eba1 · 13/12/2026
 
 - Microsoft Windows, Python 3.12. Chạy .venv/Scripts/python.exe -m pytest -q --tb=short lần cuối đạt 51/51 trong 35,53 giây. 36 bài Gateway, 14 hồi quy gồm Edge, 1 phục hồi backup. Vẫn có một cảnh báo Starlette TestClient dùng HTTPX.

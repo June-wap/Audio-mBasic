@@ -21,7 +21,13 @@ def migrate():
 @pytest.fixture(autouse=True)
 def clean(migrate):
     with engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE stories SET approved_script_id=NULL")
         for table in (
+            "script_versions",
+            "chapters",
+            "story_prompts",
+            "prompts",
+            "catalog",
             "usage",
             "routes",
             "models",
