@@ -52,7 +52,7 @@ export function ProductionStudioPage({
 
   const validQuantity = Number.isInteger(quantity) && quantity >= 1 && quantity <= 20;
   const validDuration = Number.isInteger(duration) && duration >= 30 && duration <= 60;
-  const formValid = validQuantity && validDuration && businessMode === "semi";
+  const formValid = validQuantity && validDuration;
 
   const activeGenres = settings.catalog.filter(
     (c) => c.kind === "genre" && !c.locked && c.weight > 0,
@@ -73,11 +73,6 @@ export function ProductionStudioPage({
       setError("Thời lượng mục tiêu phải nằm trong khoảng 30–60 phút.");
       return;
     }
-    if (businessMode !== "semi") {
-      setError("Backend V1.1 hiện chỉ hỗ trợ chế độ Bán tự động (semi).");
-      return;
-    }
-
     setBusy(true);
     setError("");
     try {
@@ -86,7 +81,7 @@ export function ProductionStudioPage({
         duration,
         genre,
         trope,
-        mode: "semi",
+        mode: businessMode,
         outputs: ["audio"],
         budget_usd: Number(budgetUsd) || 0,
         seed: seed.trim() ? Number(seed) : null,
@@ -297,9 +292,9 @@ export function ProductionStudioPage({
                 [
                   {
                     id: "manual",
-                    title: "Thủ công",
-                    desc: "Chờ API hỗ trợ (FE-GAP-004)",
-                    disabled: true,
+                    title: "Thủ công (manual)",
+                    desc: "Tạo kịch bản, rà soát và duyệt từng bước thủ công",
+                    disabled: false,
                   },
                   {
                     id: "semi",
@@ -309,9 +304,9 @@ export function ProductionStudioPage({
                   },
                   {
                     id: "auto",
-                    title: "Tự động hoàn toàn",
-                    desc: "Chờ Automation/Scheduler API (FE-GAP-004)",
-                    disabled: true,
+                    title: "Tự động hoàn toàn (auto)",
+                    desc: "Chạy tự động qua Quality Gate và dây chuyền Audio MOCK",
+                    disabled: false,
                   },
                 ] as const
               ).map((m) => (

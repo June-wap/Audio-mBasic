@@ -271,7 +271,7 @@ export function App() {
           />
         )}
 
-        {page === "scheduler" && <SchedulerPage />}
+        {page === "scheduler" && <SchedulerPage onNotify={pushToast} />}
 
         {page === "genres" && <GenreManagerPage stories={stories} onNotify={pushToast} />}
 
@@ -300,6 +300,7 @@ export function App() {
             backendReady={backendReady}
             theme={theme}
             onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            onNotify={pushToast}
           />
         )}
       </AppShell>

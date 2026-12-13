@@ -138,6 +138,22 @@ export function ExportLibraryPage({ stories }: { stories: StoryRow[] }) {
                       {f}
                     </a>
                   ))}
+                  <a
+                    download="metadata.json"
+                    className="btn btn-outline btn-sm"
+                    href={`${API_BASE}/stories/${story.id}/export/metadata.json`}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    metadata.json (P13)
+                  </a>
+                  <a
+                    download="production_package.json"
+                    className="btn btn-soft btn-sm"
+                    href={`${API_BASE}/stories/${story.id}/package`}
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    package.json
+                  </a>
 
                   {latestCompletedRun &&
                     (
