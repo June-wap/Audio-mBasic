@@ -80,6 +80,7 @@ class TTSRequest(StrictModel):
 
     def canonical_cache_payload(self) -> dict[str, Any]:
         return {
+            "cache_key_version": "v2",
             "text": self.text,
             "provider": self.provider,
             "model": self.model,

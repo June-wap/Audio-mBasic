@@ -194,7 +194,11 @@ def test_cache_invalidation_and_corruption_eviction(tmp_path: Path) -> None:
     assert hit is not None
     assert hit.sha256 == res.sha256
 
-    # Changing voice or speaking_rate causes cache miss (different key)
+    # Changing model, voice, or speaking_rate causes cache miss (ASF-038)
+    req_other_model = req.model_copy(update={"model": "mock-vi-v2"})
+    assert cache.compute_key(req_other_model) != cache.compute_key(req)
+    assert cache.get(req_other_model) is None
+
     req_other_voice = req.model_copy(update={"voice_id": "vi-mock-narrator-south"})
     assert cache.get(req_other_voice) is None
 
