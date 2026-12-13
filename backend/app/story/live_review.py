@@ -1,0 +1,316 @@
+"""Versioned, one-call LIVE review checkpoints. No network in commit()."""
+
+import json
+from time import time
+from uuid import uuid4
+from . import catalog, validators as rules, similarity, storage
+from .schemas import Finding, State, OUTPUT
+from .live_execution import instructions
+from ..db import transaction
+from ..ai.contracts import Fault
+
+
+def issue(i, kind, severity, description, evidence, action):
+    if kind not in rules.LIMITS and kind not in (
+        "world",
+        "timeline",
+        "state",
+        "event",
+        "thread",
+        "repeat",
+        "duplicate",
+        "similarity",
+        "length",
+        "punctuation",
+    ):
+        kind = "logic"
+    return rules.finding(i, kind, severity, description, evidence, action).model_dump()
+
+
+def evaluate(story, previous, stage, data, prompts, executor):
+    text = "\n\n".join(c["text"] for c in story["chapters"])
+    book = data["P03"]
+    outline = data["P04"]
+    if stage == "CHECK":
+        with transaction() as q:
+            fp, matches = similarity.compare_library(
+                q,
+                dict(
+                    story,
+                    events=similarity.events([c["text"] for c in story["chapters"]]),
+                ),
+                text,
+            )
+        return dict(
+            mode="LIVE",
+            simulation=False,
+            version=story["version"],
+            fingerprint=fp,
+            matches=matches,
+            issues=[],
+            states=[],
+            calls=[],
+            passed=False,
+            state_valid=False,
+            next="P08-01",
+        )
+    report = dict(previous)
+    if report["fingerprint"]["sha256"] != similarity.digest(text):
+        raise Fault("version", "Checksum thay đổi.", 409)
+    task, _, number = stage.partition("-")
+
+    def call(args=(), **inputs):
+        source = prompts[task]
+        prompt = catalog.render(source["template"], inputs) + instructions(
+            task, story["duration"]
+        )
+        result, usage = executor.run(task, prompt, OUTPUT[task], args)
+        report["calls"].append(
+            dict(
+                task=task,
+                version=source["version"],
+                sha256=similarity.digest(prompt),
+                **usage,
+            )
+        )
+        return result
+
+    issues = report["issues"]
+    if task in ("P08", "P07", "P10"):
+        i = int(number)
+        item = story["chapters"][i - 1]
+        original = data[f"P06-{number}"]
+        ch = original.model_copy(update={"text": item["text"]})
+        if item["text"] != original.text:
+            ch = ch.model_copy(
+                update=dict(summary="", proposed_state_delta={}, thread_updates=[])
+            )
+        plan = outline.chapters[i - 1]
+        prior = (
+            book.initial_state
+            if i == 1
+            else State.model_validate(report["states"][i - 2])
+        )
+        if task == "P08":
+            check = call(
+                chapter=ch.model_dump(),
+                outline=plan.model_dump(),
+                fixed_bible=book.fixed.model_dump(),
+                previous_state=prior.model_dump(),
+            )
+            if item["version"] == 1:
+                initial = data[f"P08-{number}"]
+                for f in initial.issues:
+                    if f.severity in rules.BLOCK and f not in check.issues:
+                        issues.append(
+                            issue(
+                                i,
+                                f.type,
+                                f.severity,
+                                f.type,
+                                f.evidence,
+                                f.required_action,
+                            )
+                        )
+                if not initial.passed and check.passed:
+                    issues.append(
+                        issue(
+                            i,
+                            "logic",
+                            "high",
+                            "P08 ban đầu chưa đạt.",
+                            initial.reason,
+                            "Rà soát chương.",
+                        )
+                    )
+            for f in check.issues:
+                issues.append(
+                    issue(i, f.type, f.severity, f.type, f.evidence, f.required_action)
+                )
+            if not check.passed:
+                issues.append(
+                    issue(
+                        i,
+                        "logic",
+                        "high",
+                        "P08 chưa đạt.",
+                        check.reason,
+                        "Rà soát chương.",
+                    )
+                )
+            issues.extend(
+                x.model_dump() for x in rules.validate(ch, plan, book, live=True)
+            )
+            report["next"] = "P07-" + number
+        elif task == "P07":
+            memory = call(
+                (prior, ch, book, plan),
+                previous_state=prior.model_dump(),
+                accepted_chapter=ch.model_dump(),
+                fixed_bible=book.fixed.model_dump(),
+            )
+            report["states"].append(memory.state.model_dump())
+            report["next"] = f"P08-{i + 1:02}" if i < len(outline.chapters) else "P09"
+        else:
+            local = [x for x in issues if x["chapter_id"] == i]
+            if not local or report["passed"]:
+                raise Fault("rewrite", "Không có lỗi cần sửa.", 409)
+            revision = call(
+                chapter=item,
+                issues=local,
+                bible=book.model_dump(),
+                previous_state=prior.model_dump(),
+                next_chapter_constraints=outline.chapters[i].model_dump()
+                if i < len(outline.chapters)
+                else {},
+            )
+            report["revision"] = revision.model_dump()
+    elif task == "P09":
+        review = call(
+            full_script_or_indexed_sections=[
+                dict(ordinal=c["ordinal"], text=c["text"]) for c in story["chapters"]
+            ],
+            bible=book.model_dump(),
+            outline=outline.model_dump(),
+            states=report["states"],
+        )
+        for f in review.issues:
+            if not 0 <= f.chapter_id <= len(outline.chapters):
+                raise Fault("schema", "Vị trí lỗi không hợp lệ.", 502)
+            issues.append(
+                issue(
+                    f.chapter_id,
+                    f.type,
+                    f.severity,
+                    f.description,
+                    f.evidence,
+                    f.required_action,
+                )
+            )
+        if not review.passed or not rules.passed(review.scores, review.issues):
+            issues.append(
+                issue(
+                    0,
+                    "logic",
+                    "high",
+                    "P09 chưa đạt.",
+                    str(sum(review.scores.values())),
+                    "Rà soát toàn truyện.",
+                )
+            )
+        last = report["states"][-1]
+        if last["open_threads"] or set(last["revealed"]) != set(book.planned_reveals):
+            issues.append(
+                issue(
+                    len(outline.chapters),
+                    "thread",
+                    "high",
+                    "Còn nút thắt.",
+                    str(last["open_threads"] or book.planned_reveals),
+                    "Hoàn tất lời giải.",
+                )
+            )
+        report.update(
+            next="P11", coverage=review.coverage, reviewer_scores=review.scores
+        )
+    elif task == "P11":
+        matches = report["matches"]
+        comparison = call(
+            candidate_fingerprint=dict(
+                report["fingerprint"],
+                features=similarity.plot(story["bible"]),
+                events=[p.goal for p in outline.chapters],
+                ending=story["selection"]["ending"],
+            ),
+            nearest_matches=[
+                {k: v for k, v in m.items() if k not in ("title", "story_id")}
+                for m in matches[:5]
+            ],
+        )
+        if comparison.decision != "distinct" or any(
+            m["decision"] != "distinct" for m in matches
+        ):
+            issues.append(
+                issue(
+                    0,
+                    "similarity",
+                    "high",
+                    "Cần đối chiếu kho.",
+                    similarity.evidence(matches[0])
+                    if matches and matches[0]["decision"] != "distinct"
+                    else comparison.reason,
+                    "Rà soát trùng lặp.",
+                )
+            )
+        findings = [Finding.model_validate(f) for f in issues]
+        scores = rules.scoring(findings)
+        valid = not any(
+            x.severity in rules.BLOCK and x.type != "similarity" for x in findings
+        )
+        report.update(
+            comparison=comparison.model_dump(),
+            scores=scores,
+            total=sum(scores.values()),
+            limits=rules.LIMITS,
+            threshold=rules.THRESHOLD,
+            passed=valid and rules.passed(scores, findings),
+            state_valid=valid,
+            next="CHECK",
+        )
+    else:
+        raise Fault("stage", "Sai bước kiểm duyệt.", 409)
+    for n, f in enumerate(issues):
+        f["id"] = f"{f['chapter_id']}-{n}"
+    return report
+
+
+def commit(q, story, stage, report):
+    sid, v = story["id"], story["version"]
+    row = q("SELECT rounds FROM quality_runs WHERE story_id=?", sid).first()
+    rounds = row["rounds"] if row else 0
+    state = "LIVE_CHECK"
+    if stage == "P11":
+        state = "READY" if report["passed"] else "NEEDS_REVIEW"
+        if report["state_valid"]:
+            q(
+                "UPDATE stories SET stale_from=NULL,state_json=? WHERE id=?",
+                json.dumps(report["states"][-1]),
+                sid,
+            )
+        if not report["passed"] and rounds < 2:
+            target = next(
+                (f["chapter_id"] for f in report["issues"] if f["chapter_id"]), None
+            )
+            if target:
+                report["next"] = f"P10-{target:02}"
+    elif stage.startswith("P10-"):
+        if rounds >= 2:
+            raise Fault("limit", "Đã đủ hai vòng sửa.", 409)
+        i = int(stage[4:])
+        item = story["chapters"][i - 1]
+        text = report.pop("revision")["text"]
+        if text.strip() and text != item["text"] and len(text) <= 50000:
+            after = storage.edit(q, item["id"], text, item["version"])
+        else:
+            after = v
+        rounds += 1
+        q(
+            "INSERT INTO rewrites VALUES(?,?,?,?,?)",
+            sid,
+            rounds,
+            v,
+            after,
+            json.dumps(dict(chapter=i, calls=[report["calls"][-1]])),
+        )
+        report["next"] = "CHECK"
+        state = "NEEDS_REVIEW"
+    report["nonce"] = uuid4().hex
+    q("UPDATE stories SET approved_script_id=NULL WHERE id=?", sid)
+    q("INSERT OR REPLACE INTO quality_runs VALUES(?,?,?,0,?)", sid, v, state, rounds)
+    q(
+        "INSERT OR REPLACE INTO quality_reports VALUES(?,?,?,?)",
+        sid,
+        v,
+        json.dumps(report),
+        time(),
+    )
