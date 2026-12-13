@@ -1,4 +1,13 @@
 # Quyết định
+## Integration Milestone 02 · ASF-037 đến ASF-042 (`integration/audio-only-v1.1`)
+
+- **ASF-037:** Hợp nhất Story & Quality LIVE (`4a05a6a`) bằng `--no-ff` giữ nguyên lịch sử và ranh giới quyền sở hữu. Không thay đổi migration `001..006`.
+- **ASF-038:** Phiên bản hóa TTS cache key (`cache_key_version = "v2"`) và bổ sung `model` vào cả `TTSRequest.canonical_cache_payload()` và `_voice_settings_sha256()`, đảm bảo tương thích công thức `AudioManifestV11` đồng thời tránh tái sử dụng cache cũ khi đổi model.
+- **ASF-039:** Ràng buộc `audio_runs.request_hash` với cả `story_id` và toàn bộ payload request; kiểm tra tường minh `existing.story_id != story_id` trả `409 conflict`, ngăn tuyệt đối trả nhầm Audio Job giữa hai truyện.
+- **ASF-040:** Loại bỏ logic kiểm tra approval trùng lặp trong `backend/app/audio/service.py`; `verify_approval_gate()` ủy quyền duy nhất cho `backend/app/story/binding.py:approved_binding()` (gọi `quality.gate()` 11 điều kiện và chặn mode không xác định cho LIVE).
+- **ASF-041:** Windows CI ghim `choco install ffmpeg --version=7.1.1`, ghi thư mục binary vào `$env:GITHUB_PATH` và kiểm chứng ở step kế tiếp để bảo đảm PATH duy trì sang `pytest`.
+- **ASF-042:** Tạo `.venv` cô lập trong worktree tích hợp bằng `uv sync --frozen --python 3.12` để chạy full pytest (bao gồm `START.bat`/`STOP.bat`/`BACKUP.bat` và Playwright Edge) không bỏ sót hay skip bất kỳ bài test nào.
+
 ## Integration Milestone 01 · Audio-Only V1.1 (`integration/audio-only-v1.1`)
 
 - Hợp nhất Phase 4 (`b3a0b6e`), Architect Contract V1.1 (`docs/API_CONTRACT.md`, `docs/SCOPE_V1_1.md`, `docs/MODULE_OWNERSHIP.md`, `docs/INTEGRATION_PLAN.md`) và Phase 5 Audio Engine (`62a5cd2`) trên nhánh tích hợp riêng bằng `--no-ff`, giữ nguyên lịch sử commit và không sửa `001..005`.

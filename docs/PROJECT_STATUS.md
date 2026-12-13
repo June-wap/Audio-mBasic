@@ -1,5 +1,20 @@
 # Trạng thái ngày 13/12/2026
 
+## Integration Milestone 02 · Audio-Only V1.1 (`integration/audio-only-v1.1`)
+
+Hoàn tất xử lý toàn bộ review findings **ASF-037 đến ASF-042** trên nhánh tích hợp `integration/audio-only-v1.1` (chưa merge `main`, chờ Project Owner phê duyệt):
+
+- **ASF-037 (Story & Quality LIVE):** Đã merge `--no-ff` commit `4a05a6a` vào `integration/audio-only-v1.1` (0 conflict); 24/24 test Story & Quality LIVE đạt.
+- **ASF-038 (TTS Cache Key):** Bổ sung `model` và `cache_key_version = "v2"` vào cả `TTSRequest.canonical_cache_payload()` và `_voice_settings_sha256()`; đã kiểm thử đổi `model` cùng `provider`/`voice_id`/`text` tạo cache miss.
+- **ASF-039 (Audio Idempotency):** Ràng buộc `request_hash` theo `(story_id, payload)` và kiểm tra `existing.story_id != story_id` trả `409 conflict` khi hai truyện dùng cùng `Idempotency-Key`.
+- **ASF-040 (Unified Approval Gate):** Thống nhất `verify_approval_gate()` ủy quyền trực tiếp cho `backend/app/story/binding.py:approved_binding()` tại cả 3 điểm (enqueue, worker claim, pre-publish); từ chối mọi mode không xác định cho LIVE (`409 mode_mismatch`).
+- **ASF-041 (Windows CI):** Cập nhật `.github/workflows/checks.yml` ghim `ffmpeg 7.1.1`, ghi vào `$env:GITHUB_PATH` và có step xác minh `ffmpeg`/`ffprobe` độc lập.
+- **ASF-042 (Full Regression):** Đã đồng bộ `.venv` cô lập trong worktree tích hợp (`uv sync --frozen --python 3.12`) và chạy **toàn bộ pytest một lần duy nhất không loại trừ**: **152/152 PASSED** (gồm Windows Launcher, Playwright Edge Browser, Recovery, Story & Quality LIVE, Contract V1.1, Audio/TTS/Subtitle, E2E Integration). Frontend build (`tsc --noEmit && vite build`) **PASSED**.
+- **Trạng thái Agent B & Agent D:** Agent B (`feature/phase-5-audio-engine`) dừng tại `62a5cd2` (đã merge, không có commit mới). Agent D (`feature/automation-qa`) dừng tại `5cdc5d6` (chưa có commit Automation/Scheduler có báo cáo test nên chưa tích hợp theo quy tắc).
+- **Tuyên bố:** Không gọi API trả phí; **chưa tuyên bố sản phẩm LIVE sẵn sàng**.
+
+---
+
 ## Integration Milestone 01 · Audio-Only V1.1 (`integration/audio-only-v1.1`)
 
 Đã hợp nhất Phase 4 Quality (`b3a0b6e`), Architect Contract V1.1 (`docs/API_CONTRACT.md`, `docs/SCOPE_V1_1.md`, `docs/MODULE_OWNERSHIP.md`, `docs/INTEGRATION_PLAN.md`) và Phase 5 Audio Engine (`62a5cd2`) trên nhánh tích hợp riêng `integration/audio-only-v1.1` (chưa merge `main`, chờ Project Owner phê duyệt).

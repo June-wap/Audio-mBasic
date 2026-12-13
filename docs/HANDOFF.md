@@ -1,3 +1,18 @@
+# Bàn giao Integration Milestone 02 · Audio-Only V1.1
+
+- **Nhánh tích hợp:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).
+- **Tình trạng review findings:**
+  - `ASF-037`: DONE — Story & Quality LIVE (`4a05a6a`) đã merge và kiểm thử (24/24 PASS).
+  - `ASF-038`: DONE — TTS cache key `v2` đã bao gồm `model` và mọi tham số ảnh hưởng đầu ra.
+  - `ASF-039`: DONE — Audio Idempotency ràng buộc `(story_id, payload)`, chặn `409 conflict` khi hai truyện dùng chung key.
+  - `ASF-040`: DONE — `verify_approval_gate()` thống nhất gọi `approved_binding()` tại enqueue, worker claim và pre-publish.
+  - `ASF-041`: DONE — Windows CI cài `ffmpeg 7.1.1` và persist qua `$env:GITHUB_PATH` + step xác minh độc lập.
+  - `ASF-042`: DONE — Full regression **152/152 PASSED** trong một lần chạy (gồm Launcher, Playwright Edge Browser, Recovery).
+- **Trạng thái Agent B / Agent D:** Agent B không có commit mới ngoài `62a5cd2`; Agent D (`feature/automation-qa`) chưa có commit Automation mới kèm báo cáo test nên chưa tích hợp.
+- **Lưu ý:** Không gọi API trả phí, không merge `main` khi chưa có phê duyệt của Project Owner.
+
+---
+
 # Bàn giao Integration Milestone 01 · Audio-Only V1.1
 
 - **Nhánh tích hợp:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).

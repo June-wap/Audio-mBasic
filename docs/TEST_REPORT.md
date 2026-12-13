@@ -1,4 +1,19 @@
 # Kiểm thử
+## Integration Milestone 02 · Audio-Only V1.1 · 13/12/2026
+
+- **Chạy FULL pytest trong một lần duy nhất (`.\.venv\Scripts\python.exe -m pytest -q --tb=short`) tại worktree cô lập `D:\Tool Tao Audio-integration-v1.1`:**
+  - **Kết quả:** **152/152 PASSED** trong 792,63s (13m12s), 0 fail, 0 skipped, còn 1 `StarletteDeprecationWarning` đã ghi nhận từ Phase 1.
+  - Bao phủ toàn bộ không loại trừ:
+    - Windows Launcher (`START.bat`, `STOP.bat`, `BACKUP.bat`) + Recovery (`tests/test_core.py::test_kill_recovery_sse_backup`): **PASSED**.
+    - Playwright Edge Browser (`tests/test_browser.py::test_studio`, `test_story_editor`, viewport 390px): **PASSED**.
+    - Story & Quality LIVE (`tests/test_story_handoff.py`, `tests/test_story_live.py`, `tests/test_story_similarity.py` — 24 bài): **24/24 PASSED**.
+    - Contract V1.1 (`tests/contract/test_story_quality_audio_contract.py` — 24 bài): **24/24 PASSED**.
+    - Phase 5 Audio/TTS/Subtitle (`test_tts_providers.py`, `test_audio_pipeline.py`, `test_subtitles.py` — 20 bài, gồm kiểm thử đổi `model` tạo cache miss ASF-038): **20/20 PASSED**.
+    - End-to-End Integration (`tests/test_audio_integration_e2e.py` — 8 bài, bổ sung `test_asf038_cache_model_change_asf039_idempotency_and_asf040_unified_gate`): **8/8 PASSED**.
+    - Hồi quy Phase 1–4 (`test_core.py`, `test_gateway.py`, `test_story.py`, `test_quality.py`, `test_restore.py`): **100% PASSED**.
+- **Frontend build:** `npm.cmd --prefix frontend run build` (`tsc --noEmit && vite build`) **PASSED**.
+- **Tuyên bố MOCK/LIVE:** Không gọi bất kỳ API trả phí nào; không tuyên bố sản phẩm LIVE đã sẵn sàng.
+
 ## Integration Milestone 01 · Audio-Only V1.1 · 13/12/2026
 
 - **Tổng hợp kiểm thử Python trên nhánh `integration/audio-only-v1.1` (chạy trọn bộ trong 1 lượt):** **127/127 PASSED** trong `727,86s` (0 fail, 0 error, còn 1 cảnh báo `StarletteDeprecationWarning` đã ghi nhận từ Phase 1):

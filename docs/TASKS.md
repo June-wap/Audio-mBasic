@@ -15,6 +15,8 @@ Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 được ch�
 - [x] P08–P11, kiểm tra trạng thái, so trùng đa tầng trong kho, chấm điểm, tối đa hai vòng sửa và duyệt có điều kiện.
 - [x] Màn hình kiểm duyệt MOCK, bộ đánh giá 10 truyện thuộc 5 nhóm và bản nháp hai PR phụ thuộc.
 - [x] Integration Milestone 01 (`integration/audio-only-v1.1`): hợp nhất Phase 4 + Contract V1.1 + Phase 5 Audio Engine, migration `006_audio.py`, Audio API/Worker/Ledger/Vault, SCOPE-001 (Phase 6 `REMOVED_FROM_SCOPE`), UI Audio tối thiểu, E2E MOCK toàn tuyến, CI Windows có FFmpeg/FFprobe.
+- [x] Integration Milestone 02 (`integration/audio-only-v1.1`): hoàn tất ASF-037 (merge Story & Quality LIVE `4a05a6a`), ASF-038 (TTS cache key v2 + model), ASF-039 (Audio Idempotency theo `story_id + payload`), ASF-040 (Unified Approval Gate qua `approved_binding()`), ASF-041 (Windows CI `GITHUB_PATH` + `ffmpeg 7.1.1`), ASF-042 (Full regression **152/152 PASSED** không loại trừ test).
+- [ ] Phối hợp Agent D tích hợp Automation/Scheduler khi có commit kèm báo cáo kiểm thử.
 - [ ] Mở PR tích hợp `integration/audio-only-v1.1` chờ Project Owner phê duyệt trước khi merge `main`.
 - [ ] Thử kết nối LIVE và kiểm tra usage thực tế khi chủ máy cho phép. Không cần khóa để chạy test.
 

@@ -1,4 +1,7 @@
 # 13/12/2026
+## Integration Milestone 02 · ASF-037 đến ASF-042
+Hợp nhất Story & Quality LIVE (`4a05a6a`), phiên bản hóa TTS cache key `v2` kèm `model` (ASF-038), ràng buộc Audio Idempotency theo `(story_id, payload)` (ASF-039), thống nhất `verify_approval_gate()` qua `approved_binding()` (ASF-040), gia cố Windows CI `GITHUB_PATH` cho FFmpeg/FFprobe `7.1.1` (ASF-041), và chạy full regression không loại trừ đạt **152/152 PASSED** cùng frontend build sạch (ASF-042).
+
 ## Integration Milestone 01 · Audio-Only V1.1
 Hợp nhất Phase 4 Quality (`b3a0b6e`), Architect Contract V1.1 và Phase 5 Audio Engine (`62a5cd2`) trên `integration/audio-only-v1.1`. Thêm migration `006_audio.py` (`voice_profiles`, `audio_runs`, `audio_chunks`, `audio_exports`, `tts_usage`), mount Audio API + Worker lease/fencing + WindowsVault + Tier-2 Approval Gate 3 điểm, thực thi SCOPE-001 bỏ yêu cầu video, bổ sung giao diện `Audio.tsx`, bộ E2E `test_audio_integration_e2e.py` và cấu hình FFmpeg/FFprobe trong Windows CI. 124/124 bài kiểm thử Python và `npm run build` đạt.
 
