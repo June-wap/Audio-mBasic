@@ -1,4 +1,21 @@
 # Kiểm thử
+## Integration Milestone 04 · Full Audio-Only V1.1 + Agent D (ASF-054..059) + Agent E Frontend · 13/12/2026
+
+- **Backend, Contract, Integration, Hardening, Security & Benchmarks (5/10/20):** **208/208 PASSED**
+  - Hồi quy Phase 1–4 (`test_core.py`, `test_gateway.py`, `test_story.py`, `test_quality.py`, `test_restore.py`): **PASSED**.
+  - Story & Quality LIVE (`test_story_handoff.py`, `test_story_live.py`, `test_story_similarity.py`): **24/24 PASSED**.
+  - Contract V1.1 (`tests/contract/test_story_quality_audio_contract.py`): **24/24 PASSED**.
+  - Phase 5 Audio/TTS/Subtitle + Integration E2E Audio: **28/28 PASSED**.
+  - Phase 7 Automation + Final Hardening ASF-054..059 (`test_final_hardening_asf054_059.py`, `test_phase7_hardening.py`) + Fault/Security + Benchmarks 5/10/20 & Full Duration: **PASSED**.
+  - Milestone 04 APIs (`tests/integration/test_milestone04_apis.py` — diagnostics, online backup, HTTP restore 409 block, `manual|semi|auto` StoryBatch, P13 metadata & audio-only package): **2/2 PASSED**.
+- **Playwright E2E trên Frontend V1.1 mới:** **6/6 PASSED**
+  - `tests/test_browser.py` (`test_studio`, `test_story_editor`): **2/2 PASSED**.
+  - `tests/e2e/test_audio_only_v11_ui.py`: **1/1 PASSED**.
+  - `tests/frontend/test_frontend_acceptance.py` (`FE-T01`..`FE-T12`, gồm Scheduler thật create/pause/resume/cancel, 300-segment Audio MOCK, Stale Audio, LIVE safety, responsive `1920/1366/768/390`, Audio-Only scope): **3/3 PASSED**.
+- **Frontend Production Build (`npm --prefix frontend run build`):** **PASSED** (`tsc --noEmit && vite build`, `2,39s`, 0 lỗi).
+- **OpenAPI Export (`docs/openapi_v1.1.json`):** 50 endpoints thực tế.
+- **Tuyên bố:** Không gọi API trả phí; không có video (Phase 6 `REMOVED_FROM_SCOPE`); **chưa nghiệm thu LIVE production**.
+
 ## Integration Milestone 03 · Audio-Only V1.1 + Automation + QA · 13/12/2026
 
 - **Test Collection (`pytest --collect-only -q`):** **199 tests collected** trong `1,28s` (0 test bị mất sau merge `4a05a6a` và `139af8c` — đóng ASF-053).

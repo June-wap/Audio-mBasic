@@ -1,9 +1,23 @@
 # AI Story Factory V1.1 — Frontend API Gaps (`FRONTEND_API_GAPS`)
 
-- **Phiên bản Contract tham chiếu:** `1.1.0` (`docs/API_CONTRACT.md`)
-- **Baseline:** `a3325f000e470d7cb344f1ec04ac182b0d6b814a` (`integration/audio-only-v1.1`)
-- **Tác giả:** Agent E — Senior Frontend Developer & UI/UX Engineer
-- **Ngày lập:** 2026-12-13
+- **Phiên bản Contract tham chiếu:** `1.1.0` (`docs/API_CONTRACT.md` + `docs/openapi_v1.1.json`)
+- **Baseline:** `a3325f000e470d7cb344f1ec04ac182b0d6b814a` → Cập nhật Integration Milestone 04 (`integration/audio-only-v1.1`)
+- **Tác giả:** Agent E (lập danh sách) & Agent C (tích hợp & phân công)
+- **Ngày cập nhật:** 2026-12-13
+
+## Bảng tổng hợp trạng thái FE-GAP-001 đến FE-GAP-009 (Milestone 04)
+
+| Gap ID | Nội dung | Trạng thái | Phụ trách / Mã công việc |
+|---|---|---|---|
+| FE-GAP-001 | Automation Scheduler (`/api/v1/automation/schedules*`) | **RESOLVED** | Agent D + C (đã mount & nối `SchedulerPage.tsx`) |
+| FE-GAP-002 | System Diagnostics (`GET /api/v1/system/diagnostics`) | **RESOLVED** | Agent C (đã triển khai & nối `SettingsPage.tsx`) |
+| FE-GAP-003 | Backup/Restore HTTP (`POST /api/v1/system/backup`, Restore 409) | **RESOLVED** | Agent C (Backup online API, khóa HTTP Restore) |
+| FE-GAP-004 | Production Modes (`manual / semi / auto` trên `StoryBatch`) | **RESOLVED** | Agent C (đã mở khóa trong `ProductionStudioPage.tsx`) |
+| FE-GAP-005 | Prompt P12/P13 editable versioning | `ASSIGNED` | Agent A + B + C (`ASF-060`) |
+| FE-GAP-006 | Voice Preview & Cost Estimate API | `ASSIGNED` | Agent B (`ASF-061`) |
+| FE-GAP-007 | P13 `metadata.json` & Audio-Only `package` | **RESOLVED** | Agent C (đã triển khai & nối `ExportLibraryPage.tsx`) |
+| FE-GAP-008 | Global Sanitized System Logs `/api/v1/logs` | `ASSIGNED` | Agent C (`ASF-062`) |
+| FE-GAP-009 | Server-side Pagination `/api/v1/stories` | `ASSIGNED` | Agent A + C (`ASF-063`) |
 
 ---
 

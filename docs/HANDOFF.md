@@ -1,3 +1,24 @@
+# Bàn giao Integration Milestone 04 · Full Audio-Only V1.1 + Frontend (`integration/audio-only-v1.1`)
+
+- **Nhánh tích hợp chính thức:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).
+- **Tình trạng tích hợp:**
+  - `ASF-054..059` (Agent D `b4940f5`): **DONE** (merge `--no-ff`, 21/21 hardening tests PASS).
+  - Frontend V1.1 (Agent E `2585652`): **DONE** (merge `--no-ff`, giữ nguyên lịch sử & file legacy, kết nối thật Scheduler, Diagnostics, Online Backup, P13 Metadata, Audio-Only Package, 3 chế độ `manual|semi|auto`).
+  - **OpenAPI bàn giao cho Agent E:** `docs/openapi_v1.1.json` (50 endpoints thực tế).
+  - **Thống nhất Scheduler API:** Duy nhất `/api/v1/automation/schedules*` + `/api/v1/automation/scheduler/status`.
+  - **Phân công ASF-060..066 (FE-GAP còn lại):**
+    - `ASF-060` (`FE-GAP-005` — Agent A/B/C): Expose P12/P13 prompt versioning.
+    - `ASF-061` (`FE-GAP-006` — Agent B): Voice preview & TTS cost estimate API.
+    - `ASF-062` (`FE-GAP-008` — Agent C): Global sanitized `/api/v1/logs` endpoint.
+    - `ASF-063` (`FE-GAP-009` — Agent A/C): Server-side pagination & extended summary cho `/api/v1/stories`.
+    - `ASF-064` (Agent E): Kết nối `DashboardPage.tsx` tới `/api/v1/system/diagnostics` & `/api/v1/automation/schedules` cho thẻ Worker & Lịch tiếp theo.
+    - `ASF-065` (Agent C + E): Xác minh & dọn dẹp file frontend legacy (`Audio.tsx`, `Stories.tsx`, `Quality.tsx`, `Providers.tsx`) sau Full System QA.
+    - `ASF-066` (Agent C + PO): Full System QA + xác minh Windows CI trước khi phê duyệt merge `main`.
+- **Tổng kiểm thử:** **214/214 PASSED** (208 Python + 6 Playwright E2E), `npm run build` PASS.
+- **Cảnh báo:** Không gọi API trả phí, không merge `main`, **chưa tuyên bố LIVE production ready**.
+
+---
+
 # Bàn giao Integration Milestone 03 · Audio-Only V1.1 + Automation (`integration/audio-only-v1.1`)
 
 - **Nhánh tích hợp chính thức:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).

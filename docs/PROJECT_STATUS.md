@@ -1,5 +1,23 @@
 # Trạng thái ngày 13/12/2026
 
+## Integration Milestone 04 · Agent D Final Hardening + Agent E Frontend V1.1 (`integration/audio-only-v1.1`)
+
+Hoàn tất **Integration Milestone 03 & 04** trên nhánh tích hợp `integration/audio-only-v1.1` (**chưa merge `main`**, **chưa tuyên bố LIVE production ready**):
+
+- **Agent D (`b4940f5`, ASF-054 → ASF-059):** Đã merge `--no-ff` vào `integration/audio-only-v1.1` (0 conflict), mount `/api/v1/automation/schedules*` và `/api/v1/automation/scheduler/status` vào `backend/app/api.py`, xác minh toàn bộ 21/21 test hardening ASF-043..059 đạt.
+- **Agent E Frontend (`feature/frontend-v1.1`, `2585652`):** Đã merge `--no-ff` giữ nguyên lịch sử 6 commits và giữ nguyên file frontend legacy (`Audio.tsx`, `Stories.tsx`, `Quality.tsx`, `Providers.tsx`) chờ xác minh đầy đủ.
+- **Đóng API Gaps & Thống nhất Contract:**
+  - `FE-GAP-001` (**RESOLVED**): Thống nhất duy nhất đường dẫn `/api/v1/automation/schedules*`; `SchedulerPage.tsx` kết nối thật (create daily/interval, timezone `Asia/Ho_Chi_Minh`, pause/resume/cancel, triggers).
+  - `FE-GAP-002` (**RESOLVED**): Bổ sung `GET /api/v1/system/diagnostics` (SQLite integrity/WAL/revision, FFmpeg/FFprobe, dung lượng trống, worker/scheduler status) và nối vào `SettingsPage.tsx`.
+  - `FE-GAP-003` (**RESOLVED — Bảo mật Backup/Restore**): Bổ sung `POST /api/v1/system/backup` (SQLite Online Backup API + SHA-256) và `GET /api/v1/system/backups`; khóa `POST /api/v1/system/restore` trả `409 restore_requires_offline_cli` để chống hỏng DB khi worker đang chạy.
+  - `FE-GAP-004` (**RESOLVED**): Mở rộng `StoryBatch.mode` hỗ trợ `manual | semi | auto` (giữ `Batch.mode` = `semi` cho hồi quy Phase 1) và mở khóa 3 chế độ nghiệp vụ trong `ProductionStudioPage.tsx`.
+  - `FE-GAP-007` (**RESOLVED**): Bổ sung `GET /api/v1/stories/{sid}/export/metadata.json` (P13 Audio-Only) và `GET /api/v1/stories/{sid}/package` (không MP4) nối vào `ExportLibraryPage.tsx`.
+  - **OpenAPI thực tế:** Xuất 50 endpoints vào `docs/openapi_v1.1.json` để bàn giao Agent E.
+  - **Phân công còn lại (ASF-060..066):** `FE-GAP-005` (P12/P13 editable prompt versioning), `FE-GAP-006` (Voice preview & cost estimate), `FE-GAP-008` (Global logs endpoint), `FE-GAP-009` (Server-side story pagination).
+- **Kiểm thử toàn hệ thống:** **208/208** Python tests (unit, contract, integration, ASF-054..059, Milestone 04 APIs, fault/security, benchmarks 5/10/20) + **6/6** Playwright E2E (`test_browser.py`, `test_audio_only_v11_ui.py`, `test_frontend_acceptance.py` FE-T01..FE-T12) = **214/214 PASSED**; `npm run build` (`tsc --noEmit && vite build`) **PASSED**.
+
+---
+
 ## Integration Milestone 03 · Full Audio-Only V1.1 & Automation (`integration/audio-only-v1.1`)
 
 Hoàn tất **Integration Milestone 02 & 03** trên nhánh tích hợp chính thức `integration/audio-only-v1.1` (giữ `feature/core-integration` làm nhánh Architecture & Contract; **chưa merge `main`**, **chưa tuyên bố LIVE production ready**):

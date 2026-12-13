@@ -1,4 +1,7 @@
 # 13/12/2026
+## Integration Milestone 04 · Agent D (ASF-054..059), Agent E Frontend V1.1 & OpenAPI (`integration/audio-only-v1.1`)
+Hợp nhất `--no-ff` Agent D (`b4940f5`, ASF-054..059) và Agent E Frontend V1.1 (`feature/frontend-v1.1`, `2585652`) giữ nguyên lịch sử commit và file frontend legacy. Thống nhất đường dẫn Scheduler API tại `/api/v1/automation/schedules*`, bổ sung `GET /api/v1/system/diagnostics`, `GET/POST /api/v1/system/backup(s)` (chặn HTTP Restore `409`), mở rộng `StoryBatch.mode` (`manual|semi|auto`), bổ sung `GET /api/v1/stories/{sid}/export/metadata.json` (P13) & `GET /api/v1/stories/{sid}/package`, xuất OpenAPI thực tế 50 endpoints tại `docs/openapi_v1.1.json`. Kết nối thật `SchedulerPage`, `SettingsPage`, `ProductionStudioPage`, `ExportLibraryPage`. Tổng kiểm thử: **214/214 PASSED** (208 Python + 6 Playwright E2E) và `npm run build` đạt.
+
 ## Integration Milestone 03 · Automation & QA (ASF-043 đến ASF-053)
 Đóng ASF-052 (`2801448`) và ASF-053 (`199` test collected, **199/199 PASSED** trong 1 lượt không loại trừ). Hợp nhất Phase 7 Automation & QA hardening (`139af8c`, ASF-043–051) của Agent D vào `integration/audio-only-v1.1`, mount `/api/v1/automation/*` vào `backend/app/api.py`, xác minh `RuntimeAudioAdapter` gọi trực tiếp `backend.app.audio.service` (không dùng fixture trong runtime), giữ duy nhất migration `006_audio.py`, và ban hành tài liệu bàn giao Frontend Agent E (`docs/agents/AGENT_E_FRONTEND_HANDOFF.md`).
 

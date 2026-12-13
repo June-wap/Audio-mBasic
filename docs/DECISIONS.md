@@ -1,4 +1,12 @@
 # Quyết định
+## Integration Milestone 04 · Frontend V1.1, Thống nhất Scheduler & Bảo mật Backup/Restore (`integration/audio-only-v1.1`)
+
+- **Thống nhất Scheduler API:** Chọn duy nhất đường dẫn `/api/v1/automation/schedules*` (và `/api/v1/automation/scheduler/status`) làm Contract chính thức V1.1; không duy trì hai đường dẫn song song.
+- **Bảo mật Backup/Restore HTTP (`FE-GAP-003`):** Cho phép tạo và liệt kê backup trực tuyến bằng SQLite Online Backup API (`POST /api/v1/system/backup`, `GET /api/v1/system/backups`, ghi trong `DATA/backups` kèm SHA-256). Khóa cứng `POST /api/v1/system/restore` trả `409 restore_requires_offline_cli` để ngăn ghi đè DB khi Worker đang chạy.
+- **Chế độ sản xuất `manual | semi | auto` (`FE-GAP-004`):** Mở rộng `StoryBatch.mode` trong `backend/app/story/catalog.py` sang `Literal["manual", "semi", "auto"] = "semi"`, giữ `Batch.mode` ở `backend/app/mock.py` là `Literal["semi"]` để bảo toàn 100% hồi quy Phase 1 (`tests/test_core.py`).
+- **Bảo toàn Frontend Legacy:** Giữ nguyên các file frontend cũ (`Audio.tsx`, `Stories.tsx`, `Quality.tsx`, `Providers.tsx`) cho đến sau Full System QA (`ASF-065`).
+- **Xuất OpenAPI thực tế:** Tạo `docs/openapi_v1.1.json` trực tiếp từ `backend.app.api:app.openapi()` (50 endpoints) làm nguồn chân lý cho Agent E.
+
 ## Integration Milestone 03 · Automation, ASF-043 đến ASF-053 & Frontend Handoff (`integration/audio-only-v1.1`)
 
 - **Nhánh tích hợp chính thức:** Tiếp tục dùng `integration/audio-only-v1.1` làm nhánh tích hợp duy nhất; giữ `feature/core-integration` làm nhánh Architecture & Contract. Không tạo nhánh tích hợp thứ hai, không merge `main`.
