@@ -19,7 +19,7 @@ def cost(q, story):
 
 
 def record_usage(q, sid, step, stage, usage):
-    if usage:
+    if usage and "request_id" not in usage:
         q(
             """INSERT INTO usage(story_id,step_id,attempt_id,provider,model,task,input_tokens,output_tokens,
             cost_microusd,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,'ok',?)""",
@@ -76,7 +76,7 @@ def save(q, task, output, aid):
 def get_story(q, sid):
     row = q(
         """SELECT s.*,j.status,j.stage,j.progress,j.id job_id,j.config_snapshot,j.error FROM stories s
-             JOIN jobs j ON j.story_id=s.id WHERE s.id=? AND json_extract(j.config_snapshot,'$.engine')='story_mock'""",
+             JOIN jobs j ON j.story_id=s.id WHERE s.id=? AND json_extract(j.config_snapshot,'$.engine') IN ('story_mock','story_live')""",
         sid,
     ).first()
     if not row:
@@ -106,7 +106,10 @@ def get_story(q, sid):
             )
         ],
         cost=cost(q, sid),
-        simulation=not any(x["provider"] != "mock" for x in accounting(q, sid)),
+        simulation=json.loads(row["config_snapshot"])["engine"] == "story_mock",
+        mode="MOCK"
+        if json.loads(row["config_snapshot"])["engine"] == "story_mock"
+        else "LIVE",
     )
 
 

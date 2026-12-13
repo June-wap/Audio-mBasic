@@ -22,7 +22,7 @@ def cost(m, inputs, outputs):
     return (inputs * m["input_price"] + outputs * m["output_price"] + 999999) // 1000000
 
 
-def reserve(req, mid):
+def reserve(req, mid, scope=None):
     with transaction(True) as q:
         m = model(q, mid)
         kind = m["provider"]
@@ -37,7 +37,7 @@ def reserve(req, mid):
             )
         now = time.time()
         count = q(
-            "SELECT COUNT(*) AS n FROM usage WHERE provider=? AND created_at>? AND story_id IS NULL",
+            "SELECT COUNT(*) AS n FROM usage WHERE provider=? AND created_at>? AND (story_id IS NULL OR provider<>'mock')",
             kind,
             now - 60,
         ).first()["n"]
@@ -50,10 +50,12 @@ def reserve(req, mid):
         hold = cost(m, size, req.max_tokens)
         if hold > totals["available"]:
             raise Fault("budget", "Không đủ ngân sách dự trù.", 409)
+        if scope:
+            scope.check(q, m, size, hold)
         attempt = uuid4().hex
         q(
-            """INSERT INTO usage(attempt_id,provider,model,status,task,created_at,reserved,initial_hold)
-             VALUES(?,?,?,'pending',?,?,?,?)""",
+            """INSERT INTO usage(attempt_id,provider,model,status,task,created_at,reserved,initial_hold,story_id)
+             VALUES(?,?,?,'pending',?,?,?,?,?)""",
             attempt,
             kind,
             m["name"],
@@ -61,6 +63,7 @@ def reserve(req, mid):
             now,
             hold,
             hold,
+            scope.sid if scope else None,
         )
         return attempt, m
 
@@ -144,9 +147,9 @@ class Gateway:
                 raise
         return self.run(req, fallback)
 
-    def run(self, req, mid):
+    def run(self, req, mid, *, scope=None):
         for index in range(4):
-            attempt, m = reserve(req, mid)
+            attempt, m = reserve(req, mid, scope)
             try:
                 with self.registry.adapter(m["provider"]) as adapter:
                     reply = adapter.generate(m["name"], req)

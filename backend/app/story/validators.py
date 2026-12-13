@@ -44,7 +44,12 @@ def bad_names(text, book):
     for person in book.fixed.characters:
         first, _, last = person.name.partition(" ")
         for m in re.finditer(r"\b" + re.escape(first) + r" (\w+)\b", text):
-            if m[1][0].isupper() and m[1] != last:
+            if (
+                last
+                and m[1][0].isupper()
+                and m[1] != last.split()[0]
+                and not any(c.name.startswith(m[0]) for c in book.fixed.characters)
+            ):
                 yield m[0], person.name
 
 
@@ -57,7 +62,7 @@ def repetitions(text):
         seen.add(key)
 
 
-def validate(ch, plan, book):
+def validate(ch, plan, book, *, live=False):
     text = ch.text
     i = plan.ordinal
     issues = []
@@ -84,7 +89,10 @@ def validate(ch, plan, book):
                 "Khôi phục tên theo hồ sơ.",
             )
     wrong = next((m[0] for m in WRONG_DAY.finditer(text) if m[1] != str(i)), None)
-    if wrong:
+    if wrong and (
+        not live
+        or book.fixed.timeline_constraints == "Mỗi ngày một chặng theo thứ tự tăng dần"
+    ):
         add(
             "timeline", "high", "Ngày không khớp thứ tự.", wrong, f"Đối chiếu ngày {i}."
         )
@@ -92,7 +100,7 @@ def validate(ch, plan, book):
         m := FLOOD.search(text)
     ):
         add("world", "critical", "Trái điều kiện mở kho.", m[0], "Chỉ mở khi nước rút.")
-    if any(e not in text for e in plan.events):
+    if not live and any(e not in text for e in plan.events):
         add(
             "event",
             "high",
@@ -100,7 +108,11 @@ def validate(ch, plan, book):
             plan.events[0],
             "Đối chiếu sự kiện đã chốt.",
         )
-    if plan.thread_updates and any(s not in text for s in book.planned_reveals):
+    if (
+        not live
+        and plan.thread_updates
+        and any(s not in text for s in book.planned_reveals)
+    ):
         add(
             "thread",
             "high",
@@ -119,7 +131,7 @@ def validate(ch, plan, book):
         )
     if repeat := next(repetitions(text), None):
         add("repeat", "medium", "Đoạn bị lặp.", repeat, "Bỏ bản lặp.")
-    if i == 1 and "?" not in text[:250]:
+    if not live and i == 1 and "?" not in text[:250]:
         add(
             "hook",
             "medium",
@@ -141,6 +153,10 @@ def validate(ch, plan, book):
 def scoring(issues):
     scores = LIMITS.copy()
     deductions = dict(
+        logic=("logic", 10),
+        pacing=("pacing", 7),
+        originality=("originality", 15),
+        ending=("ending", 5),
         character=("character", 10),
         timeline=("logic", 10),
         world=("logic", 10),

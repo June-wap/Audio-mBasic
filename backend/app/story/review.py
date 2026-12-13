@@ -154,7 +154,7 @@ class Reviewer:
                     "similarity",
                     "critical" if comparison.decision == "reject" else "high",
                     "Giống truyện trong kho.",
-                    f"{best['title']} · n-gram {best['ngram']}",
+                    similarity.evidence(best),
                     "So sánh trực tiếp hai bản thảo.",
                 )
             )

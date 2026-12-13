@@ -30,7 +30,7 @@ def accounting(q, sid):
     return [
         dict(r)
         for r in q(
-            """SELECT provider,model,SUM(input_tokens) input_tokens,SUM(output_tokens) output_tokens,SUM(cost_microusd) cost_microusd FROM usage WHERE story_id=? GROUP BY provider,model ORDER BY provider,model""",
+            """SELECT provider,model,SUM(input_tokens) input_tokens,SUM(output_tokens) output_tokens,COALESCE(SUM(cost_microusd),0) cost_microusd FROM usage WHERE story_id=? GROUP BY provider,model ORDER BY provider,model""",
             sid,
         )
     ]
@@ -57,6 +57,8 @@ def execute(task, records, executor: Execution | None = None):
     executor = executor or MockExecution()
     args = ()
     cfg = json.loads(task["config_snapshot"])
+    if (cfg["engine"] == "story_live") != (executor.mode == "LIVE"):
+        raise ValueError("Chế độ thực thi không khớp.")
     stage = task["stage"]
     name, _, num = stage.partition("-")
     duration = cfg["duration"]
@@ -147,8 +149,8 @@ def execute(task, records, executor: Execution | None = None):
                 book,
             )
         else:
-            if not data["P08-" + num].passed:
-                raise ValueError("Chương không khớp hồ sơ hoặc dàn ý MOCK.")
+            if executor.mode == "MOCK" and not data["P08-" + num].passed:
+                raise ValueError("Chương không khớp hồ sơ hoặc dàn ý.")
             chapter = data["P06-" + num]
             inputs = dict(
                 previous_state=state.model_dump(),
@@ -164,7 +166,9 @@ def execute(task, records, executor: Execution | None = None):
     elif name == "ASSEMBLY":
         total = count(duration)
         last = data[f"P07-{total:02}"].state
-        if last.open_threads or last.revealed != data["P03"].planned_reveals:
+        if executor.mode == "MOCK" and (
+            last.open_threads or last.revealed != data["P03"].planned_reveals
+        ):
             raise ValueError("Còn nút thắt chưa giải quyết.")
         result = assemble([data[f"P06-{i:02}"].text for i in range(1, total + 1)])
     elif name == "EXPORT":
@@ -178,6 +182,10 @@ def execute(task, records, executor: Execution | None = None):
         with transaction() as q:
             source = history(q, story)[name]
         text = render(source["template"], inputs)
+        if executor.mode == "LIVE":
+            from .live_execution import instructions
+
+            text += instructions(name, duration)
         result, usage = executor.run(name, text, OUTPUT[name], args)
         prompt = dict(
             task=name,
@@ -186,6 +194,7 @@ def execute(task, records, executor: Execution | None = None):
         )
     output = dict(
         simulation=executor.mode == "MOCK",
+        mode=executor.mode,
         stage=stage,
         data=OUTPUT[name].model_validate(result).model_dump(),
         prompt=prompt,

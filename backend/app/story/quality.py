@@ -8,16 +8,20 @@ from ..ai.contracts import Fault
 from .. import queue
 from . import storage, catalog, pipeline, validators
 from .review import Reviewer
-from .similarity import digest
+from .similarity import digest, thresholds, Thresholds
 from .schemas import Finding
 
 PENDING = ("CHECK", "REWRITE")
 
 
-def current(q, sid, version):
+def current(q, sid, version, *, allow_live=False):
     story = storage.get_story(q, sid)
-    if not story["simulation"] or story["version"] != version or not version:
-        raise Fault("version", "Cần bản MOCK hiện hành.", 409)
+    if (
+        (not allow_live and not story["simulation"])
+        or story["version"] != version
+        or not version
+    ):
+        raise Fault("version", "Phiên bản hoặc chế độ không phù hợp.", 409)
     return story
 
 
@@ -177,7 +181,7 @@ def run(sid, version, auto=False):
 
 
 def gate(q, sid, version):
-    story = current(q, sid, version)
+    story = current(q, sid, version, allow_live=True)
     status = view(q, sid, version)
     report = status["report"]
     if story["stale_from"] or status["stage"] != "READY" or not report:
@@ -193,8 +197,16 @@ def gate(q, sid, version):
         raise Fault("library", "Kho truyện đã thay đổi. Hãy kiểm tra lại.", 409)
     issues = [Finding.model_validate(x) for x in report["issues"]]
     if (
-        report["version"] != version
-        or report["mode"] != "MOCK"
+        report["fingerprint"].get("thresholds", Thresholds().model_dump())
+        != thresholds().model_dump()
+        or report["version"] != version
+        or report["mode"] != story["mode"]
+        or any(m["decision"] != "distinct" for m in report["matches"])
+        or report["comparison"]["decision"] != "distinct"
+        or (
+            story["mode"] == "LIVE"
+            and not validators.passed(report["reviewer_scores"], issues)
+        )
         or not report["passed"]
         or not report["state_valid"]
         or report["states"][-1] != story["state"]

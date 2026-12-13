@@ -1,3 +1,4 @@
+import os
 from hashlib import sha256
 from typing import Literal
 
@@ -125,9 +126,10 @@ def review(sid: str, data: ReviewRequest):
 @router.post("/stories/{sid}/approve")
 def approve(sid: str, data: Approval):
     with transaction() as q:
-        story = quality.current(q, sid, data.script_version)
+        story = quality.current(q, sid, data.script_version, allow_live=True)
         initial = (
-            data.script_version == 1
+            story["simulation"]
+            and data.script_version == 1
             and not story["stale_from"]
             and quality.view(q, sid, 1)["stage"] == "UNCHECKED"
         )
@@ -175,3 +177,10 @@ def export(
         media_type="text/plain" if file.endswith(".txt") else "application/json",
         headers={"Content-Disposition": f'attachment; filename="{file}"'},
     )
+
+
+# Private opt-in surface. Shared StoryBatch and ReviewRequest stay MOCK-only.
+if os.environ.get("ASF_STORY_LIVE") == "1":
+    from .live import router as live_router
+
+    router.include_router(live_router)
