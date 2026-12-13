@@ -74,10 +74,19 @@ def test_fe_t01_t08_t10_t12_startup_responsive_scheduler_scope(studio_server):
 
         page.screenshot(path=str(SCREENSHOT_DIR / "01_dashboard_light.png"), full_page=True)
 
-        # FE-T08: Scheduler shows BLOCKED_BY_API and Asia/Ho_Chi_Minh, no localStorage fake
+        # FE-T08: Scheduler connected to real /api/v1/automation/schedules (create -> pause -> resume -> cancel)
         page.get_by_role("button", name="Lịch tự động", exact=True).click()
-        expect(page.get_by_text("BLOCKED_BY_API").first).to_be_visible()
-        expect(page.locator("input[value='Asia/Ho_Chi_Minh']")).to_be_visible()
+        expect(page.get_by_text("Lịch sản xuất tự động")).to_be_visible()
+        expect(page.locator("input[name='timezone']")).to_have_value("Asia/Ho_Chi_Minh")
+        page.locator("input[name='name']").fill("Lịch QA V1.1")
+        page.get_by_role("button", name="Tạo lịch tự động", exact=True).click()
+        expect(page.get_by_text("Lịch QA V1.1")).to_be_visible(timeout=8000)
+        page.get_by_role("button", name="Tạm dừng", exact=True).first.click()
+        expect(page.get_by_text("PAUSED", exact=True).first).to_be_visible(timeout=6000)
+        page.get_by_role("button", name="Tiếp tục", exact=True).first.click()
+        expect(page.get_by_text("ACTIVE", exact=True).first).to_be_visible(timeout=6000)
+        page.get_by_role("button", name="Hủy lịch", exact=True).first.click()
+        expect(page.get_by_text("CANCELLED", exact=True).first).to_be_visible(timeout=6000)
         assert page.evaluate("localStorage.length") == 0
         page.screenshot(path=str(SCREENSHOT_DIR / "07_scheduler.png"), full_page=True)
 
