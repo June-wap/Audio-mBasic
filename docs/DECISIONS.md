@@ -1,4 +1,12 @@
 # Quyết định
+## Integration Milestone 01 · Audio-Only V1.1 (`integration/audio-only-v1.1`)
+
+- Hợp nhất Phase 4 (`b3a0b6e`), Architect Contract V1.1 (`docs/API_CONTRACT.md`, `docs/SCOPE_V1_1.md`, `docs/MODULE_OWNERSHIP.md`, `docs/INTEGRATION_PLAN.md`) và Phase 5 Audio Engine (`62a5cd2`) trên nhánh tích hợp riêng bằng `--no-ff`, giữ nguyên lịch sử commit và không sửa `001..005`.
+- Migration `006_audio.py` tạo 5 bảng mới (`voice_profiles`, `audio_runs`, `audio_chunks`, `audio_exports`, `tts_usage`). Cho phép xuất `master.wav` bên cạnh `master.mp3`, `subtitles.srt`, `subtitles.ass`, `normalized_script.json`, `audio_manifest.json`; tiếp tục chặn mọi tệp video (`video.mp4`).
+- Audio Worker chạy trong `worker.tick()` sau `queue.claim()` và `quality.resume()` với lease 30 giây, `fencing_token`, và transaction ngắn `BEGIN IMMEDIATE` — tuyệt đối không giữ khóa ghi SQLite khi gọi TTS hoặc chạy FFmpeg/FFprobe.
+- Thực thi Tier-2 Approval Gate tại 3 thời điểm bắt buộc (enqueue, worker claim, pre-publish); chặn leo thang MOCK approval sang LIVE TTS (`409 mode_mismatch`); khi kịch bản thay đổi trong lúc tổng hợp sẽ chuyển `audio_run` sang `CANCELLED` thay vì công bố artifact lỗi thời.
+- SCOPE-001: Loại bỏ yêu cầu aspect ratio (`16:9`/`9:16`) và video template khỏi UI và mặc định `/api/v1/batches` (`outputs=["audio"]`), vẫn chấp nhận giá trị cũ để tương thích ngược test Phase 1 lịch sử.
+
 ## Phase 4 · Quality Engine MOCK
 
 - Pipeline gọi Execution với prompt và schema. Chỉ nối MockExecution. P08–P11 dùng Gateway.story_mock và phiên bản ghim theo truyện. Truyện DB 004 nhận các prompt còn thiếu khi kiểm tra lần đầu. Manifest là ảnh chụp lúc xuất, usage theo story_id tiếp tục cộng lượt kiểm tra sau đó.

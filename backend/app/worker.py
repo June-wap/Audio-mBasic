@@ -4,6 +4,7 @@ from time import sleep
 from uuid import uuid4
 
 from . import queue
+from .audio import service as audio_service
 from .mock import MockGateway
 from .story.pipeline import execute
 from .story import quality
@@ -21,7 +22,9 @@ def renew(task, stop):
 def tick(delay=0):
     task = queue.claim(WORKER)
     if task is None:
-        return quality.resume()
+        if quality.resume():
+            return True
+        return audio_service.resume(WORKER)
     stop = Event()
     pulse = Thread(target=renew, args=(task, stop), daemon=True)
     pulse.start()

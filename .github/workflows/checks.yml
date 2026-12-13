@@ -5,7 +5,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,6 +16,15 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           version: "latest"
+      - name: Install FFmpeg and FFprobe (Audio-Only V1.1)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --no-progress -y
+            $env:PATH = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
+          }
+          ffmpeg -version | Select-Object -First 2
+          ffprobe -version | Select-Object -First 2
       - run: uv sync --frozen --python 3.12
       - run: npm.cmd --prefix frontend ci --no-audit --no-fund
       - run: npm.cmd --prefix frontend run build

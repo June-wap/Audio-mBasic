@@ -23,6 +23,14 @@ def clean(migrate):
     with engine.begin() as conn:
         conn.exec_driver_sql("UPDATE stories SET approved_script_id=NULL")
         for table in (
+            "tts_usage",
+            "audio_exports",
+            "audio_chunks",
+            "audio_runs",
+            "voice_profiles",
+            "rewrites",
+            "quality_reports",
+            "quality_runs",
             "script_versions",
             "chapters",
             "story_prompts",

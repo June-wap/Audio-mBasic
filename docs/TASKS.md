@@ -14,7 +14,8 @@ Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 được ch�
 - [x] ASF-015 đến ASF-020 theo yêu cầu review. Tách Execution, kiểm tra state, manifest theo usage, dọn tệp khi rollback và giữ lịch sử phiên bản.
 - [x] P08–P11, kiểm tra trạng thái, so trùng đa tầng trong kho, chấm điểm, tối đa hai vòng sửa và duyệt có điều kiện.
 - [x] Màn hình kiểm duyệt MOCK, bộ đánh giá 10 truyện thuộc 5 nhóm và bản nháp hai PR phụ thuộc.
-- [ ] Mở PR Phase 3 vào nhánh Phase 2. Chờ review Phase 4. Chưa chuyển Phase 5.
+- [x] Integration Milestone 01 (`integration/audio-only-v1.1`): hợp nhất Phase 4 + Contract V1.1 + Phase 5 Audio Engine, migration `006_audio.py`, Audio API/Worker/Ledger/Vault, SCOPE-001 (Phase 6 `REMOVED_FROM_SCOPE`), UI Audio tối thiểu, E2E MOCK toàn tuyến, CI Windows có FFmpeg/FFprobe.
+- [ ] Mở PR tích hợp `integration/audio-only-v1.1` chờ Project Owner phê duyệt trước khi merge `main`.
 - [ ] Thử kết nối LIVE và kiểm tra usage thực tế khi chủ máy cho phép. Không cần khóa để chạy test.
 
 |Phase|Bàn giao|Kiểm thử để chuyển mốc|
@@ -24,8 +25,8 @@ Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 được ch�
 |2|FR01/12, vault, HTTPX OpenAI/Gemini, route và sổ chi phí|Đọc tài liệu chính thức, test 401/429/timeout/JSON, giới hạn ngân sách và quyền fallback|
 |3|FR02–05/07, quản lý thể loại, mô típ, prompt, kho và editor|Seed lặp lại được, 3 ý tưởng, Bible, P01–08, state có bằng chứng, sửa mất duyệt|
 |4|FR06, P09–11, kiểm duyệt và so trùng|Chặn high/critical, tối đa hai vòng, rà lại state, ngưỡng 85, đánh giá 10–20 mẫu ≥5 nhóm|
-|5|FR08–09, P12, hồ sơ giọng, MP3/SRT/ASS|Chọn TTS được phép, cache theo giọng, ngắt đoạn, đối chiếu thời gian thật|
-|6|FR10, thư viện giấy phép và template FFmpeg|Thử hai chiều, overlay, nhạc, intro/outro, hủy, CPU fallback, FFprobe và nghe mẫu|
+|5|FR08–09, P12, hồ sơ giọng, MP3/WAV/SRT/ASS, Audio Manifest|Chọn TTS được phép, cache theo giọng, ngắt đoạn, đối chiếu thời gian thật, E2E MOCK|
+|6|REMOVED_FROM_SCOPE (V1.1 Audio-Only)|Loại bỏ hoàn toàn video render khỏi phạm vi V1.1 (`docs/SCOPE_V1_1.md`)|
 |7|FR11/13/14, lịch, P13, export, quản trị chi phí, cài đặt|Chống nhân đôi, manifest đủ tệp, chạy lại sau mất điện|
 |8|Báo cáo tích hợp và tải|Mock toàn tuyến, lỗi đầy đĩa, tắt worker, một truyện 30 phút có phép, đo 5 rồi 20 job/24h|
 |9|Bộ cài Windows, hướng dẫn và phục hồi|Cài sạch Windows 10/11, start/stop/backup/restore và hồi quy|

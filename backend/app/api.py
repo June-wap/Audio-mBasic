@@ -11,8 +11,11 @@ from starlette.exceptions import HTTPException
 
 from . import queue
 from .ai.api import router
+from .audio.api import router as audio_router
+from .audio.contracts import AudioPipelineError
 from .story.api import router as story_router, export as story_export
 from .ai.contracts import Fault
+from .tts.contracts import TTSFault
 from .db import ROOT, transaction
 from .mock import Batch
 
@@ -22,11 +25,22 @@ session = secrets.token_hex(32)
 csrf = secrets.token_hex(32)
 app.include_router(router, prefix=prefix)
 app.include_router(story_router, prefix=prefix)
+app.include_router(audio_router, prefix=prefix)
 
 
 @app.exception_handler(Fault)
 async def ai_error(_, exc):
     return error(exc.status, exc.code, str(exc), exc.code in ("http_429", "rate_limit"))
+
+
+@app.exception_handler(TTSFault)
+async def tts_error(_, exc):
+    return error(exc.status, exc.code, str(exc), exc.retryable)
+
+
+@app.exception_handler(AudioPipelineError)
+async def audio_error(_, exc):
+    return error(exc.status, exc.code, str(exc), exc.retryable)
 
 
 def error(status, code, message, retryable=None):

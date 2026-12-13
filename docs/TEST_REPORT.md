@@ -1,4 +1,22 @@
 # Kiểm thử
+## Integration Milestone 01 · Audio-Only V1.1 · 13/12/2026
+
+- **Tổng hợp kiểm thử Python trên nhánh `integration/audio-only-v1.1`:** **124/124 PASSED** (0 fail, còn 1 cảnh báo `StarletteDeprecationWarning` đã ghi nhận từ Phase 1):
+  - Hồi quy Phase 1–4 (`test_gateway.py`, `test_story.py`, `test_quality.py`, `test_restore.py`, `test_core.py` không gọi `.bat`): **73/73 PASSED** trong 113,13s.
+  - Contract V1.1 (`tests/contract/test_story_quality_audio_contract.py`): **24/24 PASSED** (Story ↔ Quality ↔ Audio entry gate, AudioManifestV11, Unified Production Status, DDL 006, SCOPE V1.1).
+  - Phase 5 Unit/Pipeline (`test_tts_providers.py`, `test_audio_pipeline.py`, `test_subtitles.py`): **20/20 PASSED**.
+  - End-to-End Integration (`tests/test_audio_integration_e2e.py`): **7/7 PASSED**:
+    1. Toàn tuyến MOCK `Story → Quality (READY ≥ 85) → Approval → Audio → Subtitle → Export` (không bỏ qua Quality Gate), xác thực `AudioManifestV11`, FFprobe kiểm tra MP3/WAV, parse ngược SRT/ASS, chặn `mode_mismatch` (MOCK → LIVE), sửa chương làm `AUDIO_STALE`.
+    2. Segment hỏng (`corrupted_audio`) tự phát hiện bằng FFprobe và retry thành công; cache hit 100% ở lượt chạy 2 và tự evict/tái tạo khi file cache hỏng.
+    3. Pause / Resume / Cancel và chặn publish khi kịch bản bị sửa trước lúc worker claim.
+    4. `BUDGET_EXCEEDED` trên persistent `tts_usage` ledger.
+    5. Concurrent audio runs (2 giọng chạy song song trong hàng đợi) + SCOPE-001 (`/api/v1/batches` không yêu cầu video).
+    6. CRUD `VoiceProfile` (`/api/v1/voices`).
+    7. Migration `005 → 006` trên DB có sẵn truyện/job kèm SQLite Online Backup API, `PRAGMA integrity_check == ok`, `PRAGMA foreign_key_check == []`, và xác minh bản backup khôi phục sạch.
+- **Frontend build:** `npm.cmd --prefix frontend run build` (`tsc --noEmit && vite build`) **PASSED** (5,67s, 0 lỗi).
+- **Ghi chú môi trường worktree:** 3 test gọi trực tiếp `START.bat`/`STOP.bat`/`BACKUP.bat` (`test_browser.py`, `test_kill_recovery_sse_backup`) không chạy trong worktree cô lập do không chia sẻ `.venv`/port với workspace Phase 4; sẽ chạy đầy đủ trong GitHub Actions Windows CI (đã bổ sung bước cài đặt FFmpeg/FFprobe vào `.github/workflows/checks.yml`).
+- **Tuyên bố MOCK/LIVE:** Không gọi bất kỳ API trả phí nào; kết quả kiểm thử dùng `MockTTSProvider` cục bộ (`cost_microusd=0`, `simulation=true`) — **không tuyên bố sản phẩm LIVE đã sẵn sàng**.
+
 ## Phase 4 · Quality Engine MOCK · 13/12/2026
 
 - Lượt cuối .venv/Scripts/python.exe -m pytest -q --tb=short --durations=6 đạt **76/76** trong 139,20 giây, gồm 62 bài hồi quy và 14 bài mới. Còn một cảnh báo Starlette TestClient dùng httpx. Ruff đã đạt sau khi sửa trùng tên fixture. npm.cmd --prefix frontend run build đạt TypeScript và Vite. Playwright Edge kiểm tra duyệt bản đủ điều kiện, sửa, khóa duyệt và kiểm tra lại ở màn hình hẹp.

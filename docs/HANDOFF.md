@@ -1,3 +1,16 @@
+# Bàn giao Integration Milestone 01 · Audio-Only V1.1
+
+- **Nhánh tích hợp:** `integration/audio-only-v1.1` (đã push lên `origin`, chưa merge `main`).
+- **Tài liệu nguồn Contract:** `docs/API_CONTRACT.md`, `docs/SCOPE_V1_1.md`, `docs/MODULE_OWNERSHIP.md`, `docs/INTEGRATION_PLAN.md`, `docs/agents/ARCHITECT_REPORT.md`, `docs/agents/AUDIO_REPORT.md`.
+- **Luồng sử dụng sau `START.bat`:**
+  1. Vào **Kho truyện** → tạo lô truyện MOCK → chạy **Kiểm tra lại** (Quality Gate đạt `READY` ≥ 85) → bấm **Duyệt bản MOCK**.
+  2. Chuyển sang tab **Phòng Audio** → quản lý Voice Profile → chọn truyện đã duyệt + giọng MOCK → bấm **Tạo Audio**.
+  3. Theo dõi tiến độ, sử dụng **Tạm dừng / Tiếp tục / Thử lại / Hủy**, nghe trực tiếp trên trình phát Audio, và tải **MP3 / WAV / SRT / ASS / audio_manifest.json**.
+  4. Mọi sản phẩm MOCK hiển thị nhãn `MOCK` và chi phí `0 USD (MOCK)`. Phê duyệt MOCK bị chặn cứng không thể chạy LIVE TTS.
+- **Cảnh báo nghiệm thu:** Chưa gọi API LIVE, chưa đánh giá chất lượng giọng đọc thật. Chờ Project Owner review và phê duyệt trước khi merge vào `main`.
+
+---
+
 # Bàn giao Phase 4 · MOCK
 
 Từ START.bat, vào Kho truyện, chọn truyện hoàn tất rồi chọn **Kiểm tra lại**. Đọc điểm, lỗi và mục so trùng. Chọn **Sửa chương** rồi lưu hoặc **Tự sửa MOCK** nếu phù hợp. Tải từng phiên bản ở mục Bản xuất. Chỉ dùng **Duyệt bản MOCK** khi trạng thái đủ điều kiện. Kiểm tra lại nếu kho đã thay đổi. Duyệt không chạy audio.

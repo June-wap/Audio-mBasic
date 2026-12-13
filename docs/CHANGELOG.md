@@ -1,4 +1,7 @@
 # 13/12/2026
+## Integration Milestone 01 · Audio-Only V1.1
+Hợp nhất Phase 4 Quality (`b3a0b6e`), Architect Contract V1.1 và Phase 5 Audio Engine (`62a5cd2`) trên `integration/audio-only-v1.1`. Thêm migration `006_audio.py` (`voice_profiles`, `audio_runs`, `audio_chunks`, `audio_exports`, `tts_usage`), mount Audio API + Worker lease/fencing + WindowsVault + Tier-2 Approval Gate 3 điểm, thực thi SCOPE-001 bỏ yêu cầu video, bổ sung giao diện `Audio.tsx`, bộ E2E `test_audio_integration_e2e.py` và cấu hình FFmpeg/FFprobe trong Windows CI. 124/124 bài kiểm thử Python và `npm run build` đạt.
+
 ## Phase 4 · MOCK
 Tách thực thi và context, ghi nhận provider, model, token và chi phí. Thêm dọn artifact khi rollback, migration 005, kiểm tra P08–P11, so trùng, chấm điểm, lịch sử sửa, khôi phục và chặn duyệt sai phiên bản. Bổ sung giao diện Việt, kiểm thử và hai bản nháp PR.
 

@@ -11,8 +11,8 @@ class Batch(BaseModel):
     quantity: int = Field(default=1, ge=1, le=20, strict=True)
     duration: int = Field(default=45, ge=30, le=60, strict=True)
     mode: Literal["semi"] = "semi"
-    outputs: list[Literal["16:9", "9:16"]] = Field(
-        default=["16:9", "9:16"], min_length=1, max_length=2
+    outputs: list[Literal["audio", "mp3", "wav", "16:9", "9:16"]] = Field(
+        default=["audio"], min_length=1, max_length=2
     )
     budget_usd: Decimal = Field(
         default=Decimal(0), ge=0, max_digits=12, decimal_places=6

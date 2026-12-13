@@ -21,6 +21,7 @@ import {
 import "./style.css";
 import Providers from "./Providers";
 import Stories from "./Stories";
+import Audio from "./Audio";
 
 type Job = {
   id: string;
@@ -54,18 +55,19 @@ const stages: Record<string, string> = {
 const url = "/api/v1";
 const time = (n: number) => new Date(n * 1000).toLocaleString("vi-VN");
 let token = "";
-async function api(path: string, data?: object, key?: string) {
+async function api(path: string, data?: object, key?: string, method?: string) {
+  const m = method || (data ? (path.startsWith("/chapters/") ? "PUT" : "POST") : "GET");
   const res = await fetch(
     url + path,
-    data
+    m !== "GET"
       ? {
-          method: path.startsWith("/chapters/") ? "PUT" : "POST",
+          method: m,
           headers: {
             "Content-Type": "application/json",
             "X-CSRF": token,
             "Idempotency-Key": key || crypto.randomUUID(),
           },
-          body: JSON.stringify(data),
+          body: m === "DELETE" ? undefined : JSON.stringify(data || {}),
         }
       : {},
   );
@@ -77,6 +79,7 @@ async function api(path: string, data?: object, key?: string) {
 
 function App() {
   const [stories, setStories] = useState(false);
+  const [audioTab, setAudioTab] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [ai, setAI] = useState(false);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -130,7 +133,7 @@ function App() {
           duration: Number(form.get("duration")),
           quantity: Number(form.get("quantity")),
           genre: form.get("genre"),
-          outputs: form.getAll("outputs"),
+          outputs: ["audio"],
         },
         key.current,
       );
@@ -188,6 +191,7 @@ function App() {
             onClick={() => {
               if (dirty && !confirm("Bỏ bản sửa chương chưa lưu?")) return;
               setAI(false);
+              setAudioTab(false);
               setStories(!stories);
             }}
           >
@@ -199,6 +203,19 @@ function App() {
             onClick={() => {
               if (dirty && !confirm("Bỏ bản sửa chương chưa lưu?")) return;
               setStories(false);
+              setAI(false);
+              setAudioTab(!audioTab);
+            }}
+          >
+            {audioTab ? "Phòng sản xuất" : "Phòng Audio"}
+          </button>
+          <button
+            className="outlineBtn"
+            disabled={!ready}
+            onClick={() => {
+              if (dirty && !confirm("Bỏ bản sửa chương chưa lưu?")) return;
+              setStories(false);
+              setAudioTab(false);
               setAI(!ai);
             }}
           >
@@ -211,6 +228,7 @@ function App() {
         </div>
       </header>
       {ai && <Providers api={api} />}
+      {audioTab && <Audio api={api} />}
       {stories && (
         <Stories
           onDirty={setDirty}
@@ -220,11 +238,12 @@ function App() {
             show("");
             search("");
             setStories(false);
+            setAudioTab(false);
             refresh();
           }}
         />
       )}
-      <main className="wrap" hidden={ai || stories}>
+      <main className="wrap" hidden={ai || stories || audioTab}>
         <section className="hero">
           <div className="wave" aria-hidden>
             {Array.from({ length: 103 }, (_, i) => (
@@ -238,10 +257,10 @@ function App() {
             ))}
           </div>
           <div className="relative">
-            <small>PHASE 1　/　MÔ PHỎNG</small>
+            <small>V1.1 AUDIO-ONLY　/　MÔ PHỎNG</small>
             <h1>Phòng sản xuất</h1>
             <p>
-              Kiểm tra hàng đợi trên máy. Không gọi AI, tạo âm thanh hay video.
+              Kiểm tra hàng đợi truyện audio trên máy. Phạm vi V1.1 không tạo video.
             </p>
             <button
               className="primary"
@@ -487,19 +506,7 @@ function App() {
               defaultValue="Tự động"
             />
           </label>
-          <div className="flex gap-5">
-            {["16:9", "9:16"].map((v, i) => (
-              <label key={v}>
-                <input
-                  name="outputs"
-                  type="checkbox"
-                  value={v}
-                  defaultChecked
-                />{" "}
-                {i ? "TikTok" : "YouTube"} {v}
-              </label>
-            ))}
-          </div>
+          <small>Đầu ra: Audio-only (MP3 / WAV / SRT / ASS)</small>
           {error && <p role="alert">{error}</p>}
           <button className="primary" disabled={busy}>
             Đưa vào hàng đợi
