@@ -88,7 +88,7 @@ def validate(ch, plan, book, *, live=False, script=False):
         )
         break
     for person in book.fixed.characters:
-        present = mentions(text, person.name) if script else person.name in text
+        present = mentions(text, person.name)
         if person.id in plan.characters and not present and (script or not issues):
             add(
                 "character",

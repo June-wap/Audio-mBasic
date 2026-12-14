@@ -122,4 +122,30 @@ def render_contract(contract, task, args=()):
         mark = "!" if rule["mandatory"] else "?"
         group = " " + rule["rubric"] if task == "P09" else ""
         lines.append(f"{mark}{rule['id']}{group} {rule['description']}")
+    if contract.get("extension_snapshot_hash"):
+        from .quality_ext.genre_rules_ext import get_extended_registry
+        reg = get_extended_registry()
+        snap = reg.resolve_rules(
+            contract["genres"],
+            contract.get("tropes", []),
+            contract["duration"],
+            disabled_advisory=tuple(contract.get("disabled", ())),
+        )
+        ordinal = args[0].chapter_outline.ordinal if (task == "P06" and args) else None
+        ext_block = reg.render_relevant_rules(
+            snap, task, chapter_ordinal=ordinal,
+            total_chapters=contract["structure"]["chapters"], max_rules=12,
+        )
+        if ext_block:
+            lines.append("\n" + ext_block)
     return "\n".join(lines)
+
+
+def build_extended_contract(genres, tropes, duration, disabled=()):
+    """CR-Q1-001: Opt-in extended contract pinning 244-rule Q1 snapshot alongside Codex v1.0.0."""
+    from .quality_ext.genre_rules_ext import get_extended_registry
+    base = build_contract(genres, tropes, duration, disabled=disabled)
+    snap = get_extended_registry().resolve_rules(genres, tropes, duration, disabled_advisory=disabled)
+    base["extension_snapshot_hash"] = snap.snapshot_hash
+    base["extension_versions"] = dict(snap.extension_versions)
+    return base

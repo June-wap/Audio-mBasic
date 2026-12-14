@@ -8,7 +8,7 @@ from .live_execution import verify
 from .similarity import canonical
 
 
-def preflight(data, duration, *, partial=False):
+def preflight(data, duration, *, partial=False, quality_ext_inputs=None):
     if not partial and not all(f"P{i:02}" in data for i in range(1, 6)):
         raise Fault("preflight", "Thiếu bước trong kế hoạch P01–P05.", 409)
 
@@ -51,6 +51,21 @@ def preflight(data, duration, *, partial=False):
     hooks = data["P05"]
     require(all(1 <= h.outline_reference <= count(duration) and filled([h.text, h.question])
                 for h in hooks.hooks), "P05 / hook và chương tham chiếu")
+    if quality_ext_inputs:
+        from .quality_ext.creative_design import validate_prewriting_package
+        ext_result = validate_prewriting_package(
+            selected_idea=quality_ext_inputs.get("selected_idea"),
+            character_dna=quality_ext_inputs.get("character_dna"),
+            causality_graph=quality_ext_inputs.get("plot_causality_graph"),
+            outline=outline,
+            duration=duration,
+            genres=quality_ext_inputs.get("genres"),
+            decisions=quality_ext_inputs.get("decisions"),
+            existing_premises=quality_ext_inputs.get("existing_premises"),
+        )
+        if not ext_result.passed:
+            first = next((f for f in ext_result.findings if f.is_blocking()), ext_result.findings[0])
+            raise Fault("preflight", f"Chưa thể viết chương. Kiểm tra Q2 ({first.rule_id}): {first.actual_behavior or first.root_cause}", 409)
 
 
 def chapter(data, number, check, contract=None):
@@ -68,6 +83,13 @@ def chapter(data, number, check, contract=None):
     if match := re.search(r"(?m)^\s*(?:#{1,6} |```|\[(?:AI|SFX|TTS)\])[^\n]*", ch.text):
         findings.append(dict(chapter_id=i, type="audio_prose", severity="high",
                              evidence=match[0].strip()[:120], required_action="A02 Bỏ chỉ dẫn kỹ thuật và Markdown."))
+    if contract:
+        from .quality_ext.writing_style import validate_vietnamese_prose
+        for ext_f in validate_vietnamese_prose(ch.text, chapter_id=i):
+            if ext_f.rule_id == "Q4-PROSE-CONTAMINATION":
+                findings.append(dict(chapter_id=i, type="audio_prose", severity="high",
+                                     evidence=ext_f.evidence[:120],
+                                     required_action="A02 " + (ext_f.revision_instruction or "Bỏ lời dẫn AI / ghi chú kỹ thuật.")))
     for f in check["issues"]:
         unresolved = f["severity"] in validators.BLOCK and not evidence.anchored(f["evidence"], ch.text)
         findings.append(dict(f, chapter_id=i, unverified=unresolved))

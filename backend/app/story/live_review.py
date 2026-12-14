@@ -10,7 +10,23 @@ from ..db import transaction
 from ..ai.contracts import Fault
 
 
+_ISSUE_CATEGORY_ALIASES = {
+    "narrative_voice": "audio_prose",
+    "style": "audio_prose",
+    "dialogue": "audio_prose",
+    "prose": "audio_prose",
+    "repetition": "pacing",
+    "character_motivation": "character",
+    "character_state": "character",
+    "plot_threads": "ending",
+    "ending_payoff": "ending",
+    "knowledge_state": "logic",
+    "foreshadowing": "logic",
+}
+
+
 def issue(i, kind, severity, description, evidence, action):
+    kind = _ISSUE_CATEGORY_ALIASES.get(kind, kind)
     if kind not in rules.LIMITS and kind not in (
         "world",
         "timeline",
@@ -312,6 +328,31 @@ def evaluate(story, previous, stage, data, prompts, executor):
         valid = not any(
             x.severity in rules.BLOCK and x.type != "similarity" for x in findings
         )
+        divergence = None
+        if script and report.get("raw_reviewer_scores"):
+            from .quality_ext.contracts import ExtendedFinding
+            from .quality_ext.quality_calibration import diagnose_score_divergence
+            ext_findings = [
+                ExtendedFinding(
+                    finding_id=f.id,
+                    rule_id=evidence.rule_id(f.model_dump(), contract),
+                    category=f.type,
+                    severity=f.severity,
+                    chapter_id=f.chapter_id,
+                    evidence=f.evidence,
+                    actual_behavior=f.description,
+                    revision_instruction=f.required_action,
+                    verification_status="UNVERIFIED"
+                    if any(u.get("evidence") == f.evidence for u in report.get("unverified", []))
+                    else "CONFIRMED",
+                )
+                for f in findings
+            ]
+            divergence = diagnose_score_divergence(
+                reviewer_scores=report["raw_reviewer_scores"],
+                final_scores=scores,
+                findings=ext_findings,
+            ).model_dump(mode="json")
         report.update(
             comparison=comparison.model_dump(),
             scores=scores,
@@ -322,6 +363,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
             and (not script or rules.passed(report["reviewer_scores"], findings)),
             state_valid=valid,
             next="CHECK",
+            **({"divergence_diagnostics": divergence} if divergence is not None else {}),
         )
     else:
         raise Fault("stage", "Sai bước kiểm duyệt.", 409)

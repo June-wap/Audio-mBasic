@@ -19,3 +19,24 @@ def context(book, plan, state, previous, opening):
         target_units=plan.target_units,
         approved_hook_if_first=opening if not previous else "",
     )
+
+
+def build_budgeted_context(book, plan, state, previous, opening, *, genres=(), token_budget=2400):
+    """CR-Q3-001: Opt-in token-budgeted chapter context compatible with schemas.Context."""
+    from .quality_ext.structured_memory import (
+        DynamicStoryStateExt,
+        ImmutableBibleView,
+        build_chapter_context,
+    )
+    bible_view = ImmutableBibleView.from_bible(book)
+    ext_state = DynamicStoryStateExt.from_codex_state(state, genres=list(genres))
+    packet = build_chapter_context(
+        bible=bible_view,
+        state=ext_state,
+        plan=plan,
+        previous_summary=state.summary,
+        token_budget=token_budget,
+        previous_tail=previous.text[-500:] if previous else "",
+        approved_hook_if_first=opening if not previous else "",
+    )
+    return Context.model_validate(packet.to_codex_context_dict(book))
