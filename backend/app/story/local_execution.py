@@ -149,6 +149,17 @@ class LocalExecution:
                 combined = prior_text + "\n\n" + value.text.strip()
                 if len(combined.split()) <= 1200:
                     value = value.model_copy(update={"text": combined})
+            if task == "P04" and getattr(self.provider, "transport", None) is None and args and args[0] is not None:
+                known = set(args[0].initial_state.known_facts)
+                if any(not set(p.required_facts) <= known for p in value.chapters):
+                    if not retry:
+                        self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))
+                        inputs += reply.inputs
+                        outputs += reply.outputs
+                        schema_hint = "Lần trước required_facts có câu không có trong bible.initial_state.known_facts. Hãy để required_facts = [] cho mọi chương."
+                        continue
+                    cleaned_chapters = [p.model_copy(update={"required_facts": [f for f in p.required_facts if f in known]}) for p in value.chapters]
+                    value = value.model_copy(update={"chapters": cleaned_chapters})
             if task == "P07":
                 ch_text = args[1].text
                 snapped = [c.model_copy(update={"evidence": _snap_evidence(c.evidence, ch_text)}) for c in value.changes]
