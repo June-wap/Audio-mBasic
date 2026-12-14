@@ -284,7 +284,7 @@ def commit(q, story, stage, report):
             )
             if target:
                 report["next"] = f"P10-{target:02}"
-        if story["mode"] == "LOCAL" and not report["passed"] and report["next"] == "CHECK":
+        if story["mode"] in ("LOCAL", "ACCOUNT", "HYBRID") and not report["passed"] and report["next"] == "CHECK":
             report["next"] = "BLOCKED"
     elif stage.startswith("P10-"):
         if rounds >= 2:
