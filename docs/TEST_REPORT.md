@@ -1,3 +1,7 @@
+## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
+
+Nhánh tích hợp đạt 68/68 test có mục tiêu, gồm Playwright, với một cảnh báo Starlette. npm --prefix frontend run build đạt. Kế hoạch hiệu chỉnh qua preflight 7 chương, 6.900 đơn vị. Hash tệp d96d6e5a5004df32837f5c8c105887993f899e6fd36dd0b3c021999dae53758a. Hash snapshot quy tắc giữ 7965cd24bb95dc2fb15c2979db99f6516761bd7ed9910e13eda715951c8ee427. Chưa chạy full regression trên mốc này.
+
 ## V1.2 · Chuẩn bị benchmark Local
 
 Build đạt. Bộ mục tiêu 17 ca đạt, gồm Playwright. Ca bổ sung xác minh nhập kế hoạch Local đi qua P01–P05 đến P06-01 mà không gọi provider đạt 1/1. Mốc chưa chạy hồi quy đầy đủ hoặc benchmark Local thật.

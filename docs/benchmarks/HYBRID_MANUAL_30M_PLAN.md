@@ -4,6 +4,10 @@ Thể loại Linh dị/quy tắc, 30 phút ở tốc độ thiết kế 230 đơ
 
 Snapshot đã kiểm tra dùng registry 1.0.0 và ba gói mở rộng 1.2.0. SHA snapshot `7965cd24bb95dc2fb15c2979db99f6516761bd7ed9910e13eda715951c8ee427`. Hợp đồng đầy đủ được ghim khi tạo job và đọc lại ở báo cáo truyện.
 
+## Hiệu chỉnh sau đối chứng
+
+Kế hoạch dùng cho lượt tiếp theo đặt hook P01 và P05 sau hồi thứ nhất để khớp Chương 1. Hồi thứ hai vẫn khóa tên ở cuối Chương 2. Bản gốc dùng cho hai lượt đối chứng có tại Git SHA `935dd8d` và trong checkpoint đã ghim. Giá trị hash của tệp kế hoạch mới thay đổi. Quy tắc sáng tác và nội dung dàn ý giữ nguyên.
+
 ## Character DNA
 
 |Nhân vật|Mục đích và áp lực|Căn cứ cho chuyển biến|

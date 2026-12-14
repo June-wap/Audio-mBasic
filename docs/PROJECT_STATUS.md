@@ -1,3 +1,7 @@
+## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
+
+Đã nhận bàn giao 05f41af và tích hợp vá NameError khi API đọc finding có Writing Contract tại 18868e8. Gemma 4B có bản nháp Chương 1 đạt độ dài, nhưng dừng ở P08 sau hai lượt sửa và 0/7 chương được chấp nhận. Cập nhật hook trong kế hoạch cho lượt tiếp theo. Vẫn chặn chuyển phase.
+
 ## V1.2 · Chuẩn bị benchmark Local
 
 Đã chuẩn bị đường Local Offline nhập P01–P05 để đối chứng cùng kế hoạch. Chưa chạy Gemma thật trong mốc này. Antigravity nhận prompt qua docs/benchmarks/PROMPT_ANTIGRAVITY_LOCAL_30M.md.

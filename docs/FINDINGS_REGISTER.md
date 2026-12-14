@@ -1,3 +1,7 @@
+## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
+
+BUG-LOCAL-01 đóng với import evidence và ca hồi quy. Mâu thuẫn thời điểm hồi chuông trong chính kế hoạch được sửa cho lượt mới. Cần xác minh lại C01, U06/LD03, P10-ECHO và P08-OVERFLAG. Đối với P10, đo diff và xác minh từng finding mục tiêu đã được sửa. Đối với P08, chỉ đánh lỗi thiếu thông tin nếu đến hạn payoff hoặc vi phạm sự kiện bắt buộc. Các High/Critical chưa xác minh vẫn chặn theo chính sách hiện tại.
+
 ## 14/12/2026 · V1.2 Hybrid và Antigravity
 
 Đã xử lý tại 0e64aaa việc ràng buộc ref vault, chống hai advance đồng thời trong cùng tiến trình, provenance ZIP, trùng bằng chứng và lưu ledger khi backup. Tại 2665966 sửa lời gọi Q2 lệch chữ ký và lỗi dựng lại chỉ dẫn Q1 từ registry thay vì snapshot. Tại f84a90e audit đúng diff bàn giao, giữ giới hạn 6 file CR và kiểm tra ancestry. Còn 9 High/Critical chưa xác minh của bản cũ. CI 49234223448 tại d75bc42 thất bại do timeout chờ audio trong bài V1.1 MOCK, 350 đạt và 1 lỗi. Không hạ tiêu chí test. Chưa xác minh quyền GPT hoặc mức phí project Gemini thực tế.

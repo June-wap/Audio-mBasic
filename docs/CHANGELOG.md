@@ -1,3 +1,7 @@
+## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
+
+Nhập bản vá evidence cùng test hồi quy và bàn giao Antigravity. Đồng bộ hook P01/P05 với hồi chuông thứ nhất ở Chương 1. Giữ dữ liệu và báo cáo đối chứng gốc.
+
 ## V1.2 · Chuẩn bị benchmark Local
 
 Local Offline có thể nhận gói kế hoạch hợp lệ, chốt hợp đồng và chạy các bước AI sau P05 qua Ollama loopback. ASF_SCRIPT_OLLAMA_URL hỗ trợ chọn tiến trình cô lập.

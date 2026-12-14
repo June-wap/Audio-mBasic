@@ -4,7 +4,7 @@
       {
         "id": "bien-ban",
         "title": "Biên bản chuông thứ ba",
-        "hook": "Chuông thứ hai vừa tắt, Mai nghe loa gọi tên mình từ ca trực mười chín năm trước.",
+        "hook": "Sau hồi chuông thứ nhất, Mai nghe loa gọi tên mình từ ca trực mười chín năm trước.",
         "premise": "Một nhân viên trạm phà kiểm tra sổ trực trước khi tiếng chuông thứ ba xóa tên người trong ca.",
         "protagonist_goal": "Khôi phục sổ và tìm người mất tích trước hồi chuông thứ ba.",
         "antagonist_motive": "Ông Tư muốn giữ phà hoạt động và giấu chữ ký bàn giao sai để bảo vệ sinh kế.",
@@ -247,7 +247,7 @@
   "P05": {
     "hooks": [
       {
-        "text": "Chuông thứ hai vừa tắt, Mai nghe loa gọi tên mình từ ca trực mười chín năm trước.",
+        "text": "Sau hồi chuông thứ nhất, Mai nghe loa gọi tên mình từ ca trực mười chín năm trước.",
         "question": "Ai đã đưa tên Mai vào một ca trước khi cô làm việc ở bến?",
         "outline_reference": 1
       },

@@ -1,3 +1,7 @@
+## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
+
+Đọc docs/antigravity/LOCAL_BENCHMARK_HANDOFF_TO_CODEX.md và docs/benchmarks/HYBRID_MANUAL_30M_PLAN.md. Lượt cũ vẫn ở checkpoint BLOCKED. Lượt sau cần đo lại có kiểm soát với kế hoạch hiệu chỉnh. Chưa chạy benchmark mới hoặc duyệt xuất.
+
 ## V1.2 · Chuẩn bị benchmark Local
 
 Dùng prompt Local 30 phút trong docs/benchmarks và giữ nguyên checkpoint Gemini. Phiên Ollama mặc định báo Cloud chưa tắt. Chỉ chạy khi tiến trình riêng xác minh cloud.disabled=true.

@@ -1,3 +1,7 @@
+## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
+
+Antigravity 05f41af chạy Gemma 4B offline một lần, 9 lượt với 8 có usage, 26.548 input và 10.808 output token, khoảng 235,4 giây tổng thời gian. Bản nháp Chương 1 dài 1.007 đơn vị. 0/7 chương được chấp nhận. Hai lượt sửa gần như giữ nguyên văn. Gemini trước đó dừng tại P06, Local dừng tại P08-01. Xem docs/antigravity/LOCAL_BENCHMARK_HANDOFF_TO_CODEX.md. Mốc kế hoạch mới chưa được chạy lại.
+
 ## 14/12/2026 · Kết quả Hybrid LIVE
 
 Owner đã duyệt một truyện Biên bản chuông thứ ba, 30 phút, Quality First, cap 26. Tại mã bb63dde, kế hoạch P01–P05 và CONTEXT-01 qua kiểm tra. Hai phản hồi Gemini hoàn tất ở tầng HTTP nhưng đều bị chặn khi xác thực chương P06-01. Điều kiện trả cùng mã lỗi gồm ordinal chương và độ dài 800–1.200 đơn vị. Phản hồi bị loại không lưu văn bản, nên chưa xác định điều kiện nào sai. Ledger ghi 3/26 request gồm 1 discovery và 2 lượt P06, 3.700 input và 2.538 output token. Hai lượt viết mất 6,66 và 9,22 giây theo usage. Thinking, RAM/VRAM, số dư thực phía Google và phí thực trên báo cáo Google chưa đo. Chưa có chương đạt, QC, review, duyệt hay ZIP. Giữ checkpoint để đối chiếu hợp đồng P06 trước khi chạy tiếp.
