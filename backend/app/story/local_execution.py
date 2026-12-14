@@ -68,6 +68,11 @@ class LocalExecution:
             for empty_field in ("timeline", "revealed"):
                 if empty_field in init_props:
                     init_props[empty_field]["maxItems"] = 0
+        elif task == "P04":
+            chapters_prop = schema.get("properties", {}).get("chapters")
+            if isinstance(chapters_prop, dict):
+                chapters_prop["minItems"] = count(self.duration)
+                chapters_prop["maxItems"] = count(self.duration)
         prompt += instructions(task, self.duration)
         prefix = ""
         schema_hint = ""
