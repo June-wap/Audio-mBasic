@@ -122,4 +122,55 @@ def render_contract(contract, task, args=()):
         mark = "!" if rule["mandatory"] else "?"
         group = " " + rule["rubric"] if task == "P09" else ""
         lines.append(f"{mark}{rule['id']}{group} {rule['description']}")
+    if contract.get("extension_snapshot_hash"):
+        # Render only frozen projections. An updated registry cannot silently change an old job.
+        ordinal = args[0].chapter_outline.ordinal if task == "P06" and args else None
+        key = f"{task}-{ordinal}" if ordinal else task
+        lines.extend(contract["extension_prompts"].get(key, ()))
+        if task in ("P06", "P10"):
+            lines.append(contract["style_fragment"])
+        if task == "P09":
+            lines.extend(contract["review_criteria"])
     return "\n".join(lines)
+
+
+def extended_catalog():
+    from .quality_ext.genre_rules_ext import get_extended_registry
+    registry = get_extended_registry()
+    result = catalog()
+    result["rules"].extend(r.model_dump(mode="json") for r in registry.extension_rules)
+    result["extension_versions"] = registry.extension_versions
+    return result
+
+
+def build_extended_contract(genres, tropes, duration, disabled=()):
+    from .quality_ext.genre_rules_ext import get_extended_registry
+    from .quality_ext.quality_calibration import get_genre_rubric_subcriteria
+    from .writing_contract import STYLE, style_direction
+    registry = get_extended_registry()
+    snap = registry.resolve_rules(genres, tropes, duration, disabled_advisory=disabled)
+    base = dict(snap.codex_contract)
+    base["extension_snapshot_hash"] = snap.snapshot_hash
+    base["extension_versions"] = dict(snap.extension_versions)
+    base["disabled"] = list(disabled)
+    base["compatibility"] = snap.compatibility.model_dump(mode="json")
+    extra = [r for r in snap.rules if r.source == "extension"]
+    base["extension_rules"] = [r.model_dump(mode="json") for r in extra]
+    base["mandatory_plot"] = [r.id for r in snap.rules if r.mandatory]
+    base["style_fragment"] = style_direction(genres[0], tuple(tropes)).replace(STYLE.strip(), "").strip()
+    criteria = get_genre_rubric_subcriteria(genres[0])
+    base["review_criteria"] = [f"{name}: {sc.label}" for name, items in criteria.subcriteria.items() for sc in items]
+    prompts = {}
+    chapters = base["structure"]["chapters"]
+    for i in range(1, 11):
+        stage = f"P{i:02}"
+        for number in range(chapters+1 if i == 6 else 1):
+            selected = registry.select_relevant_rules(snap, stage, chapter_ordinal=number or None)
+            lines = [c.condition for c in snap.compatibility.conditional_rules if c.status == "active"]
+            for r in [r for r in selected if r.source == "extension"][:6]:
+                mark = "!" if r.mandatory else "?"
+                tag = {"deterministic":"DET", "semantic":"SEM", "advisory":"ADV"}[r.execution_kind]
+                lines.append(f"{mark}[{tag}] {r.id} ({r.rubric}): {r.description}")
+            prompts[f"{stage}-{number}" if number else stage] = lines
+    base["extension_prompts"] = prompts
+    return base

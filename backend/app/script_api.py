@@ -148,8 +148,8 @@ def revoke_gemini():
 
 @app.get(prefix + "/system/rules")
 def rule_catalog():
-    from .story.genre_rules import catalog
-    return catalog()
+    from .story.genre_rules import extended_catalog
+    return extended_catalog()
 
 
 @app.post(prefix + "/system/contract")

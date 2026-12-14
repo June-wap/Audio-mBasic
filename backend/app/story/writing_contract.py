@@ -24,3 +24,9 @@ DIRECTIONS = {
            " Trừ điểm đúng nhóm và trả passed=false khi có high/critical.",
     "P10": STYLE + " Chỉ sửa đoạn liên quan finding của chương này. Trả toàn văn chương sau sửa, giữ các đoạn đúng.",
 }
+
+
+def style_direction(genre: str, tropes: tuple[str, ...] = (), provider: str = "local") -> str:
+    """CR-Q4-001: Cross-model Vietnamese writing style fragment extending STYLE."""
+    from .quality_ext.writing_style import build_writing_style_fragment
+    return build_writing_style_fragment(genre=genre, tropes=list(tropes), provider=provider)

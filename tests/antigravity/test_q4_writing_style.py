@@ -401,4 +401,3 @@ def test_unaccented_vietnamese_not_flagged_as_mixed_language() -> None:
     text = "Lan an com xong roi ra san, co ba dang ngoi ben ban tra cu."
     findings = validate_vietnamese_prose(text, chapter_id=1)
     assert not any(f.rule_id == "Q4-PROSE-MIXED-LANG" for f in findings)
-

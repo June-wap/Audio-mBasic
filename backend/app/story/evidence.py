@@ -13,8 +13,8 @@ DEFAULT_RULES = {
 
 
 def rule_id(item, contract):
-    active = {r["id"] for r in contract.get("rules", [])}
-    match = re.match(r"^\s*\[?([A-Z]{1,2}\d{2})\b", item.get("required_action", ""))
+    active = {r["id"] for r in contract.get("rules", []) + contract.get("extension_rules", [])}
+    match = re.match(r"^\s*\[?([A-Z]{1,2}\d{2}|[A-Z]{2,4}_[A-Z0-9]{2,4}_\d{2})\b", item.get("required_action", ""))
     if match and match[1] in active:
         return match[1]
     default = DEFAULT_RULES.get(item["type"], "U04")

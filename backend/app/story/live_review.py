@@ -10,7 +10,24 @@ from ..db import transaction
 from ..ai.contracts import Fault
 
 
-def issue(i, kind, severity, description, evidence, action):
+_ISSUE_CATEGORY_ALIASES = {
+    "narrative_voice": "audio_prose",
+    "style": "audio_prose",
+    "dialogue": "audio_prose",
+    "prose": "audio_prose",
+    "repetition": "pacing",
+    "character_motivation": "character",
+    "character_state": "character",
+    "plot_threads": "ending",
+    "ending_payoff": "ending",
+    "knowledge_state": "logic",
+    "foreshadowing": "logic",
+}
+
+
+def issue(i, kind, severity, description, evidence, action, *, script=True):
+    if script:
+        kind = _ISSUE_CATEGORY_ALIASES.get(kind, kind)
     if kind not in rules.LIMITS and kind not in (
         "world",
         "timeline",
@@ -57,6 +74,8 @@ def rewrite_target(issues):
 def evaluate(story, previous, stage, data, prompts, executor):
     text = "\n\n".join(c["text"] for c in story["chapters"])
     script = story["mode"] in ("LOCAL", "ACCOUNT", "HYBRID")
+    from functools import partial
+    make_issue = partial(issue, script=script)
     preset = script and bool(getattr(executor, "config", {}).get("preset"))
     contract = getattr(executor, "config", {}).get("writing_contract") or {}
     book = data["P03"]
@@ -143,7 +162,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
                 for f in initial.issues:
                     if f.severity in rules.BLOCK and f not in check.issues:
                         issues.append(
-                            issue(
+                            make_issue(
                                 i,
                                 f.type,
                                 f.severity,
@@ -154,7 +173,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
                         )
                 if not initial.passed and check.passed:
                     issues.append(
-                        issue(
+                        make_issue(
                             i,
                             "logic",
                             "high",
@@ -165,11 +184,11 @@ def evaluate(story, previous, stage, data, prompts, executor):
                     )
             for f in check.issues:
                 issues.append(
-                    issue(i, f.type, f.severity, f.type, f.evidence, f.required_action)
+                    make_issue(i, f.type, f.severity, f.type, f.evidence, f.required_action)
                 )
             if not check.passed:
                 issues.append(
-                    issue(
+                    make_issue(
                         i,
                         "logic",
                         "high",
@@ -237,7 +256,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
                 if not evidence.anchored(f.evidence, source):
                     report.setdefault("unverified", []).append(f.model_dump())
             issues.append(
-                issue(
+                make_issue(
                     f.chapter_id,
                     f.type,
                     f.severity,
@@ -251,7 +270,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
         if (not review.passed or not rules.passed(review.scores, review.issues)) and not (
                 contract and any(f.severity in rules.BLOCK for f in review.issues)):
             issues.append(
-                issue(
+                make_issue(
                     0,
                     "logic",
                     "high",
@@ -263,7 +282,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
         last = report["states"][-1]
         if last["open_threads"] or set(last["revealed"]) != set(book.planned_reveals):
             issues.append(
-                issue(
+                make_issue(
                     len(outline.chapters),
                     "thread",
                     "high",
@@ -296,7 +315,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
             m["decision"] != "distinct" for m in matches
         ):
             issues.append(
-                issue(
+                make_issue(
                     0,
                     "similarity",
                     "high",
@@ -312,6 +331,31 @@ def evaluate(story, previous, stage, data, prompts, executor):
         valid = not any(
             x.severity in rules.BLOCK and x.type != "similarity" for x in findings
         )
+        divergence = None
+        if script and report.get("raw_reviewer_scores"):
+            from .quality_ext.contracts import ExtendedFinding
+            from .quality_ext.quality_calibration import diagnose_score_divergence
+            ext_findings = [
+                ExtendedFinding(
+                    finding_id=f.id,
+                    rule_id=evidence.rule_id(f.model_dump(), contract),
+                    category=f.type,
+                    severity=f.severity,
+                    chapter_id=f.chapter_id,
+                    evidence=f.evidence,
+                    actual_behavior=f.description,
+                    revision_instruction=f.required_action,
+                    verification_status="UNVERIFIED"
+                    if any(u.get("evidence") == f.evidence for u in report.get("unverified", []))
+                    else "CONFIRMED",
+                )
+                for f in findings
+            ]
+            divergence = diagnose_score_divergence(
+                reviewer_scores=report["raw_reviewer_scores"],
+                final_scores=scores,
+                findings=ext_findings,
+            ).model_dump(mode="json")
         report.update(
             comparison=comparison.model_dump(),
             scores=scores,
@@ -322,6 +366,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
             and (not script or rules.passed(report["reviewer_scores"], findings)),
             state_valid=valid,
             next="CHECK",
+            **({"divergence_diagnostics": divergence} if divergence is not None else {}),
         )
     else:
         raise Fault("stage", "Sai bước kiểm duyệt.", 409)

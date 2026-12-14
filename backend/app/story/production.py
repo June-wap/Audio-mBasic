@@ -18,9 +18,9 @@ class Selection(Input):
     disabled: list[str] = Field(default_factory=list)
 
     def contract(self):
-        from .genre_rules import build_contract
+        from .genre_rules import build_extended_contract
         try:
-            return build_contract(self.genres, self.tropes, self.duration, self.disabled)
+            return build_extended_contract(self.genres, self.tropes, self.duration, self.disabled)
         except ValueError as exc:
             raise Fault("combination", str(exc), 422) from None
 
@@ -32,13 +32,13 @@ class ManualPlan(Input):
     P04: Outline
     P05: Hooks
 
-    def check(self, duration):
+    def check(self, duration, contract=None):
         from .gates import preflight
         for stage, args in (("P01", ()), ("P02", (self.P01,)), ("P03", ()),
                             ("P04", (self.P03, None, duration))):
             if not live_execution.verify(stage, getattr(self, stage), args):
                 raise Fault("plan", f"{stage} không khớp hồ sơ hoặc dàn ý.", 422)
-        preflight(dict(self), duration)
+        preflight(dict(self), duration, quality_ext_inputs=contract or {"genres": []})
         return self.model_dump()
 
 
@@ -66,7 +66,7 @@ class Start(Selection):
         if (self.preset == "GPT_MANUAL_GEMINI_FREE") != (self.manual_plan is not None):
             raise Fault("plan", "Chỉ cấu hình GPT thủ công yêu cầu nhập kế hoạch.", 422)
         contract = self.contract()
-        plan = self.manual_plan.check(self.duration) if self.manual_plan else None
+        plan = self.manual_plan.check(self.duration, contract) if self.manual_plan else None
         with free_profile.lock:
             p = free_profile.read()
             free_profile.provider(p)

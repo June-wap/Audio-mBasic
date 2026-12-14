@@ -80,7 +80,7 @@ def execute(task, records, executor: Execution | None = None):
     if cfg.get("writing_contract") or cfg.get("preset"):
         from .gates import preflight
         if stage in ("CONTEXT-01", "P06-01"):
-            preflight(data, duration)
+            preflight(data, duration, quality_ext_inputs=cfg.get("writing_contract"))
     prompt = None
     usage = None
     inputs = {}
@@ -146,6 +146,18 @@ def execute(task, records, executor: Execution | None = None):
             ctx = data["CONTEXT-" + num]
             inputs = ctx.model_dump()
             if cfg.get("writing_contract"):
+                frozen = cfg["writing_contract"]
+                if frozen.get("extension_snapshot_hash"):
+                    from .context import build_budgeted_context
+                    focused = build_budgeted_context(
+                        book, plan, state, data.get(f"P06-{i - 1:02}"), data["P05"].hooks[0].text,
+                        genres=frozen["genres"])
+                    # The full checkpoint, timeline, open threads and world rules
+                    # remain authoritative. Scope only the P06 wire payload.
+                    inputs["previous_summary"] = focused.previous_summary
+                    inputs["previous_tail"] = focused.previous_tail
+                    inputs["story_state"]["known_facts"] = list(dict.fromkeys(
+                        [*plan.required_facts, *focused.story_state.known_facts]))
                 ids = set(plan.characters)
                 inputs["fixed_bible"]["characters"] = [
                     c for c in inputs["fixed_bible"]["characters"] if c["id"] in ids]
@@ -207,7 +219,8 @@ def execute(task, records, executor: Execution | None = None):
         if (cfg.get("writing_contract") or cfg.get("preset")) and name in ("P02", "P03", "P04", "P05"):
             # Validate the candidate before freezing this step, so failed plans
             # can be corrected without replaying earlier accepted stages.
-            preflight({**data, name: result}, duration, partial=True)
+            preflight({**data, name: result}, duration, partial=True,
+                      quality_ext_inputs=cfg.get("writing_contract"))
         prompt = dict(
             task=name,
             version=source["version"],
