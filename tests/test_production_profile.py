@@ -192,3 +192,23 @@ def test_local_import_uses_plan_without_cloud_or_local_inference(client, monkeyp
         state = step.json()
     assert state["title"] == "Biên bản chuông thứ ba"
     assert state["stage"] == "P06-01" and state["mode"] == "LOCAL"
+
+
+def test_local_status_formats_issues_with_writing_contract(client):
+    from pathlib import Path
+    plan = json.loads(Path("docs/benchmarks/hybrid_manual_30m_plan.json").read_text(encoding="utf8"))
+    created = client.post("scripts", json=dict(mode="LOCAL", genre="Linh dị/quy tắc",
+                                               genres=["Linh dị/quy tắc"], manual_plan=plan))
+    assert created.is_success, created.text
+    sid = created.json()["story_id"]
+    with transaction(True) as q:
+        report = dict(chapter=1, issues=[dict(
+            chapter_id=1, type="logic", severity="high",
+            evidence="loa gọi tên", required_action="U04 Kiểm tra quy luật"
+        )], nonce="n1")
+        q("INSERT OR REPLACE INTO quality_reports VALUES(?,?,?,?)", sid, 0, json.dumps(report), 1.0)
+        q("INSERT OR REPLACE INTO quality_runs VALUES(?,?,?,0,?)", sid, 0, "NEEDS_REVIEW", 0)
+        view = local.status(q, sid)
+    assert len(view["issues"]) == 1
+    assert view["issues"][0]["rule_id"] == "U04"
+    assert view["issues"][0]["dependencies"] == [2, 3, 4, 5, 6, 7]

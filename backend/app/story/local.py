@@ -17,7 +17,7 @@ from ..core.gpu_coordinator import get_gpu_coordinator
 from ..db import DATA, transaction
 from . import catalog, live_review, pipeline, quality, script_export, storage
 from .context import count
-from . import gates, route
+from . import evidence, gates, route
 from .similarity import digest
 
 
