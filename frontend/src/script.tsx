@@ -78,4 +78,3 @@ function Studio(){
   </main>
 }
 createRoot(document.getElementById("root")!).render(<Studio/>);
-

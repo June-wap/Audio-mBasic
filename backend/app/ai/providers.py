@@ -204,7 +204,7 @@ def discover(adapter):
             {
                 n
                 for n in adapter.models()
-                if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}", n)
+                if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}", n)
             }
         )
     except BAD_DATA:

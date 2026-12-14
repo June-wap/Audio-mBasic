@@ -37,7 +37,9 @@ def accounting(q, sid):
 
 
 def manifest(story, version, script, prompts, usage):
-    mode = "LOCAL" if usage and all(u["provider"] == "local_llm" for u in usage) else "LIVE" if any(u["provider"] != "mock" for u in usage) else "MOCK"
+    mode = "LIVE" if any(u["provider"] != "mock" for u in usage) else "MOCK"
+    if usage and all(u["provider"] == "local_llm" for u in usage):
+        mode = "LOCAL"
     return Manifest(
         simulation=mode == "MOCK",
         mode=mode,

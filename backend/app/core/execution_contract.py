@@ -40,6 +40,7 @@ CONNECTION_TO_AUTH_MODE: dict[ConnectionMode, AuthMode] = {
 PROVIDER_KIND_TO_CONNECTION_MODE: dict[str, ConnectionMode] = {
     "mock": "MOCK",
     "local": "LOCAL",
+    "local_llm": "LOCAL",
     "local_ollama": "LOCAL",
     "local_llamacpp": "LOCAL",
     "local_piper": "LOCAL",
@@ -202,6 +203,8 @@ def validate_zero_surprise_billing(
                 f"Fallback từ {primary_mode} sang API trả phí cần phê duyệt tường minh.",
                 status=403,
             )
+        if primary_mode == "LOCAL":
+            raise ExecutionContractError("paid_fallback_forbidden", "LOCAL không chuyển sang API.", 403)
         if budget_available_microusd is not None and estimated_cost_microusd > budget_available_microusd:
             raise ExecutionContractError(
                 "paid_fallback_budget_exceeded",
@@ -214,7 +217,7 @@ def execution_contract_snapshot() -> dict[str, Any]:
     """Machine-readable V1.2 Unified Execution Contract for shared API and frontend."""
     return {
         "contract_version": "1.2.0",
-        "scope": "audio_only",
+        "scope": "script_only",
         "v11_baseline_preserved": True,
         "connection_modes": ["MOCK", "LOCAL", "ACCOUNT", "API"],
         "auth_modes": ["MOCK", "LOCAL_LOOPBACK", "OAUTH_SIWC", "API_KEY"],

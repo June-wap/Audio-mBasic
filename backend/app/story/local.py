@@ -3,6 +3,7 @@ import io
 import json
 import unicodedata
 import zipfile
+from hashlib import sha256
 from time import time
 from uuid import uuid4
 
@@ -103,7 +104,6 @@ def final_step(q, story, stage):
             archive.writestr("full_script.json", json.dumps(dict(chapters=chapters, full_script=text), ensure_ascii=False))
             archive.writestr("metadata.json", json.dumps(meta, ensure_ascii=False, indent=2))
         content, kind, next_stage = output.getvalue(), "script.zip", "COMPLETED"
-    from hashlib import sha256
     aid = uuid4().hex
     path = folder / (aid + "-" + kind)
     q.write_new(path, content)
@@ -114,7 +114,6 @@ def final_step(q, story, stage):
 
 
 def checked_file(q, sid, version, kind):
-    from hashlib import sha256
     row = q("SELECT path,sha256 FROM artifacts WHERE story_id=? AND version=? AND kind=?", sid, version, kind).first()
     if row:
         path = (DATA / row["path"]).resolve()
@@ -136,12 +135,18 @@ def advance(sid, cursor):
         stage = guard(q)
         story = storage.get_story(q, sid)
         cfg = q("SELECT config_snapshot FROM jobs WHERE id=?", story["job_id"]).first()["config_snapshot"]
+        pinned = json.loads(cfg)
+        if pinned.get("model") != DEFAULT_LOCAL_MODEL or pinned.get("model_digest") != LOCAL_DIGESTS[DEFAULT_LOCAL_MODEL]:
+            raise Fault("checkpoint", "Model của checkpoint đã thay đổi.", 409)
         v = story["version"]
         report = quality.view(q, sid, v)["report"]
         prompts = catalog.history(q, sid)
     executor = LocalExecution(provider(), story["duration"])
     try:
         records, parents = queue.checkpoint(story["job_id"], all_steps=True)
+        if any(item.get("mode") != "LOCAL" or item.get("simulation") is not False
+               or item.get("stage") != name for name, item in records.items()):
+            raise Fault("checkpoint", "Sai nguồn hoặc thứ tự checkpoint.", 409)
         if v and list(records) != pipeline.stages(story["duration"]):
             raise Fault("checkpoint", "Thiếu checkpoint.", 409)
         if stage in ("P12", "P13"):
@@ -169,4 +174,3 @@ def advance(sid, cursor):
         if isinstance(exc, (ValueError, OSError, IndexError, KeyError, StopIteration)):
             raise Fault("checkpoint", "Kiểm tra checkpoint, schema và dàn ý.", 409) from None
         raise
-

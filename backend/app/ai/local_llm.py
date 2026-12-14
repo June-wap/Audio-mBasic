@@ -161,11 +161,11 @@ class LocalOpenAIProvider(BaseLLMProvider):
         self.timeout = timeout
         self.temperature = temperature
         self.num_ctx = num_ctx
-        self.gpu_coordinator = gpu_coordinator
+        from ..core.gpu_coordinator import get_gpu_coordinator
+        self.gpu_coordinator = gpu_coordinator or get_gpu_coordinator()
         self.gpu_acquire_timeout = gpu_acquire_timeout
         self._last_loaded_model: str | None = None
-        if self.gpu_coordinator is not None:
-            self.gpu_coordinator.register_unload_hook("llm_local", self._unload_last_model, verify_hook=lambda: not self.loaded_models(strict=True))
+        self.gpu_coordinator.register_unload_hook("llm_local", self._unload_last_model, verify_hook=lambda: not self.loaded_models(strict=True))
 
     def _unload_last_model(self) -> bool:
         names = {m.get("name") or m.get("model") for m in self.loaded_models(strict=True)}
@@ -324,7 +324,9 @@ class LocalOpenAIProvider(BaseLLMProvider):
             # Never expose a truncated answer as a successful Reply.
             raise TruncatedOutput(text, inputs, outputs)
         if reason != "stop" or not text.strip():
-            raise Fault("incomplete", "Ollama chưa hoàn tất.", 502)
+            error = Fault("incomplete", "Ollama chưa hoàn tất.", 502)
+            error.inputs, error.outputs = inputs, outputs
+            raise error
         if request.output_schema is not None:
             try:
                 obj = json.loads(text, object_pairs_hook=_unique_keys, parse_constant=_invalid_number)
@@ -337,10 +339,8 @@ class LocalOpenAIProvider(BaseLLMProvider):
         return Reply(text=text, inputs=inputs, outputs=outputs)
 
     def generate(self, name: str, request: Request) -> Reply:
-        if self.gpu_coordinator is not None:
-            with self.gpu_coordinator.acquire("llm_local", timeout=self.gpu_acquire_timeout):
-                return self._execute_generate(name, request)
-        return self._execute_generate(name, request)
+        with self.gpu_coordinator.acquire("llm_local", timeout=self.gpu_acquire_timeout):
+            return self._execute_generate(name, request)
 
     def unload_model(
         self,

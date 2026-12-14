@@ -44,4 +44,3 @@ def test_script_production(tmp_path):
     finally:
         subprocess.run([sys.executable, "manage.py", "stop"], env=env, check=True)
         assert proc.wait(timeout=20) == 0
-

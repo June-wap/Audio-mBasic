@@ -1,3 +1,10 @@
+# V1.2 · SCRIPT ONLY
+
+Xem [phạm vi và hướng dẫn chạy](docs/SCOPE_V1_2.md) và [kết quả tích hợp](V1_2_INTEGRATION_STATUS.md).
+START.bat chỉ phục vụ kịch bản LOCAL. Các hướng dẫn phía dưới là tư liệu V1.1, không áp dụng cho launcher V1.2.
+
+---
+
 # AI Story Factory · Phase 3 MOCK
 
 Ứng dụng web tiếng Việt chạy trên Windows cho một người tại máy cục bộ. Hàng đợi sản xuất vẫn mô phỏng. Màn hình **Nhà cung cấp AI** hỗ trợ thử thủ công MOCK hoặc LIVE. Chưa có quy trình viết truyện thật, TTS, phụ đề hay dựng video. Không đăng lên nền tảng.

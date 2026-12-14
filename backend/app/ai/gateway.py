@@ -13,7 +13,10 @@ from ..db import transaction
 from .contracts import Fault, Request
 from .providers import BAD_DATA, MockProvider
 from .fixtures import Fixtures
-from .registry import model, require
+from .registry import NO_API_KEY, model, require
+from httpx import HTTPError
+from .zero_billing_policy import assert_no_paid_fallback
+from ..core.gpu_coordinator import GPUBusyError, GPUFencingError, GPUUnloadError
 from .accounting import balance, audit
 
 
@@ -33,7 +36,9 @@ def reserve(req, mid, scope=None):
         kind = m["provider"]
         if not m["enabled"]:
             raise Fault("disabled", "Nhà cung cấp đang tắt.", 409)
-        if kind != "mock" and mid not in req.approved_models:
+        if kind in NO_API_KEY and (m["input_price"] or m["output_price"]):
+            raise Fault("price", "Đơn giá LOCAL/ACCOUNT phải bằng 0.", 403)
+        if kind not in ("mock", "local_llm") and mid not in req.approved_models:
             raise Fault("consent", "Chưa xác nhận model LIVE cho yêu cầu này.", 403)
         totals = balance(q, kind)
         if totals["overrun"]:
@@ -77,12 +82,14 @@ def settle(attempt, state, reply=None, amount=0, unknown=False):
     with transaction(True) as q:
         changed = q(
             """UPDATE usage SET status=?,input_tokens=?,output_tokens=?,cost_microusd=?,
+             elapsed_ms=MAX(0,CAST((? - created_at) * 1000 AS INTEGER)),
              reserved=CASE WHEN ? THEN reserved ELSE 0 END WHERE attempt_id=? AND status='pending'
              RETURNING id""",
             state,
             reply.inputs if reply else None,
             reply.outputs if reply else None,
             None if unknown else amount,
+            time.time(),
             unknown,
             attempt,
         ).all()
@@ -135,6 +142,15 @@ class Gateway:
             route = require(q("SELECT * FROM routes WHERE task=?", req.task).first())
             primary = model(q, route["primary_model"])
         fallback = route["fallback_model"]
+        primary_mode = infer_connection_mode(primary["provider"])
+        if route.get("execution_mode") and route["execution_mode"] != primary_mode:
+            raise Fault("mode_mismatch", "Tuyến không khớp nguồn model.", 409)
+        if primary_mode == "ACCOUNT" and fallback:
+            with transaction() as q:
+                if infer_connection_mode(model(q, fallback)["provider"]) == "API":
+                    raise Fault("paid_fallback_forbidden", "ACCOUNT không chuyển sang API.", 403)
+        if primary_mode == "LOCAL" and fallback:
+            raise Fault("paid_fallback_forbidden", "LOCAL không dùng tuyến dự phòng.", 403)
         if primary["provider"] != "mock" and req.mock_scenario != "success":
             raise Fault("mode", "Kịch bản MOCK chỉ áp dụng cho tuyến MOCK.", 409)
         if primary["provider"] == "mock" and req.approved_models:
@@ -153,8 +169,6 @@ class Gateway:
                 raise
             with transaction() as q:
                 fb_model = model(q, fallback)
-            primary_mode = route.get("execution_mode") or infer_connection_mode(primary["provider"])
-            from .zero_billing_policy import assert_no_paid_fallback
             assert_no_paid_fallback(primary["provider"], fb_model["provider"])
             fallback_mode = infer_connection_mode(fb_model["provider"])
             try:
@@ -181,13 +195,20 @@ class Gateway:
                     for n in (reply.inputs, reply.outputs)
                 ):
                     raise ValueError
+            except HTTPError:
+                settle(attempt, "network", unknown=m["provider"] not in NO_API_KEY)
+                raise Fault("network", "Không kết nối được nhà cung cấp.", 503) from None
+            except (GPUBusyError, GPUFencingError, GPUUnloadError):
+                settle(attempt, "gpu")
+                raise Fault("gpu", "Không xác minh được GPU lease.", 503) from None
             except BAD_DATA:
-                settle(attempt, "unknown", unknown=True)
+                settle(attempt, "invalid_response" if m["provider"] in NO_API_KEY else "unknown",
+                       unknown=m["provider"] not in NO_API_KEY)
                 raise Fault(
                     "invalid_response", "Thiếu dữ liệu phản hồi hoặc số token.", 502
                 ) from None
             except Fault as exc:
-                unknown = m["provider"] != "mock" and (
+                unknown = m["provider"] != "mock" and m["provider"] not in NO_API_KEY and (
                     exc.code
                     in (
                         "network",
@@ -203,6 +224,7 @@ class Gateway:
                 )
                 if (
                     req.single_attempt
+                    or m["provider"] in NO_API_KEY
                     or not transient(exc.code)
                     or index == 3
                     or exc.delay > 60

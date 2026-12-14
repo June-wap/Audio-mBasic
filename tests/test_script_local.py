@@ -74,3 +74,14 @@ def test_corrupt_checkpoint_blocks_resume():
     with pytest.raises(Fault):
         export(sid)
 
+
+
+def test_missing_chapter_and_short_prose_rejected():
+    from types import SimpleNamespace
+    from backend.app.story.local_execution import check_quality
+
+    with pytest.raises(Fault):
+        check_quality("P04", SimpleNamespace(chapters=[]), (None, None, 30), 30)
+    ctx = SimpleNamespace(chapter_outline=SimpleNamespace(ordinal=1))
+    with pytest.raises(Fault):
+        check_quality("P06", SimpleNamespace(ordinal=1, text="MOCK."), (ctx,), 30)

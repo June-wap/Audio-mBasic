@@ -13,9 +13,15 @@ from ..core.execution_contract import (
 from ..db import transaction
 from .contracts import Fault, Model, Provider, Route
 from .zero_billing_policy import assert_no_paid_fallback
+from .oauth_openai import ChatGPTOAuthProvider, OpenAIOAuthManager
 from .providers import PROVIDERS
+from .local_llm import LocalOpenAIProvider, LOCAL_DIGESTS
+from ..core.gpu_coordinator import get_gpu_coordinator
 from .vault import WindowsVault
 from .accounting import balance
+
+
+NO_API_KEY = {"local_llm", "openai_account"}
 
 
 def micro(amount):
@@ -82,6 +88,17 @@ class Registry:
 
     def configure(self, settings: Provider):
         kind = settings.kind
+        if kind == "openai_account" and (
+            settings.api_key is not None or settings.budget or settings.base_url is not None
+            or settings.auth_mode not in (None, "OAUTH_SIWC")
+        ):
+            raise Fault("account", "ACCOUNT chỉ dùng OAuth và không nhận ngân sách API.", 403)
+        if kind == "local_llm" and (
+            settings.api_key is not None or settings.budget
+            or settings.auth_mode not in (None, "LOCAL_LOOPBACK")
+            or settings.base_url not in (None, "http://127.0.0.1:11434/v1")
+        ):
+            raise Fault("local_endpoint", "LOCAL chỉ dùng Ollama trên máy, không nhận khóa hay ngân sách.", 403)
         with self.lock, transaction(True) as q:
             self.check_idle(kind)
             prev = q("SELECT credential_ref FROM providers WHERE id=?", kind).first()
@@ -100,7 +117,7 @@ class Registry:
                     raise Fault("key", "Định dạng khóa không hợp lệ.")
                 ref = ref or "AIStoryFactory/" + kind + "/" + uuid4().hex
                 self.vault.put(ref, key)
-            if settings.enabled and kind != "mock":
+            if settings.enabled and kind != "mock" and kind not in NO_API_KEY:
                 if not ref:
                     raise Fault("key", "Cần lưu khóa trước khi bật LIVE.")
                 self.vault.get(ref)
@@ -138,6 +155,14 @@ class Registry:
             p = require(q("SELECT * FROM providers WHERE id=?", kind).first())
         if not p["enabled"]:
             raise Fault("disabled", "Nhà cung cấp đang tắt.", 409)
+        if kind in NO_API_KEY and (p["credential_ref"] or p["auth_mode"] != CONNECTION_TO_AUTH_MODE[infer_connection_mode(kind)]):
+            raise Fault("mode_mismatch", "Sai phương thức xác thực.", 409)
+        if kind == "openai_account":
+            oauth = OpenAIOAuthManager(vault=self.vault, transport=self.transport, timeout=p["timeout"])
+            return ChatGPTOAuthProvider(oauth, transport=self.transport, timeout=p["timeout"])
+        if kind == "local_llm":
+            return LocalOpenAIProvider(transport=self.transport, timeout=p["timeout"],
+                                       gpu_coordinator=get_gpu_coordinator())
         cls = PROVIDERS[kind]
         if kind == "mock":
             return cls()
@@ -145,8 +170,12 @@ class Registry:
         return cls(self.vault.get(p["credential_ref"]), p["timeout"], self.transport)
 
     def add_model(self, m: Model):
-        mock = m.provider == "mock"
-        if not mock and (m.input_price <= 0 or m.output_price <= 0):
+        if m.provider == "local_llm" and (m.name not in LOCAL_DIGESTS or m.input_price or m.output_price):
+            raise Fault("local_model", "LOCAL yêu cầu model đã duyệt và giá bằng 0.", 403)
+        if m.provider == "openai_account" and (m.input_price or m.output_price):
+            raise Fault("price", "Đơn giá ACCOUNT phải bằng 0.", 403)
+        free = m.provider == "mock" or m.provider in NO_API_KEY
+        if not free and (m.input_price <= 0 or m.output_price <= 0):
             raise Fault("price", "Cần đơn giá LIVE lớn hơn 0.")
         with transaction(True) as q:
             require(q("SELECT id FROM providers WHERE id=?", m.provider).first())
@@ -156,8 +185,8 @@ class Registry:
                 uuid4().hex,
                 m.provider,
                 m.name,
-                0 if mock else micro(m.input_price),
-                0 if mock else micro(m.output_price),
+                0 if free else micro(m.input_price),
+                0 if free else micro(m.output_price),
             )
             return q(
                 "SELECT id FROM models WHERE provider=? AND name=?", m.provider, m.name
@@ -166,12 +195,16 @@ class Registry:
     def route(self, r: Route):
         with transaction(True) as q:
             primary = model(q, r.primary_model)
-            primary_mode = r.execution_mode or infer_connection_mode(primary["provider"])
+            primary_mode = infer_connection_mode(primary["provider"])
+            if r.execution_mode and r.execution_mode != primary_mode:
+                raise Fault("mode_mismatch", "Sai nguồn model.", 409)
             fallback_mode = None
             if r.fallback_model:
                 second = model(q, r.fallback_model)
                 fallback_mode = infer_connection_mode(second["provider"])
                 assert_no_paid_fallback(primary["provider"], second["provider"])
+                if primary_mode == "LOCAL" or (primary_mode == "ACCOUNT" and fallback_mode == "API"):
+                    raise Fault("paid_fallback_forbidden", "Tuyến dự phòng bị chặn.", 403)
                 if (
                     not r.allow_fallback
                     or primary["id"] == second["id"]

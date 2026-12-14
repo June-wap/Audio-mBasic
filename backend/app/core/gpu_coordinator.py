@@ -152,6 +152,8 @@ class GPUCoordinator:
             self._unload_hooks[slot] = hook
             if verify_hook is not None:
                 self._verify_hooks[slot] = verify_hook
+            else:
+                self._verify_hooks.pop(slot, None)
 
     def register_verify_hook(self, slot: GPUSlot, verify_hook: Callable[[], bool]) -> None:
         if slot not in VALID_GPU_SLOTS:

@@ -241,12 +241,13 @@ def save_step(q, task, output, parents):
     save(q, task, output, aid)
     stages = pipeline.stages(json.loads(task["config_snapshot"])["duration"])
     done = index + 1 == len(stages)
-    draft = done and output["mode"] == "LOCAL"
+    local = output["mode"] == "LOCAL"
+    draft = done and local
     q(
         "UPDATE jobs SET status=?,stage=?,progress=?,updated_at=? WHERE id=?",
         "COMPLETED" if done and not draft else "WAITING_APPROVAL",
         "CHECK" if draft else "EXPORT" if done else stages[index + 1],
-        90 if draft else 90 * (index + 1) // len(stages) if output["mode"] == "LOCAL" else 100 * (index + 1) // len(stages),
+        (90 if local else 100) * (index + 1) // len(stages),
         time(),
         job,
     )

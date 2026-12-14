@@ -22,7 +22,7 @@ class Input(BaseModel):
 
 
 class Provider(Input):
-    kind: Literal["mock", "openai", "gemini"]
+    kind: Literal["mock", "openai", "gemini", "local_llm", "openai_account"]
     timeout: int = Field(30, ge=1, le=180)
     rpm: int = Field(20, ge=1, le=10000)
     budget: Money = Decimal(0)

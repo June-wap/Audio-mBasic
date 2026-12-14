@@ -1,3 +1,10 @@
+## 14/12/2026 · Đối chiếu finding Supervisor trên fdf0211
+
+- V12-033 HIGH · Provider mặc định cũng dùng SQLite lease. Test mất tiến trình thật, stale, fencing, xác minh unload và tranh chấp hai tiến trình.
+- V12-034 MEDIUM · Đã có P01–P13 trong fdf0211. Bổ sung kiểm tra nguồn checkpoint, digest đã ghim, thiếu chương và văn bản quá ngắn.
+- V12-035 HIGH · Registry và Gateway hỗ trợ local_llm và openai_account, xác thực riêng, giá 0, chặn tuyến trả phí cả khi cấu hình DB bị đổi. Không sửa OAuth.
+- Kiểm tra offline lại theo thứ tự 29 + 56 + 2 + 3, build và Playwright 1 PASS. Đang chờ hồi quy toàn bộ. Máy có đúng digest gemma3:4b nhưng cloud.disabled=false. Dừng trước prompt.
+
 ## SCRIPT ONLY · P1–P5 · 14/12/2026
 
 Launcher V1.2 chỉ chạy script_api. LOCAL qua LocalExecution, SQLite lease, migration 008, QC ≥85, P12/P13. Test local theo thứ tự: 28 provider/contract, 17 billing, 2 migration/shared API, 2 Story (MOCK transport), build và 1 Playwright PASS. Lần đầu 1 fixture thiếu /api/ps đã sửa. Chờ full regression và Windows CI.
