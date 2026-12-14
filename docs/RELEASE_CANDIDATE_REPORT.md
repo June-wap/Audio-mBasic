@@ -1,3 +1,20 @@
+# V1.2 SCRIPT ONLY · Chưa đạt Release Candidate
+
+## Wave 1 · 14/12/2026 · 63d78e2
+
+**HOLD**. Căn cứ [QA độc lập](INDEPENDENT_QA_REPORT.md) và [hướng dẫn tiếng Việt](USER_GUIDE_V1_2_VI.md). Lượt 15 test offline đạt chỉ xác nhận các chức năng được nêu trong báo cáo. Bản V1.1 ở dưới là hồ sơ lịch sử riêng.
+
+| Gate | Kết luận ở Wave 1 | Bằng chứng cần bổ sung |
+|---|---|---|
+| 1 · Tích hợp | PARTIAL | Account toàn tuyến, hồi quy một lượt và Windows CI đúng SHA tích hợp. Đã thử migration, lease và định tuyến offline. |
+| 2 · Truyện thật | BLOCKED | Truyện 30 phút, QC ≥85, không lỗi High/Critical hay thiếu/cắt chương, đủ gói B14 và Owner đọc duyệt. Chỉ sau đó thử 45/60 phút. Ghi thời lượng ước tính theo tốc độ đọc. |
+| 3 · Năng suất | BLOCKED | Sau Gate 2, đo batch 5, 10, 20, scheduler, phục hồi, số job trùng và số bản thật đạt QC/ngày. |
+| 4 · RC | BLOCKED | Đóng V12-E01/E02, cài Windows sạch, build, Playwright, hồi quy cuối, CI và nghiệm thu của Owner. |
+
+Không merge, phát hành hoặc dùng hạn mức tài khoản trong lượt QA này. Không chuyển kết quả 285 test trên mã trước sang HEAD hiện tại.
+
+---
+
 # AI Story Factory V1.1 (Audio-Only) — Final Offline Release Candidate Report
 
 - **Ngày lập:** 2026-12-14
