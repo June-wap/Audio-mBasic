@@ -1,3 +1,33 @@
+# V1.2 SCRIPT ONLY · Offline Verified / HOLD LIVE Release Candidate
+
+## Wave 2 · 14/12/2026 · `76a976e` (QA `a91796d`)
+
+**HOLD (OFFLINE_VERIFIED / BLOCKED_NEEDS_OWNER_ACTION cho LIVE)**. Căn cứ [QA độc lập Wave 2](INDEPENDENT_QA_REPORT.md), [báo cáo preflight LOCAL](REAL_LOCAL_STORY_REPORT.md) và [hướng dẫn tiếng Việt](USER_GUIDE_V1_2_VI.md). Toàn bộ gói mã tích hợp `76a976e` đã đóng `V12-033..035`, `V12-E01` và `V12-E02` ở mức OFFLINE/MOCK với `npm --prefix frontend run build` (**0 lỗi**, `2.04s`) và single-pass full regression **351 passed, 1 warning in 893.43s (0:14:53)**.
+
+| Gate | Trạng thái Wave 2 | Bằng chứng & Điều kiện còn lại |
+|---|---|---|
+| 1 · Tích hợp | **VERIFIED_OFFLINE** | Đóng `V12-E01` (B14 export), `V12-E02` (Account/Hybrid/Batch/Queue/UI), `009_script_queue.py`, bảo mật OAuth/localhost/path-traversal/zero-billing, frontend build `0` lỗi và single-pass **351/351 PASSED**. Còn chờ Windows CI trên SHA tích hợp. |
+| 2 · Truyện thật | **BLOCKED_NEEDS_OWNER_ACTION** | Theo `8e914b2` (`REAL_LOCAL_STORY_REPORT.md`), `ollama.exe` tại `127.0.0.1:11434` chưa chạy với `OLLAMA_NO_CLOUD=1`. Cần Owner bật Ollama đúng cấu hình và chạy `--run-one` 30 phút (QC ≥85, không lỗi High/Critical, đủ gói B14, Owner đọc duyệt) trước khi mở 45/60 phút. |
+| 3 · Năng suất | **BLOCKED** | Chờ Gate 2 đạt; sau đó đo batch 5/10/20, scheduler, phục hồi và tỷ lệ đạt QC/ngày. |
+| 4 · RC | **HOLD** | Đã đóng `V12-E01`/`V12-E02` ở OFFLINE/MOCK; còn chờ Gate 2–3, thử `INSTALL.bat` trên Windows sạch, Windows CI xanh và nghiệm thu của Owner. |
+
+---
+
+## Wave 1 · 14/12/2026 · 63d78e2
+
+**HOLD**. Căn cứ [QA độc lập](INDEPENDENT_QA_REPORT.md) và [hướng dẫn tiếng Việt](USER_GUIDE_V1_2_VI.md). Lượt 15 test offline đạt chỉ xác nhận các chức năng được nêu trong báo cáo. Bản V1.1 ở dưới là hồ sơ lịch sử riêng.
+
+| Gate | Kết luận ở Wave 1 | Bằng chứng cần bổ sung |
+|---|---|---|
+| 1 · Tích hợp | PARTIAL | Account toàn tuyến, hồi quy một lượt và Windows CI đúng SHA tích hợp. Đã thử migration, lease và định tuyến offline. |
+| 2 · Truyện thật | BLOCKED | Truyện 30 phút, QC ≥85, không lỗi High/Critical hay thiếu/cắt chương, đủ gói B14 và Owner đọc duyệt. Chỉ sau đó thử 45/60 phút. Ghi thời lượng ước tính theo tốc độ đọc. |
+| 3 · Năng suất | BLOCKED | Sau Gate 2, đo batch 5, 10, 20, scheduler, phục hồi, số job trùng và số bản thật đạt QC/ngày. |
+| 4 · RC | BLOCKED | Đóng V12-E01/E02, cài Windows sạch, build, Playwright, hồi quy cuối, CI và nghiệm thu của Owner. |
+
+Không merge, phát hành hoặc dùng hạn mức tài khoản trong lượt QA này. Không chuyển kết quả 285 test trên mã trước sang HEAD hiện tại.
+
+---
+
 # AI Story Factory V1.1 (Audio-Only) — Final Offline Release Candidate Report
 
 - **Ngày lập:** 2026-12-14
