@@ -109,4 +109,3 @@ def report(sid):
         return dict(contract=cfg.get("writing_contract"), reports=records, chapters=story["chapters"],
                     metrics=metrics, rewrites=current["history"],
                     bible=story["bible"], review_schema=GlobalCheck.model_json_schema())
-

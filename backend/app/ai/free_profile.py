@@ -145,4 +145,3 @@ def executor(sid, cfg):
             raise Fault("free_tier_unverified", "Ủy quyền không khớp checkpoint.", 409)
         return GeminiFreeExecution(provider=provider(p), model=p["model"], story_id=sid,
                                    duration=cfg["duration"], request_cap=p["request_cap"])
-

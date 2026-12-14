@@ -43,4 +43,3 @@ def instruction(item, contract, total):
                 expected=item["required_action"], actual=item.get("description", item["type"]),
                 preserve="Giữ hồ sơ, dàn ý, giọng kể và phần không có lỗi.",
                 dependencies=list(range(chapter + 1, total + 1)))
-
