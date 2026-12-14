@@ -6,6 +6,16 @@
 
 ---
 
+# Bàn giao Final Offline Release Candidate V1.1 (`integration/audio-only-v1.1`, FEATURE FREEZE)
+
+- **Báo cáo Release Candidate:** `docs/RELEASE_CANDIDATE_REPORT.md` (kèm bảng benchmark thực tế và đối chiếu `ASF-060..081`).
+- **Kế hoạch Milestone 06 LIVE Validation:** `docs/LIVE_VALIDATION_PLAN.md`.
+- **Hướng dẫn Project Owner cài đặt & chạy bản RC trên Windows:** `docs/RC_WINDOWS_INSTALL_GUIDE.md`.
+- **Single-Pass Regression (`ASF-078`):** **`230/230 PASSED`** trong 1 lượt chạy duy nhất (`1368.87s`, 0 fail, 0 skip); `npm run build` **PASSED** (`3.08s`).
+- **Cảnh báo:** Không gọi API trả phí, không merge `main`, chưa phát hành chính thức, **chưa tuyên bố LIVE production ready**.
+
+---
+
 # Bàn giao Milestone 05 · Offline Release Candidate V1.1 (`integration/audio-only-v1.1`)
 
 - **Báo cáo Release Candidate:** `docs/RELEASE_CANDIDATE_REPORT.md`.

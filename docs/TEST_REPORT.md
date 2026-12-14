@@ -1,10 +1,10 @@
 # Kiểm thử
-## Milestone 05 · Offline Release Candidate V1.1 (ASF-072..ASF-078) · 13/12/2026
+## Milestone 05 · Final Offline Release Candidate V1.1 (ASF-072..ASF-081) · 14/12/2026
 
-- **Frontend Production Build (`npm --prefix frontend run build`):** **PASSED** (`tsc --noEmit && vite build`, `2.45s`, 0 lỗi, 0 warning).
-- **Test Collection & Full Regression (`ASF-078`):** **230 tests collected**, **230/230 PASSED** (lượt single-pass `1000.61s` đạt `229/230` + `1/1` `test_audio_only_v11_ui.py` sau khi chuyển sang ephemeral port chống đụng socket 8003).
-  - Bao gồm toàn bộ hồi quy Phase 1–5, Contract V1.1, Story & Quality LIVE + Agent A handoff (`ab8ec1e`: `test_story_evaluation.py` 3/3, `story_v11_probe.py` 2/2), Phase 7 Automation & Hardening `ASF-043..059`, Benchmarks 5/10/20 + Full Duration 30/45/60m, `test_milestone04_05_final.py`, `test_milestone05_rc_qa.py` (`ASF-072..075` + Agent A finding), và 6/6 Playwright E2E (`test_browser.py`, `test_audio_only_v11_ui.py`, `test_frontend_acceptance.py`).
-- **Báo cáo Release Candidate:** `docs/RELEASE_CANDIDATE_REPORT.md`.
+- **Frontend Production Build (`npm --prefix frontend run build`):** **PASSED** (`tsc --noEmit && vite build`, `3.08s`, 0 lỗi, 0 warning).
+- **Test Collection & Single-Pass Full Regression (`ASF-078`):** **230 tests collected**, **`230 passed, 1 warning in 1368.87s (0:22:48)`** trong **một lượt chạy đơn duy nhất** (`0` fail, `0` error, `0` skipped — không cộng dồn kết quả).
+- **Khắc phục `ASF-080` & `ASF-081`:** Ephemeral port cho `test_audio_only_v11_ui.py` và phân biệt hành vi thực tế `manual` (pause sau `P04`) vs `semi` (chạy liền mạch đến `EXPORT`) vs `auto` (MOCK-only qua đủ 11 điều kiện Quality Gate).
+- **Bảng Benchmark thực tế & Báo cáo đầy đủ:** `docs/RELEASE_CANDIDATE_REPORT.md`.
 
 ## Integration Milestone 04 & 05 Final · Clean-Room Verification · 13/12/2026
 

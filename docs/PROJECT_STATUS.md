@@ -1,13 +1,13 @@
 # Trạng thái ngày 13/12/2026
 
-## Milestone 05 · Offline Release Candidate V1.1 (`integration/audio-only-v1.1`, `ASF-072` → `ASF-078`)
+## Milestone 05 · Final Offline Release Candidate V1.1 (`integration/audio-only-v1.1`, `ASF-072` → `ASF-081`, FEATURE FREEZE)
 
-Hoàn tất **Phase 8 — Offline Release Candidate V1.1 (Audio-Only)** trên nhánh tích hợp `integration/audio-only-v1.1` (**chưa merge `main`**, **chưa phát hành chính thức**, **chưa tuyên bố LIVE production ready**). Báo cáo chi tiết tại `docs/RELEASE_CANDIDATE_REPORT.md`:
+Hoàn tất nghiệm thu **Phase 8 — Final Offline Release Candidate V1.1 (Audio-Only)** trên nhánh `integration/audio-only-v1.1` (**chưa merge `main`**, **chưa phát hành chính thức**, **chưa tuyên bố LIVE production ready**). Báo cáo đầy đủ tại `docs/RELEASE_CANDIDATE_REPORT.md`:
 
-- **Đồng bộ Agent A (`ab8ec1e`, `feature/story-quality-integration-handoff`):** Đã merge `--no-ff` (0 conflict) và xử lý finding mở `WAITING_APPROVAL` / `LIVE_CHECK` trong `backend/app/audio/service.py`.
-- **API Gaps (`FE-GAP-001`..`FE-GAP-009`):** 9/9 `RESOLVED`, đồng bộ đầy đủ giữa bảng tổng hợp và mô tả chi tiết trong `docs/agents/FRONTEND_API_GAPS.md` cùng `docs/openapi_v1.1.json` (50 endpoints).
-- **ASF-072..ASF-078:** Kiểm thử thực tế hành vi `manual/semi/auto` (`worker.py` không bypass Quality Gate, chỉ MOCK), Scheduler runtime qua `START.bat` + FastAPI lifespan, Offline Backup/Restore đa DB + artifacts + không lộ secret, Production Package ZIP qua pipeline thật + FFprobe + chống corrupt/path-traversal/stale, và đồng bộ toàn bộ findings `ASF-060..078`.
-- **Kiểm thử (ASF-078):** `npm run build` **PASSED** (`2.45s`, 0 lỗi, 0 warning); **230/230 tests PASSED** (0 fail, 0 skipped).
+- **Single-Pass Full Regression (`ASF-078`):** **`230/230 PASSED`** trong **1 lượt chạy đơn duy nhất** (`1368.87s`, 0 fail, 0 skipped, không cộng dồn); `npm run build` **PASSED** (`3.08s`, 0 lỗi, 0 warning).
+- **Khắc phục `ASF-080` & `ASF-081`:** Chuyển `test_audio_only_v11_ui.py` sang ephemeral port (hết lỗi đụng port `8003`); phân biệt hành vi nghiệp vụ thực tế `manual` (pause sau `P04` Dàn ý chờ người dùng `resume`) vs `semi` (chạy liền mạch đến `EXPORT`, dừng trước Quality/Approval Gate) vs `auto` (MOCK-only, qua đủ 11 điều kiện Quality Gate).
+- **Đóng 9/9 API Gaps (Backend + Frontend):** Hoàn tất nối `SystemLogsPage` (`/api/v1/system/logs`) và `DashboardPage` (`/api/v1/system/diagnostics`, `/api/v1/automation/schedules`).
+- **Tài liệu Milestone 06 & Cài đặt RC:** Ban hành `docs/LIVE_VALIDATION_PLAN.md` và `docs/RC_WINDOWS_INSTALL_GUIDE.md`.
 
 ---
 
