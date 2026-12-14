@@ -131,6 +131,11 @@ class LocalExecution:
                                schema.get("properties", {}).get("state", {}).get("properties", {}).get("open_threads")):
                         if isinstance(ot, dict):
                             ot["maxItems"] = 0
+                    if args[2].planned_reveals:
+                        rev_prop = schema.get("properties", {}).get("state", {}).get("properties", {}).get("revealed")
+                        if isinstance(rev_prop, dict) and isinstance(rev_prop.get("items"), dict):
+                            rev_prop["items"]["enum"] = list(args[2].planned_reveals)
+                            rev_prop["minItems"] = len(set(args[2].planned_reveals))
         prompt += instructions(task, self.duration)
         prefix = ""
         prior_text = ""
