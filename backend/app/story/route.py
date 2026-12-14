@@ -1,4 +1,5 @@
 """Pin a provider for each story task. Never consult API key routes."""
+import json
 from contextvars import ContextVar
 from hashlib import sha256
 from functools import lru_cache
@@ -50,6 +51,10 @@ class ScriptExecution:
         if self.config.get("writing_contract"):
             from .genre_rules import render_contract
             prompt += "\n" + render_contract(self.config["writing_contract"], task, args)
+        if task == "P08":
+            prompt += "\nplanned_reveals (kế hoạch toàn truyện): " + json.dumps(
+                args[2].planned_reveals, ensure_ascii=False
+            )
         self.prompt_hash = sha256(prompt.encode()).hexdigest()
         if self.config.get("preset"):
             from ..ai.hybrid import run

@@ -1,5 +1,6 @@
 """Offline structural checks before chapter generation and before memory updates."""
 import re
+from difflib import SequenceMatcher
 
 from ..ai.contracts import Fault
 from . import validators, evidence
@@ -103,6 +104,30 @@ def chapter(data, number, check, contract=None):
                  dependencies=[p.ordinal for p in data["P04"].chapters[i:]])
     blocked = not check["passed"] or any(f["severity"] in validators.BLOCK for f in findings)
     return findings, blocked
+
+
+def rewrite_echo(before, after, issues):
+    """Reject copies and near copies that leave all blocking evidence untouched."""
+    original = before.split()
+    revised = after.split()
+    if original == revised:
+        return True
+    blocking = [i for i in issues if i["severity"] in validators.BLOCK]
+    if not blocking or SequenceMatcher(None, original, revised, autojunk=False).ratio() < 0.98:
+        return False
+    revised_text = " " + " ".join(revised) + " "
+    for issue in blocking:
+        quote = issue["evidence"].split()
+        if not quote:
+            return False
+        starts = [n for n in range(len(original)) if original[n:n+len(quote)] == quote]
+        if len(starts) != 1:
+            return False
+        n = starts[0]
+        context = " ".join(original[max(0, n-12):n+len(quote)+12])
+        if " " + context + " " not in revised_text:
+            return False
+    return True
 
 
 def revise(data, number, report, source, executor):

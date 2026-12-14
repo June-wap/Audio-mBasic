@@ -101,5 +101,9 @@ def test_missing_chapter_and_short_prose_rejected():
     with pytest.raises(Fault):
         check_quality("P04", SimpleNamespace(chapters=[]), (None, None, 30), 30)
     ctx = SimpleNamespace(chapter_outline=SimpleNamespace(ordinal=1))
-    with pytest.raises(Fault):
-        check_quality("P06", SimpleNamespace(ordinal=1, text="MOCK."), (ctx,), 30)
+    with pytest.raises(Fault, match="141") as short:
+        check_quality("P06", SimpleNamespace(ordinal=1, text="MOCK " * 140 + "MOCK."), (ctx,), 30)
+    assert short.value.code == "incomplete"
+    with pytest.raises(Fault) as ordinal:
+        check_quality("P06", SimpleNamespace(ordinal=2, text="MOCK."), (ctx,), 30)
+    assert ordinal.value.code == "schema"

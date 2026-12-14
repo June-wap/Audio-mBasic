@@ -1,3 +1,7 @@
+## 15/12/2026 · Kiểm soát P06, P08 và P10
+
+P10 trước khi chấp nhận chương ghi p10_echo cho đầu ra lặp, giữ artifact đang dùng và tính lượt vào giới hạn hai vòng. P06 phân biệt số chương sai, độ dài và câu kết. P08 nhận planned_reveals cùng hướng dẫn kiểm tra nút thắt theo kỳ hạn dàn ý.
+
 ## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
 
 Nhập bản vá evidence cùng test hồi quy và bàn giao Antigravity. Đồng bộ hook P01/P05 với hồi chuông thứ nhất ở Chương 1. Giữ dữ liệu và báo cáo đối chứng gốc.

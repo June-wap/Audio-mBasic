@@ -1,3 +1,7 @@
+## 15/12/2026 · Kiểm soát P06, P08 và P10
+
+CR-QA-001, CR-QA-002, CR-QA-003 đã triển khai và có test. CR-QA-001 chặn lặp nguyên văn theo đơn vị phân tách khoảng trắng. Với độ tương đồng từ 98%, chỉ chặn nếu ngữ cảnh của mọi chứng cứ High/Critical đều còn nguyên. Mức tương đồng cao vẫn có thể là sửa nhỏ đúng yêu cầu. P08 chưa chứng minh giảm báo sai khi chạy thật. Việc Gemma đưa hồi hai vào Chương 1 vẫn là finding mở.
+
 ## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
 
 BUG-LOCAL-01 đóng với import evidence và ca hồi quy. Mâu thuẫn thời điểm hồi chuông trong chính kế hoạch được sửa cho lượt mới. Cần xác minh lại C01, U06/LD03, P10-ECHO và P08-OVERFLAG. Đối với P10, đo diff và xác minh từng finding mục tiêu đã được sửa. Đối với P08, chỉ đánh lỗi thiếu thông tin nếu đến hạn payoff hoặc vi phạm sự kiện bắt buộc. Các High/Critical chưa xác minh vẫn chặn theo chính sách hiện tại.

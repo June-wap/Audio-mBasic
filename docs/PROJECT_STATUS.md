@@ -1,3 +1,7 @@
+## 15/12/2026 · Kiểm soát P06, P08 và P10
+
+Nhận bàn giao 0576727 qua 851ee5c. Lượt Local sau sửa hook vẫn BLOCKED ở P08-01, 0/7 chương được chấp nhận. Đã triển khai ba CR-QA và xác minh bằng kiểm thử có mục tiêu. Chờ lượt đối chứng mới để đánh giá hành vi Gemma.
+
 ## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
 
 Đã nhận bàn giao 05f41af và tích hợp vá NameError khi API đọc finding có Writing Contract tại 18868e8. Gemma 4B có bản nháp Chương 1 đạt độ dài, nhưng dừng ở P08 sau hai lượt sửa và 0/7 chương được chấp nhận. Cập nhật hook trong kế hoạch cho lượt tiếp theo. Vẫn chặn chuyển phase.

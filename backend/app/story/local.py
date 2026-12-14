@@ -144,12 +144,12 @@ def status(q, sid):
                 score=report.get("total"), chapters=len(story["chapters"]), **extra)
 
 
-def record(q, sid, stage, executor, success):
+def record(q, sid, stage, executor, success, *, rejection=None):
     attempts = getattr(executor, "attributed", None)
     if attempts is None:
         attempts = [(executor.source, executor.model, a) for a in executor.attempts]
     for source, model, (_, retry, inp, out, seconds, reason) in attempts:
-        state = ("ok" if success else "invalid") if reason == "stop" else reason
+        state = ("ok" if success else rejection or "invalid") if reason == "stop" else reason
         if state == "ok" and source == "local_llm" and hasattr(executor, "switch_reason"):
             state = ("LOCAL_DRAFT" if stage.startswith("P06-") else "ok") + ":" + executor.switch_reason
         if state.startswith("ok") and getattr(executor, "needs_rewrite", False):
@@ -302,14 +302,18 @@ def _advance(sid, cursor, *, owner=None):
             guard(q)
             if gated and not v and stage.startswith("P08-"):
                 issues, executor.needs_rewrite = gates.chapter(pipeline.unpack(records), stage[4:], result["data"], pinned.get("writing_contract"))
-            record(q, sid, stage, executor, True)
+            echo = False
+            if gated and not v and stage.startswith("P10-"):
+                original = records["P06-" + stage[4:]]["data"]["text"]
+                echo = gates.rewrite_echo(original, result[0]["text"], report["issues"])
+            record(q, sid, stage, executor, not echo, rejection="p10_echo" if echo else None)
             if pinned.get("preset") and owner is None:
                 q("""UPDATE script_queue SET state=CASE WHEN strategy='manual' THEN 'IDLE' ELSE 'QUEUED' END,
                      error=NULL, run_at=0, updated=? WHERE story_id=?""", time(), sid)
             if v:
                 live_review.commit(q, story, stage, result)
             elif gated and stage.startswith("P10-"):
-                replace_draft(q, story, stage[4:], records, parents, result, report)
+                replace_draft(q, story, stage[4:], records, parents, result, report, echo=echo)
             elif getattr(executor, "needs_rewrite", False):
                 reject_draft(q, story, stage[4:], issues)
             else:
@@ -356,7 +360,7 @@ def reject_draft(q, story, number, issues):
     q("UPDATE jobs SET stage=?,updated_at=? WHERE id=?", stage, time(), story["job_id"])
 
 
-def replace_draft(q, story, number, records, parents, result, report):
+def replace_draft(q, story, number, records, parents, result, report, *, echo=False):
     """Append immutable revision, then advance only the active checkpoint pointer."""
     sid, job = story["id"], story["job_id"]
     rounds = len(quality.view(q, sid, 0)["history"])
@@ -364,6 +368,15 @@ def replace_draft(q, story, number, records, parents, result, report):
     if rounds >= 2 or list(records)[-1] != stage:
         raise Fault("limit", "Không được sửa chương này.", 409)
     chapter, usage = result
+    if echo:
+        details = dict(chapter=int(number), calls=[usage], issues=report["issues"], outcome="p10_echo")
+        q("INSERT INTO rewrites VALUES(?,?,?,?,?)", sid, rounds + 1, 0, 0, json.dumps(details))
+        report.update(nonce=uuid4().hex, rewrite_outcome="p10_echo")
+        q("UPDATE quality_reports SET report=? WHERE story_id=? AND version=0", json.dumps(report), sid)
+        q("UPDATE quality_runs SET rounds=rounds+1 WHERE story_id=?", sid)
+        next_stage = "P10-" + number if rounds == 0 else "BLOCKED"
+        q("UPDATE jobs SET stage=?,updated_at=? WHERE id=?", next_stage, time(), job)
+        return
     aid = uuid4().hex
     output = dict(records[stage], data=chapter, usage=usage, revision=rounds + 1)
     path = DATA / "workspace" / sid / (aid + ".json")

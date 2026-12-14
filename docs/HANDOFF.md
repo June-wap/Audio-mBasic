@@ -1,3 +1,7 @@
+## 15/12/2026 · Kiểm soát P06, P08 và P10
+
+Báo cáo gốc tại docs/antigravity/LOCAL_CONTROLLED_RETEST_HANDOFF.md. Chưa chạy Local thật trên ba thay đổi. Khi được phép đối chứng tiếp, dùng job riêng và so sánh P06, P08, P10 với d958b31 trong báo cáo Antigravity. Giữ checkpoint lịch sử và Quality Gate.
+
 ## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
 
 Đọc docs/antigravity/LOCAL_BENCHMARK_HANDOFF_TO_CODEX.md và docs/benchmarks/HYBRID_MANUAL_30M_PLAN.md. Lượt cũ vẫn ở checkpoint BLOCKED. Lượt sau cần đo lại có kiểm soát với kế hoạch hiệu chỉnh. Chưa chạy benchmark mới hoặc duyệt xuất.

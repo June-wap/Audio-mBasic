@@ -64,3 +64,20 @@ def test_hybrid_p09_caps_and_blocks_clean_self_review():
     executor.run = lambda *args: pytest.fail("No provider expected for P11")
     final = evaluate(story, review, "P11", data, prompts, executor)
     assert final["total"] == 90 and not final["passed"]
+
+
+def test_p08_checks_due_reveals_by_chapter():
+    prompt = instructions("P08", 30)
+    assert "open_threads" in prompt and "planned_reveals" in prompt
+    assert "outline.thread_updates" in prompt and "thiếu sự kiện bắt buộc" in prompt
+
+
+def test_near_copy_does_not_block_a_targeted_edit():
+    from backend.app.story.gates import rewrite_echo
+
+    words = [f"MOCK-{i}" for i in range(1000)]
+    original = " ".join(words)
+    issues = [dict(severity="high", evidence="MOCK-50 MOCK-51")]
+    assert rewrite_echo(original, " ".join(words[:-2]), issues)
+    words[50] = "MOCK-repaired"
+    assert not rewrite_echo(original, " ".join(words), issues)

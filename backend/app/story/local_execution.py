@@ -67,11 +67,16 @@ def _snap_evidence(evidence: str, chapter_text: str) -> str:
 
 
 def check_quality(task, value, args, duration):
-    if not verify(task, value, args):
+    if task == "P06" and value.ordinal != args[0].chapter_outline.ordinal:
+        raise Fault("schema", "Số thứ tự chương không khớp dàn ý.", 502)
+    if task != "P06" and not verify(task, value, args):
         raise Fault("schema", "Sai cấu trúc hoặc trạng thái truyện.", 502)
     if task in ("P06", "P10"):
-        if not re.search(r'[.!?…][”’"]?\s*$', value.text) or not 800 <= len(value.text.split()) <= 1200:
-            raise Fault("incomplete", "Chương thiếu độ dài hoặc câu kết.", 502)
+        units = len(value.text.split())
+        if not 800 <= units <= 1200:
+            raise Fault("incomplete", f"Chương có {units} đơn vị, yêu cầu 800–1.200.", 502)
+        if not re.search(r'[.!?…][”’"]?\s*$', value.text):
+            raise Fault("incomplete", "Chương thiếu dấu câu kết.", 502)
     if task == "P07" and args[3].ordinal == count(duration):
         if value.state.open_threads or set(value.state.revealed) != set(args[2].planned_reveals):
             raise Fault("quality", "Còn nút thắt hoặc tiết lộ chưa hoàn tất.", 409)

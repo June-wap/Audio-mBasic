@@ -1,3 +1,7 @@
+## 15/12/2026 · Kiểm soát P06, P08 và P10
+
+Antigravity 0576727 ghi lượt Local có kiểm soát sau khi sửa hook. P06 có bản nháp 1.070 đơn vị nhưng đưa hồi hai vào Chương 1. P08 đòi giải đáp sớm ở một số finding. Hai lượt P10 không giải quyết finding mục tiêu. Tổng 9 lượt Gemma, 27.725 input, 8.938 output, 179,62 giây thực. Kết quả 0/7, không QC cuối, BLOCKED. Chưa có số liệu cho ba thay đổi sau bàn giao.
+
 ## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
 
 Antigravity 05f41af chạy Gemma 4B offline một lần, 9 lượt với 8 có usage, 26.548 input và 10.808 output token, khoảng 235,4 giây tổng thời gian. Bản nháp Chương 1 dài 1.007 đơn vị. 0/7 chương được chấp nhận. Hai lượt sửa gần như giữ nguyên văn. Gemini trước đó dừng tại P06, Local dừng tại P08-01. Xem docs/antigravity/LOCAL_BENCHMARK_HANDOFF_TO_CODEX.md. Mốc kế hoạch mới chưa được chạy lại.

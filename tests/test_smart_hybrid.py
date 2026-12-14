@@ -31,8 +31,11 @@ def test_plan_preflight():
         gates.preflight(data, 30)
 
 
-@pytest.mark.parametrize("mode", ["QUALITY_FIRST", "SMART_HYBRID", "CONTINUOUS_PRODUCTION"])
-def test_quota_cross_model_checkpoint(monkeypatch, mode):
+@pytest.mark.parametrize(("mode", "echo"), [
+    ("QUALITY_FIRST", False), ("SMART_HYBRID", False),
+    ("CONTINUOUS_PRODUCTION", False), ("SMART_HYBRID", True),
+])
+def test_quota_cross_model_checkpoint(monkeypatch, mode, echo):
     cfg = config(mode)
     sid = local.create(uuid4().hex, mode="HYBRID", strategy="auto", hybrid=cfg)["story_id"]
     with pytest.raises(Fault, match="phê duyệt"):
@@ -48,6 +51,9 @@ def test_quota_cross_model_checkpoint(monkeypatch, mode):
         def run(self, task, prompt, contract, args):
             stage = inspect(sid)["stage"]
             calls.append((self.provider, stage))
+            if task == "P08":
+                assert "planned_reveals" in prompt
+                assert all(reveal in prompt for reveal in args[2].planned_reveals)
             if self.provider == "gemini_free" and stage == "P06-01":
                 self.attempts.append((task, 0, None, None, .1, "quota"))
                 raise Fault("quota", "MOCK", 429, 5400)
@@ -79,6 +85,16 @@ def test_quota_cross_model_checkpoint(monkeypatch, mode):
     assert inspect(sid)["stage"] == "P10-01"
     data["P10-01"] = dict(text=data["P06-01"]["text"] + " Đã sửa.", resolved_issue_ids=["1-0"],
                          remaining_issues=[])
+    if echo:
+        data["P10-01"]["text"] = data["P06-01"]["text"]
+        for stage in ("P10-01", "BLOCKED"):
+            queue.run_once("worker")
+            assert inspect(sid)["stage"] == stage
+        with transaction() as q:
+            assert q("SELECT rounds FROM quality_runs WHERE story_id=?", sid).first()["rounds"] == 2
+            assert q("SELECT COUNT(*) n FROM artifacts WHERE story_id=? AND kind='P06-01'", sid).first()["n"] == 1
+            assert q("SELECT COUNT(*) n FROM usage WHERE story_id=? AND status='p10_echo'", sid).first()["n"] == 2
+        return
     queue.run_once("worker")
     assert inspect(sid)["stage"] == "P08-01"
     data["P08-01"]["passed"] = True

@@ -1,3 +1,7 @@
+## 15/12/2026 · Kiểm soát P06, P08 và P10
+
+Build frontend đạt. 195/195 ca pytest có mục tiêu đạt trong 25,41 giây, gồm Playwright SCRIPT ONLY và Hybrid MOCK. Một cảnh báo Starlette. Ca mới xác nhận hai lần echo giữ nguyên artifact và kết thúc BLOCKED, sửa nhỏ gần bằng chứng vẫn được đưa sang P08, lỗi độ dài P06 phân biệt với sai ordinal, prompt P08 nhận planned_reveals. Không chạy full regression hoặc suy luận thật tại mốc này.
+
 ## 14/12/2026 · Tiếp nhận benchmark Local Antigravity
 
 Nhánh tích hợp đạt 68/68 test có mục tiêu, gồm Playwright, với một cảnh báo Starlette. npm --prefix frontend run build đạt. Kế hoạch hiệu chỉnh qua preflight 7 chương, 6.900 đơn vị. Hash tệp d96d6e5a5004df32837f5c8c105887993f899e6fd36dd0b3c021999dae53758a. Hash snapshot quy tắc giữ 7965cd24bb95dc2fb15c2979db99f6516761bd7ed9910e13eda715951c8ee427. Chưa chạy full regression trên mốc này.
