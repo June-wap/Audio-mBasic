@@ -41,6 +41,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 QUALITY_EXT_DIR = REPO_ROOT / "backend" / "app" / "story" / "quality_ext"
 CODEX_BASELINE_SHA = "625c97a5d68739ce56b707937968b1664858657a"
 
+# Audit the actual incoming package, independent of subsequent integration commits.
+# Codex changes before and after this handoff are not Antigravity changes.
+HANDOFF_SHA = "99e8afda9eddf08774ebb25e6c5bcbef9c40f5c7"
+
 ALLOWED_DIFF_PREFIXES = (
     "backend/app/story/quality_ext/",
     "tests/antigravity/",
@@ -264,8 +268,12 @@ def test_zero_quality_gate_bypass_at_runtime() -> None:
 
 
 def test_git_diff_audit_zero_protected_codex_files_modified() -> None:
+    subprocess.run(
+        ["git", "merge-base", "--is-ancestor", HANDOFF_SHA, "HEAD"],
+        cwd=REPO_ROOT, check=True,
+    )
     proc = subprocess.run(
-        ["git", "diff", "--name-only", f"{CODEX_BASELINE_SHA}..HEAD"],
+        ["git", "diff", "--no-renames", "--name-only", f"{CODEX_BASELINE_SHA}..{HANDOFF_SHA}"],
         cwd=REPO_ROOT,
         capture_output=True,
         text=True,
@@ -280,5 +288,5 @@ def test_git_diff_audit_zero_protected_codex_files_modified() -> None:
         if not path.startswith(ALLOWED_DIFF_PREFIXES) and path not in APPROVED_CR_STORY_FILES
     ]
     assert violations == [], (
-        f"Protected Codex files were modified between {CODEX_BASELINE_SHA} and HEAD: {violations}"
+        f"Protected Codex files were modified between {CODEX_BASELINE_SHA} and {HANDOFF_SHA}: {violations}"
     )
