@@ -172,3 +172,23 @@ def test_legacy_cookie_does_not_replace_script_session(client):
     assert client.get("system/gemini").status_code == 200
     client.cookies.delete("asf_script_80")
     assert client.get("system/gemini").status_code == 401
+
+def test_local_import_uses_plan_without_cloud_or_local_inference(client, monkeypatch):
+    from pathlib import Path
+    from backend.app.story import route
+    def blocked(*args, **kwargs):
+        pytest.fail("Imported planning must not call a provider")
+    monkeypatch.setattr(local, "provider", blocked)
+    monkeypatch.setattr(route, "gemini_executor", blocked)
+    plan = json.loads(Path("docs/benchmarks/hybrid_manual_30m_plan.json").read_text(encoding="utf8"))
+    result = client.post("scripts", json=dict(mode="LOCAL", genre="Linh dị/quy tắc",
+                                              genres=["Linh dị/quy tắc"], manual_plan=plan))
+    assert result.is_success, result.text
+    state = result.json()
+    sid = state["story_id"]
+    for _ in range(7):
+        step = client.post(f"scripts/{sid}/advance", json={"cursor": state["cursor"]})
+        assert step.is_success, step.text
+        state = step.json()
+    assert state["title"] == "Biên bản chuông thứ ba"
+    assert state["stage"] == "P06-01" and state["mode"] == "LOCAL"

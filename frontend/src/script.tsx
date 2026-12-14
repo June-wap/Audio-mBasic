@@ -284,6 +284,7 @@ function Studio() {
           strategy,
           mode: local ? "LOCAL" : "HYBRID",
           ...(choices.genres.length || !local ? choices : {}),
+          ...(local && preset==="LOCAL" && plan ? {manual_plan:parseJson(plan)} : {}),
           ...(!local && {preset,production_mode:production,approved_profile_expiry:gemini?.expires_at,manual_plan:preset==="GPT_MANUAL_GEMINI_FREE"?parseJson(plan):null}),
         },
         key: crypto.randomUUID(),
@@ -737,6 +738,7 @@ function Studio() {
               {preset==="GPT_MANUAL_GEMINI_FREE" && <ManualPlan {...{api,run,busy}} raw={plan} update={setPlan}/>}
               {!canUseGemini && <button className="btn-secondary" onClick={()=>setTab("config")}>Xác minh Gemini</button>}
             </>}
+            {preset==="LOCAL" && <ManualPlan {...{api,run,busy}} raw={plan} update={setPlan}/>}
             <div className="row-actions">
               {preset!=="LOCAL" && <button disabled={busy || !catalog || !canUseGemini || !gemini?.expires_at || !choices.genres.length || duration!==30 ||
                 (preset==="GPT_GEMINI_FREE" && !account.live_enabled) || (preset==="GPT_MANUAL_GEMINI_FREE" && !plan)}

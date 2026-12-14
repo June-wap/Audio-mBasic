@@ -1,6 +1,7 @@
 """SCRIPT ONLY. One explicit, version-fenced checkpoint per advance."""
 import io
 import json
+import os
 import unicodedata
 import zipfile
 from hashlib import sha256
@@ -21,7 +22,9 @@ from .similarity import digest
 
 
 def provider():
-    return LocalOpenAIProvider(gpu_coordinator=get_gpu_coordinator(), timeout=300, num_ctx=12288)
+    endpoint = os.environ.get("ASF_SCRIPT_OLLAMA_URL", "http://127.0.0.1:11434")
+    return LocalOpenAIProvider(base_url=endpoint + "/v1", ollama_root_url=endpoint,
+                               gpu_coordinator=get_gpu_coordinator(), timeout=300, num_ctx=12288)
 
 
 def create(key, genre="Tự động", **settings):
@@ -29,7 +32,7 @@ def create(key, genre="Tự động", **settings):
 
 
 def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="manual",
-           quantity=1, run_at=0, account_tasks=(), account_cap=0, account_model="", hybrid=None, writing_contract=None):
+           quantity=1, run_at=0, account_tasks=(), account_cap=0, account_model="", hybrid=None, writing_contract=None, manual_plan=None):
     if duration not in (30, 45, 60) or quantity not in (1, 5, 10, 20):
         raise Fault("config", "Thời lượng hoặc số lượng không hợp lệ.")
     if mode not in ("LOCAL", "ACCOUNT", "HYBRID") or strategy not in ("manual", "semi", "auto"):
@@ -56,6 +59,11 @@ def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="ma
         writing_contract = hybrid.get("writing_contract")
         for k in ("preset", "production_mode", "profile_id", "gemini_model", "gemini_request_cap", "manual_plan"):
             config[k] = hybrid.get(k)
+    if manual_plan is not None:
+        if mode != "LOCAL" or quantity != 1 or not writing_contract:
+            raise Fault("plan", "Chỉ nhập kế hoạch Local cho một truyện có hợp đồng sáng tác.", 409)
+        from .production import ManualPlan
+        config["manual_plan"] = ManualPlan.model_validate(manual_plan).check(duration, writing_contract)
     if writing_contract:
         config["writing_contract"] = writing_contract
     with transaction(True) as q:

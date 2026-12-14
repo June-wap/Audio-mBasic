@@ -55,7 +55,12 @@ class Start(Selection):
 
     def settings(self):
         if not self.preset:
-            if self.manual_plan or self.tropes and not self.genres or self.disabled and not self.genres:
+            if self.manual_plan:
+                if self.mode != "LOCAL":
+                    raise Fault("plan", "Chọn Local Offline để nhập kế hoạch tại máy.", 409)
+                contract = self.contract()
+                return {"manual_plan": self.manual_plan.model_dump(), "writing_contract": contract}
+            if not self.genres and (self.tropes or self.disabled):
                 raise Fault("config", "Thiếu cấu hình hợp đồng sáng tác.")
             if self.genres:
                 return {"writing_contract": self.contract()}

@@ -1,3 +1,7 @@
+## V1.2 · Chuẩn bị benchmark Local
+
+Đã chuẩn bị đường Local Offline nhập P01–P05 để đối chứng cùng kế hoạch. Chưa chạy Gemma thật trong mốc này. Antigravity nhận prompt qua docs/benchmarks/PROMPT_ANTIGRAVITY_LOCAL_30M.md.
+
 ## 14/12/2026 · Kết quả Hybrid LIVE
 
 Owner đã duyệt một truyện Biên bản chuông thứ ba, 30 phút, Quality First, cap 26. Tại mã bb63dde, kế hoạch P01–P05 và CONTEXT-01 qua kiểm tra. Hai phản hồi Gemini hoàn tất ở tầng HTTP nhưng đều bị chặn khi xác thực chương P06-01. Điều kiện trả cùng mã lỗi gồm ordinal chương và độ dài 800–1.200 đơn vị. Phản hồi bị loại không lưu văn bản, nên chưa xác định điều kiện nào sai. Ledger ghi 3/26 request gồm 1 discovery và 2 lượt P06, 3.700 input và 2.538 output token. Hai lượt viết mất 6,66 và 9,22 giây theo usage. Thinking, RAM/VRAM, số dư thực phía Google và phí thực trên báo cáo Google chưa đo. Chưa có chương đạt, QC, review, duyệt hay ZIP. Giữ checkpoint để đối chiếu hợp đồng P06 trước khi chạy tiếp.

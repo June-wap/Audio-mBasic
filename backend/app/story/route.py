@@ -54,6 +54,10 @@ class ScriptExecution:
         if self.config.get("preset"):
             from ..ai.hybrid import run
             return run(self, task, prompt, contract, args)
+        if self.mode == "LOCAL" and self.config.get("manual_plan") and task in (
+            "P01", "P02", "P03", "P04", "P05"
+        ):
+            return manual_executor(self.sid, self.config).run(task, prompt, contract, args)
         use_account = self.mode == "ACCOUNT" or (
             self.mode == "HYBRID" and task in self.config["account_tasks"]
         )
