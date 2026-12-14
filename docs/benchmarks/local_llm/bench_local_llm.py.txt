@@ -1,0 +1,451 @@
+"""Real-hardware Local LLM Benchmark Suite (Agent D / V12-006).
+
+Runs against local loopback Ollama (http://127.0.0.1:11434) and records:
+- Hardware & GPU/RAM baseline
+- JSON Schema compliance against real ASF Pydantic schemas (P01, P03, P06, P07)
+- Context 4K / 8K / 16K sweep: tok/s, TTFT (streaming), prompt eval tok/s, VRAM/RAM, GPU/CPU split (/api/ps)
+- Unload latency & VRAM reclamation (nvidia-smi + /api/ps)
+- Vietnamese story writing + multi-turn character/plot consistency (P03 -> Ch1 -> P07 -> Ch2)
+- Real fault handling: model_unavailable, timeout, recovery, and Agent C GPUCoordinator handoff
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+REPO_ROOT = Path.cwd()
+sys.path.insert(0, str(REPO_ROOT))
+
+from backend.app.ai.contracts import Fault, Request
+from backend.app.ai.local_llm import LocalOpenAIProvider
+from backend.app.core.gpu_coordinator import GPUBusyError, GPUCoordinator
+from backend.app.story.schemas import OUTPUT as STORY_SCHEMAS
+
+OLLAMA_ROOT = "http://127.0.0.1:11434"
+OLLAMA_V1 = "http://127.0.0.1:11434/v1"
+
+
+def sample_gpu_ram() -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    try:
+        smi = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if smi.returncode == 0 and smi.stdout.strip():
+            parts = [p.strip() for p in smi.stdout.strip().splitlines()[0].split(",")]
+            out["vram_used_mib"] = float(parts[0])
+            out["vram_total_mib"] = float(parts[1])
+            out["gpu_util_pct"] = float(parts[2])
+            out["gpu_temp_c"] = float(parts[3])
+            out["gpu_power_w"] = float(parts[4]) if parts[4] != "[N/A]" else None
+    except Exception as exc:
+        out["nvidia_smi_error"] = str(exc)
+
+    try:
+        ps = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "$os=Get-CimInstance Win32_OperatingSystem; "
+                "Write-Output ([math]::Round($os.TotalVisibleMemorySize/1024,1).ToString() + ',' + [math]::Round($os.FreePhysicalMemory/1024,1).ToString())",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        if ps.returncode == 0 and "," in ps.stdout:
+            tot, free = ps.stdout.strip().splitlines()[-1].split(",")
+            out["ram_total_mib"] = float(tot)
+            out["ram_free_mib"] = float(free)
+            out["ram_used_mib"] = round(float(tot) - float(free), 1)
+    except Exception as exc:
+        out["ram_error"] = str(exc)
+    return out
+
+
+def query_ollama_ps() -> list[dict[str, Any]]:
+    try:
+        with httpx.Client(base_url=OLLAMA_ROOT, timeout=5.0, trust_env=False) as client:
+            r = client.get("/api/ps")
+            if r.status_code == 200:
+                return r.json().get("models", [])
+    except Exception:
+        pass
+    return []
+
+
+def unload_and_measure(prov: LocalOpenAIProvider, model: str) -> dict[str, Any]:
+    before = sample_gpu_ram()
+    t0 = time.perf_counter()
+    ok = prov.unload_model(model, verify_evicted=True, poll_timeout=15.0)
+    evict_s = round(time.perf_counter() - t0, 3)
+    # Give WDDM 0.5s to reflect VRAM drop in nvidia-smi
+    time.sleep(0.5)
+    after = sample_gpu_ram()
+    ps_after = query_ollama_ps()
+    return {
+        "ok": ok,
+        "unload_seconds": evict_s,
+        "vram_before_mib": before.get("vram_used_mib"),
+        "vram_after_mib": after.get("vram_used_mib"),
+        "vram_freed_mib": round((before.get("vram_used_mib") or 0) - (after.get("vram_used_mib") or 0), 1),
+        "ram_before_used_mib": before.get("ram_used_mib"),
+        "ram_after_used_mib": after.get("ram_used_mib"),
+        "ps_after_count": len(ps_after),
+    }
+
+
+def bench_stream_context(model: str, num_ctx: int, filler_repeats: int, max_tokens: int = 256) -> dict[str, Any]:
+    """Use Ollama native /api/chat with stream=true to measure exact TTFT, prompt_eval_rate, eval_rate, and /api/ps VRAM split."""
+    base_paragraph = (
+        "Tại bến sông cũ của thị trấn Mây Trắng, ông Lâm giữ chiếc đồng hồ quả quýt bằng đồng đã dừng ở ba giờ mười lăm phút. "
+        "Cháu gái ông là Minh An phát hiện sau mặt đồng hồ có khắc tọa độ nhà kho số bốn gần cầu sắt. "
+        "Mỗi khi sương mù phủ kín bến đò, tiếng còi tàu cũ lại vang lên dù tuyến đường sắt đã ngừng hoạt động từ mười năm trước. "
+    )
+    context_text = (base_paragraph * filler_repeats).strip()
+    prompt = (
+        f"Dưới đây là bối cảnh nền (ngữ cảnh thử nghiệm {num_ctx} tokens):\n"
+        f"{context_text}\n\n"
+        "Hãy viết tiếp một đoạn truyện trinh thám tiếng Việt khoảng 180 từ về việc Minh An mở cửa nhà kho số bốn, "
+        "giữ đúng chi tiết chiếc đồng hồ dừng lúc ba giờ mười lăm phút và tiếng còi tàu cũ."
+    )
+
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": True,
+        "options": {"num_ctx": num_ctx, "num_predict": max_tokens, "temperature": 0.7},
+    }
+
+    t0 = time.perf_counter()
+    ttft: float | None = None
+    chunks: list[str] = []
+    final_meta: dict[str, Any] = {}
+    error_msg: str | None = None
+
+    try:
+        with httpx.Client(base_url=OLLAMA_ROOT, timeout=240.0, trust_env=False) as client:
+            with client.stream("POST", "/api/chat", json=body) as res:
+                if res.status_code != 200:
+                    error_msg = f"HTTP {res.status_code}: {res.read().decode(errors='replace')[:300]}"
+                else:
+                    for line in res.iter_lines():
+                        if not line:
+                            continue
+                        obj = json.loads(line)
+                        content = (obj.get("message") or {}).get("content") or ""
+                        if content and ttft is None:
+                            ttft = time.perf_counter() - t0
+                        if content:
+                            chunks.append(content)
+                        if obj.get("done"):
+                            final_meta = obj
+    except Exception as exc:
+        error_msg = f"{type(exc).__name__}: {exc}"
+
+    total_s = round(time.perf_counter() - t0, 3)
+    hw = sample_gpu_ram()
+    ps_info = query_ollama_ps()
+    model_ps = next((m for m in ps_info if model in str(m.get("name", ""))), ps_info[0] if ps_info else {})
+
+    eval_count = int(final_meta.get("eval_count") or 0)
+    eval_dur_ns = int(final_meta.get("eval_duration") or 0)
+    prompt_count = int(final_meta.get("prompt_eval_count") or 0)
+    prompt_dur_ns = int(final_meta.get("prompt_eval_duration") or 0)
+    load_dur_ns = int(final_meta.get("load_duration") or 0)
+
+    gen_tps = round(eval_count / (eval_dur_ns / 1e9), 2) if eval_dur_ns > 0 else 0.0
+    prompt_tps = round(prompt_count / (prompt_dur_ns / 1e9), 2) if prompt_dur_ns > 0 else 0.0
+    size_total_mb = round(model_ps.get("size", 0) / (1024 * 1024), 1) if model_ps else 0.0
+    size_vram_mb = round(model_ps.get("size_vram", 0) / (1024 * 1024), 1) if model_ps else 0.0
+    gpu_ratio_pct = round((size_vram_mb / size_total_mb) * 100.0, 1) if size_total_mb > 0 else 0.0
+
+    return {
+        "num_ctx": num_ctx,
+        "error": error_msg,
+        "prompt_tokens": prompt_count,
+        "output_tokens": eval_count,
+        "ttft_s": round(ttft, 3) if ttft is not None else None,
+        "load_s": round(load_dur_ns / 1e9, 3),
+        "total_s": total_s,
+        "prompt_tok_s": prompt_tps,
+        "gen_tok_s": gen_tps,
+        "ollama_size_mib": size_total_mb,
+        "ollama_vram_mib": size_vram_mb,
+        "gpu_offload_pct": gpu_ratio_pct,
+        "nvidia_vram_used_mib": hw.get("vram_used_mib"),
+        "ram_used_mib": hw.get("ram_used_mib"),
+        "ram_free_mib": hw.get("ram_free_mib"),
+        "sample_head": "".join(chunks)[:200],
+    }
+
+
+def bench_json_schemas(prov: LocalOpenAIProvider, model: str) -> list[dict[str, Any]]:
+    cases = [
+        (
+            "P01",
+            "Tạo đúng 3 ý tưởng truyện audio trinh thám Việt Nam bối cảnh miền núi sương mù, mỗi trường ngắn gọn bằng tiếng Việt.",
+            1024,
+        ),
+        (
+            "P03",
+            "Tạo Story Bible (fixed, initial_state, planned_reveals) cho truyện audio tiếng Việt: thám tử Minh An điều tra vụ mất tích tại ga tàu cổ Đà Lạt. Tối thiểu 2 nhân vật, 2 world_rules.",
+            1200,
+        ),
+        (
+            "P06",
+            "Viết chương 1 (ordinal=1) dài khoảng 350 từ tiếng Việt giàu hình ảnh, dễ nghe audio, về việc Minh An đến ga tàu cổ lúc nửa đêm và gặp người gác ghi tên Toàn. Trả đúng JSON schema.",
+            1400,
+        ),
+        (
+            "P07",
+            "Cập nhật Story Memory (changes, open_threads, closed_threads, conflicts, summary, state) sau khi Minh An nhặt được chiếc chìa khóa đồng số 7 ở sân ga cổ và Toàn tiết lộ chuyến tàu cuối dừng chạy năm 2016.",
+            1200,
+        ),
+    ]
+    results = []
+    for task, prompt, max_tok in cases:
+        schema_cls = STORY_SCHEMAS[task]
+        schema = schema_cls.model_json_schema()
+        t0 = time.perf_counter()
+        entry: dict[str, Any] = {"task": task, "passed": False, "error": None}
+        try:
+            rep = prov.generate(model, Request(task=task, prompt=prompt, max_tokens=max_tok, output_schema=schema))
+            dt = round(time.perf_counter() - t0, 3)
+            entry["elapsed_s"] = dt
+            entry["inputs"] = rep.inputs
+            entry["outputs"] = rep.outputs
+            entry["complete"] = rep.complete
+            schema_cls.model_validate_json(rep.text)
+            entry["passed"] = True
+            entry["preview"] = rep.text[:220]
+        except Exception as exc:
+            entry["elapsed_s"] = round(time.perf_counter() - t0, 3)
+            entry["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
+        results.append(entry)
+    return results
+
+
+def bench_vietnamese_story_and_consistency(prov: LocalOpenAIProvider, model: str) -> dict[str, Any]:
+    """Multi-turn consistency test: P03 Bible -> P06 Ch1 -> P07 Memory -> P06 Ch2."""
+    out: dict[str, Any] = {"model": model, "steps": {}}
+
+    # Step 1: Fixed Bible
+    p03_prompt = (
+        "Tạo Story Bible tiếng Việt cho truyện audio trinh thám ngắn gồm đúng 2 nhân vật chính: "
+        "(1) id='nv1', name='Minh An' (nữ phóng viên mang máy ghi âm Sony màu bạc, sợ độ cao), "
+        "(2) id='nv2', name='Ông Toàn' (người gác đèn hải đăng 62 tuổi, bị khập khiễng chân trái). "
+        "Bối cảnh: Đảo Hòn Sương, đêm bão tháng 11. Luật thế giới: không có sóng điện thoại trên đảo, phà chỉ chạy lúc 6 giờ sáng. "
+        "Trả đúng JSON schema."
+    )
+    t0 = time.perf_counter()
+    rep_bible = prov.generate(
+        model,
+        Request(task="P03", prompt=p03_prompt, max_tokens=1200, output_schema=STORY_SCHEMAS["P03"].model_json_schema()),
+    )
+    bible = STORY_SCHEMAS["P03"].model_validate_json(rep_bible.text)
+    out["steps"]["P03"] = {"ok": True, "s": round(time.perf_counter() - t0, 2), "outputs": rep_bible.outputs}
+
+    # Step 2: Chapter 1 (~500-700 Vietnamese words)
+    p06_ch1_prompt = (
+        f"Story Bible cố định:\n{bible.fixed.model_dump_json(ensure_ascii=False)}\n"
+        f"Trạng thái ban đầu:\n{bible.initial_state.model_dump_json(ensure_ascii=False)}\n\n"
+        "Viết Chương 1 (ordinal=1) dài khoảng 550-700 từ tiếng Việt văn phong truyện audio lôi cuốn, giàu không khí. "
+        "Yêu cầu bắt buộc: Minh An đến đảo Hòn Sương trong đêm bão, điện thoại mất sóng hoàn toàn, "
+        "cô bật máy ghi âm Sony màu bạc và gặp Ông Toàn bước khập khiễng chân trái ra mở cửa hải đăng. "
+        "Ông Toàn đưa cho cô một chiếc hộp sắt khóa bằng mật mã 4 chữ số. Trả đúng JSON schema."
+    )
+    t0 = time.perf_counter()
+    rep_ch1 = prov.generate(
+        model,
+        Request(task="P06", prompt=p06_ch1_prompt, max_tokens=2048, output_schema=STORY_SCHEMAS["P06"].model_json_schema()),
+    )
+    ch1 = STORY_SCHEMAS["P06"].model_validate_json(rep_ch1.text)
+    ch1_words = len(ch1.text.split())
+    out["steps"]["P06_ch1"] = {
+        "ok": True,
+        "s": round(time.perf_counter() - t0, 2),
+        "outputs": rep_ch1.outputs,
+        "word_count": ch1_words,
+        "text": ch1.text,
+        "summary": ch1.summary,
+    }
+
+    # Step 3: P07 Memory update
+    p07_prompt = (
+        f"Cập nhật Story Memory sau Chương 1.\n"
+        f"Tóm tắt Chương 1: {ch1.summary}\n"
+        f"Đề xuất delta: {json.dumps(ch1.proposed_state_delta, ensure_ascii=False)}\n"
+        f"Trích đoạn cuối Chương 1: {ch1.text[-600:]}\n"
+        "Trả đúng JSON schema."
+    )
+    t0 = time.perf_counter()
+    rep_mem = prov.generate(
+        model,
+        Request(task="P07", prompt=p07_prompt, max_tokens=1200, output_schema=STORY_SCHEMAS["P07"].model_json_schema()),
+    )
+    mem = STORY_SCHEMAS["P07"].model_validate_json(rep_mem.text)
+    out["steps"]["P07"] = {"ok": True, "s": round(time.perf_counter() - t0, 2), "outputs": rep_mem.outputs}
+
+    # Step 4: Chapter 2 using Bible + updated Memory + Ch1 tail (test consistency)
+    p06_ch2_prompt = (
+        f"Story Bible cố định:\n{bible.fixed.model_dump_json(ensure_ascii=False)}\n"
+        f"Trạng thái sau Chương 1:\n{mem.state.model_dump_json(ensure_ascii=False)}\n"
+        f"Đoạn cuối Chương 1:\n{ch1.text[-500:]}\n\n"
+        "Viết Chương 2 (ordinal=2) dài khoảng 550-700 từ tiếng Việt nối tiếp ngay sau Chương 1. "
+        "Yêu cầu kiểm tra nhất quán: Minh An leo cầu thang xoắn lên đỉnh hải đăng (nhưng cô sợ độ cao), "
+        "tìm manh mối mở chiếc hộp sắt 4 chữ số, không được dùng điện thoại gọi cứu hộ vì đảo không có sóng, "
+        "và giữ nguyên chi tiết Ông Toàn khập khiễng chân trái cùng máy ghi âm Sony màu bạc. Trả đúng JSON schema."
+    )
+    t0 = time.perf_counter()
+    rep_ch2 = prov.generate(
+        model,
+        Request(task="P06", prompt=p06_ch2_prompt, max_tokens=2048, output_schema=STORY_SCHEMAS["P06"].model_json_schema()),
+    )
+    ch2 = STORY_SCHEMAS["P06"].model_validate_json(rep_ch2.text)
+    ch2_words = len(ch2.text.split())
+    combined = (ch1.text + "\n" + ch2.text).lower()
+    checks = {
+        "minh_an_present": "minh an" in ch2.text.lower(),
+        "ong_toan_present": "toàn" in ch2.text.lower(),
+        "sony_recorder_kept": "ghi âm" in ch2.text.lower() or "sony" in ch2.text.lower(),
+        "fear_of_heights_kept": "độ cao" in ch2.text.lower() or "chóng mặt" in ch2.text.lower() or "run" in ch2.text.lower(),
+        "iron_box_kept": "hộp sắt" in ch2.text.lower() or "mật mã" in ch2.text.lower(),
+        "left_leg_limp_kept": "khập khiễng" in combined and ("chân trái" in combined or "chân" in ch2.text.lower()),
+        "no_phone_signal_respected": "không có sóng" in combined or "mất sóng" in combined,
+    }
+    out["steps"]["P06_ch2"] = {
+        "ok": True,
+        "s": round(time.perf_counter() - t0, 2),
+        "outputs": rep_ch2.outputs,
+        "word_count": ch2_words,
+        "text": ch2.text,
+        "summary": ch2.summary,
+    }
+    out["consistency_checks"] = checks
+    return out
+
+
+def bench_faults_and_gpu_lease(model: str) -> dict[str, Any]:
+    res: dict[str, Any] = {}
+    coord = GPUCoordinator()
+    prov = LocalOpenAIProvider(base_url=OLLAMA_V1, ollama_root_url=OLLAMA_ROOT, gpu_coordinator=coord, timeout=180.0)
+
+    # 1. Model unavailable
+    try:
+        prov.generate("asf-nonexistent-model:99b", Request(task="P01", prompt="Hello", max_tokens=32))
+        res["model_unavailable"] = {"passed": False, "detail": "unexpected success"}
+    except Fault as exc:
+        res["model_unavailable"] = {"passed": exc.code == "model_unavailable" and exc.status == 404, "code": exc.code, "status": exc.status, "msg": str(exc)}
+
+    # 2. Timeout + Recovery
+    short_prov = LocalOpenAIProvider(base_url=OLLAMA_V1, ollama_root_url=OLLAMA_ROOT, timeout=0.05)
+    try:
+        short_prov.generate(model, Request(task="P06", prompt="Viết bài luận dài 1000 từ về lịch sử đường sắt.", max_tokens=512))
+        res["timeout"] = {"passed": False, "detail": "did not time out"}
+    except Fault as exc:
+        res["timeout"] = {"passed": exc.code == "timeout" and exc.status == 504, "code": exc.code, "status": exc.status}
+
+    rec = prov.recover(model)
+    res["recovery_after_timeout"] = {"recovered": rec["recovered"], "unloaded": rec["unloaded"]}
+
+    # 3. GPU Lease handoff with Agent C GPUCoordinator (real Ollama load -> tts_f5 acquire triggers real unload)
+    rep = prov.generate(model, Request(task="P01", prompt="Trả lời đúng 1 câu tiếng Việt: Xin chào.", max_tokens=32))
+    vram_loaded = sample_gpu_ram().get("vram_used_mib")
+    t0 = time.perf_counter()
+    with coord.acquire("tts_f5"):
+        handoff_s = round(time.perf_counter() - t0, 3)
+        time.sleep(0.5)
+        vram_for_tts = sample_gpu_ram().get("vram_used_mib")
+        ps_for_tts = query_ollama_ps()
+    res["gpu_lease_handoff"] = {
+        "llm_reply_ok": bool(rep.text.strip()),
+        "vram_while_llm_mib": vram_loaded,
+        "handoff_unload_s": handoff_s,
+        "vram_when_tts_acquired_mib": vram_for_tts,
+        "ollama_ps_when_tts_acquired": len(ps_for_tts),
+    }
+    return res
+
+
+def main() -> None:
+    models = sys.argv[1:] if len(sys.argv) > 1 else ["qwen2.5:7b-instruct-q4_K_M", "gemma3:4b"]
+    report: dict[str, Any] = {
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "baseline_hw": sample_gpu_ram(),
+        "models": {},
+    }
+
+    for model in models:
+        print(f"=== BENCHMARKING {model} ===", flush=True)
+        prov = LocalOpenAIProvider(base_url=OLLAMA_V1, ollama_root_url=OLLAMA_ROOT, timeout=240.0)
+        m_res: dict[str, Any] = {}
+
+        # Context sweep: 4K, 8K, 16K
+        # Base paragraph ~95 tokens -> ~28 repeats (~2.7K tok), ~60 repeats (~5.8K tok), ~125 repeats (~12K tok)
+        m_res["context_sweep"] = []
+        for ctx, reps in [(4096, 24), (8192, 56), (16384, 115)]:
+            print(f"  [ctx={ctx}] running...", flush=True)
+            c_res = bench_stream_context(model, ctx, reps, max_tokens=256)
+            m_res["context_sweep"].append(c_res)
+            print(
+                f"    prompt={c_res['prompt_tokens']}tok, out={c_res['output_tokens']}tok, "
+                f"TTFT={c_res['ttft_s']}s, gen={c_res['gen_tok_s']} tok/s, "
+                f"GPU={c_res['gpu_offload_pct']}% ({c_res['ollama_vram_mib']}/{c_res['ollama_size_mib']} MiB), "
+                f"err={c_res['error']}",
+                flush=True,
+            )
+
+        # Unload test
+        print("  [unload] measuring...", flush=True)
+        m_res["unload"] = unload_and_measure(prov, model)
+        print(f"    unload={m_res['unload']}", flush=True)
+
+        # JSON Schema compliance (P01, P03, P06, P07)
+        print("  [json_schema] P01/P03/P06/P07...", flush=True)
+        m_res["json_schemas"] = bench_json_schemas(prov, model)
+        for s in m_res["json_schemas"]:
+            print(f"    {s['task']}: passed={s['passed']} ({s['elapsed_s']}s) err={s['error']}", flush=True)
+
+        # Vietnamese story + multi-turn consistency
+        print("  [story_consistency] P03 -> Ch1 -> P07 -> Ch2...", flush=True)
+        try:
+            m_res["story_consistency"] = bench_vietnamese_story_and_consistency(prov, model)
+            print(f"    consistency={m_res['story_consistency']['consistency_checks']}", flush=True)
+        except Exception as exc:
+            m_res["story_consistency"] = {"error": f"{type(exc).__name__}: {exc}"}
+            print(f"    story_consistency ERROR: {exc}", flush=True)
+
+        # Unload before next model
+        m_res["post_unload"] = unload_and_measure(prov, model)
+        report["models"][model] = m_res
+
+    # Real fault & GPU lease verification on primary model
+    print("=== FAULTS & GPU LEASE ===", flush=True)
+    report["faults_and_gpu_lease"] = bench_faults_and_gpu_lease(models[0])
+    print(json.dumps(report["faults_and_gpu_lease"], ensure_ascii=False, indent=2), flush=True)
+
+    out_path = REPO_ROOT / ".runtime" / "bench_local_llm.json"
+    out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"SAVED: {out_path}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

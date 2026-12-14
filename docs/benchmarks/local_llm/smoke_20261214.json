@@ -1,0 +1,13 @@
+{
+  "runtime": "Ollama 0.40.22",
+  "model": "gemma3:4b",
+  "cloud_disabled": true,
+  "cloud_source": "env",
+  "proxy_http_https": "closed_loopback_port",
+  "os_network_isolation_verified": false,
+  "runs": [
+    {"task":"greeting", "inputs":23, "outputs":5, "seconds":7.38, "matched":false, "evicted":true},
+    {"task":"repeat_greeting", "inputs":29, "outputs":3, "seconds":7.23, "matched":true, "evicted":true},
+    {"task":"P06_forced_length", "inputs":26, "outputs":16, "seconds":10.98, "rejected":true, "evicted":true}
+  ]
+}

@@ -12,6 +12,7 @@ from ..core.execution_contract import (
 )
 from ..db import transaction
 from .contracts import Fault, Model, Provider, Route
+from .zero_billing_policy import assert_no_paid_fallback
 from .providers import PROVIDERS
 from .vault import WindowsVault
 from .accounting import balance
@@ -170,6 +171,7 @@ class Registry:
             if r.fallback_model:
                 second = model(q, r.fallback_model)
                 fallback_mode = infer_connection_mode(second["provider"])
+                assert_no_paid_fallback(primary["provider"], second["provider"])
                 if (
                     not r.allow_fallback
                     or primary["id"] == second["id"]
