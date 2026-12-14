@@ -1,0 +1,18 @@
+# Antigravity File Ownership & Protected Paths (V1.2 Story Quality)
+
+**Rule:** Antigravity operates strictly inside isolated namespaces (`backend/app/story/quality_ext/`, `tests/antigravity/`, `docs/antigravity/`). Zero modifications to Codex-owned or Protected Core files without an approved Change Request.
+
+| Path / Pattern | Existing Owner | Proposed Antigravity Owner | Allowed Operations | Read-Only Status | Dependencies | CR Required? |
+|---|---|---|---|---|---|---|
+| `backend/app/ai/*`, `backend/app/core/*`, `backend/app/db.py`, `backend/app/queue.py`, `backend/app/script_queue.py`, `backend/app/script_api.py`, `backend/app/api.py`, `backend/app/worker.py` | Codex Lead / A / D | None (Protected Core) | Read-only | **STRICT READ-ONLY** | None | **YES** |
+| `backend/app/story/{api,binding,catalog,context,execution,gates,genre_rules,live,live_execution,live_review,local,local_execution,pipeline,production,quality,review,route,schemas,script_export,similarity,simulation,storage,validators,writing_contract}.*` | Codex Lead / B / C | None (Shared Story Core) | Read-only import/adapt | **STRICT READ-ONLY** | `quality_ext/*` imports | **YES** |
+| `backend/app/audio/*`, `backend/app/tts/*`, `backend/app/subtitles/*` | V1.1 Preserved | None (OUT OF SCOPE) | Forbidden | **FORBIDDEN** | None | N/A |
+| `frontend/*`, `.github/*`, `*.bat`, `alembic*`, `docs/PROJECT_STATUS.md`, `docs/REMAINING_TASKS.md`, `docs/FINDINGS_REGISTER.md`, `docs/FILE_OWNERSHIP.md` | Codex Lead / D / E | None | Read-only | **STRICT READ-ONLY** | None | **YES** |
+| `backend/app/story/quality_ext/__init__.py`, `contracts.py` | New | **Q0 (Lead)** | Create/Edit | Writable by Q0 | `story/genre_rules.py`, `story/validators.py` | No |
+| `backend/app/story/quality_ext/genre_rules_ext.py`, `quality_ext/data/*`, `tests/antigravity/test_q1_genre_rules_ext.py`, `docs/antigravity/GENRE_RULE_CATALOG.md`, `docs/antigravity/Q1_GENRE_RULE_REPORT.md` | New | **Q1** | Create/Edit | Writable by Q1 | `contracts.py`, `story/genre_rules.py` | No |
+| `backend/app/story/quality_ext/creative_design.py`, `tests/antigravity/test_q2_creative_design.py`, `docs/antigravity/Q2_CREATIVE_DESIGN_REPORT.md` | New | **Q2** | Create/Edit | Writable by Q2 | `contracts.py`, `story/schemas.py`, `story/similarity.py` | No |
+| `backend/app/story/quality_ext/structured_memory.py`, `tests/antigravity/test_q3_structured_memory.py`, `docs/antigravity/Q3_STORY_MEMORY_REPORT.md` | New | **Q3** | Create/Edit | Writable by Q3 | `contracts.py`, `story/schemas.py`, `story/context.py` | No |
+| `backend/app/story/quality_ext/writing_style.py`, `tests/antigravity/test_q4_writing_style.py`, `docs/antigravity/Q4_WRITING_STYLE_REPORT.md` | New | **Q4** | Create/Edit | Writable by Q4 | `contracts.py`, `story/writing_contract.py` | No |
+| `backend/app/story/quality_ext/quality_calibration.py`, `golden_dataset.py`, `tests/antigravity/test_q5_quality_calibration.py`, `docs/antigravity/REAL_STORY_ROOT_CAUSE_REPORT.md`, `docs/antigravity/Q5_QUALITY_CALIBRATION_REPORT.md` | New | **Q5** | Create/Edit | Writable by Q5 | `contracts.py`, `story/validators.py`, `story/schemas.py` | No |
+| `tests/antigravity/fixtures_vn.py`, `tests/antigravity/test_q6_*.py`, `docs/antigravity/Q6_INDEPENDENT_QA_REPORT.md` | New | **Q6** | Create/Edit (NO production code edits) | Writable by Q6 | All `quality_ext/*` + Codex `story/*` | No |
+| `docs/antigravity/{ANTIGRAVITY_EXECUTION_PLAN,CODEX_COMPATIBILITY_CONTRACT,FILE_OWNERSHIP,SUBAGENT_TASK_BOARD,CHANGE_REQUESTS,COMPATIBILITY_REPORT,FINAL_HANDOFF_TO_CODEX}.md`, `tests/antigravity/test_q0_contracts.py` | New | **Q0 (Lead)** | Create/Edit | Writable by Q0 | All | No |
