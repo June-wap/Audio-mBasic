@@ -47,6 +47,11 @@ prefix = "/api/v1"
 session, csrf = secrets.token_hex(32), secrets.token_hex(32)
 
 
+def session_cookie(request: Request) -> str:
+    # Cookies are scoped to a host, so local instances need distinct names.
+    return f"asf_script_{request.url.port or 80}"
+
+
 def error(status, code, message):
     return JSONResponse(dict(code=code, message=message), status_code=status)
 
@@ -74,7 +79,7 @@ async def guard(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         if (
             request.url.path != prefix + "/session"
-            and request.cookies.get("asf") != session
+            and request.cookies.get(session_cookie(request)) != session
         ):
             return error(401, "session", "Phiên hết hạn, hãy tải lại trang")
         if request.method != "GET" and (
@@ -112,8 +117,8 @@ def _safe_account_status():
 
 
 @app.get(prefix + "/session")
-def bootstrap(response: Response):
-    response.set_cookie("asf", session, httponly=True, samesite="strict")
+def bootstrap(request: Request, response: Response):
+    response.set_cookie(session_cookie(request), session, httponly=True, samesite="strict")
     return dict(
         csrf=csrf,
         genres=list(catalog.RULES),

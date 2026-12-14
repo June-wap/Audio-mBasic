@@ -165,3 +165,10 @@ def test_same_story_inflight(monkeypatch):
     monkeypatch.setattr(local, "_advance", entered)
     assert local.advance("mock-id", "cursor") == "MOCK"
     assert local.advance("mock-id", "cursor") == "MOCK"
+
+
+def test_legacy_cookie_does_not_replace_script_session(client):
+    client.cookies.set("asf", "legacy-session")
+    assert client.get("system/gemini").status_code == 200
+    client.cookies.delete("asf_script_80")
+    assert client.get("system/gemini").status_code == 401

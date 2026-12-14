@@ -1,3 +1,7 @@
+## V1.2 · Phiên cục bộ
+
+Tải lại V1.2 tại 127.0.0.1:8766 sau khi backend khởi động lại. Sử dụng hồ sơ Gemini đã xác minh trước benchmark.
+
 ## V1.2 · Gemini auth key
 
 Tải lại cổng 8766 sau khi dịch vụ đã khởi động lại. Chỉ lưu khóa mới trực tiếp qua ứng dụng. Chờ FREE_TIER_VERIFIED trước khi tạo truyện.

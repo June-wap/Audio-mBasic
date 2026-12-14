@@ -1,3 +1,7 @@
+## V1.2 · Phiên cục bộ
+
+Đặt tên cookie phiên SCRIPT ONLY theo cổng để phiên V1.1 không ghi đè.
+
 ## V1.2 · Gemini auth key
 
 Dùng chung bộ kiểm tra định dạng khóa Gemini khi lưu vào Vault và trước request.

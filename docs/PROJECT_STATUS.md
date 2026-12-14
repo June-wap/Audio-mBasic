@@ -1,3 +1,7 @@
+## V1.2 · Phiên cục bộ
+
+V1.2 chạy trên cổng 8766 với phiên riêng. Hồ sơ Gemini chưa lưu.
+
 ## V1.2 · Gemini auth key
 
 V1.2 chạy cục bộ tại cổng 8766. Hỗ trợ định dạng auth key có tiền tố AQ. Hồ sơ vẫn NOT_CONFIGURED.

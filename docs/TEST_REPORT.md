@@ -1,3 +1,7 @@
+## V1.2 · Phiên cục bộ
+
+Build đạt. 32 test có mục tiêu đạt, gồm Playwright. Tái hiện HTTP 401 khi hai bản dùng cùng cookie. Sau sửa, gọi /session ở 8765 rồi đọc Gemini ở 8766 bằng cùng cookie jar nhận HTTP 200. Chưa có request Gemini LIVE.
+
 ## V1.2 · Gemini auth key
 
 Build và 31 test có mục tiêu đạt, gồm Playwright và auth key giả qua Vault/MockTransport. Hồi quy đầy đủ 516 ca thuộc mốc trước bản vá. Chưa gửi request LIVE.
