@@ -116,6 +116,7 @@ def test_p3_no_paid_api_fallback_on_account_quota_exhausted():
         json.dumps(
             {
                 "access_token": "acct-token-123",
+                "scope": "chatgpt.tokens.use.direct",
                 "refresh_token": "ref-123",
                 "expires_at": time.time() + 3600,
             }
