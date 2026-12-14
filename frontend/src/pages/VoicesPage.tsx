@@ -13,9 +13,15 @@ import {
 
 const PROVIDERS = [
   { id: "mock_tts", label: "MockTTSProvider (MOCK cục bộ · 0 USD)", defaultModel: "mock-vi-v1" },
+  { id: "local_piper", label: "Piper TTS (Local CPU ONNX · 0 USD · 0 VRAM)", defaultModel: "vi_VN-vais1000-medium.onnx" },
+  { id: "local_f5tts", label: "F5-TTS Vietnamese (Local CUDA GPU · 0 USD)", defaultModel: "f5-tts-vi-vivoice" },
   { id: "openai", label: "OpenAI TTS (LIVE · cần khóa)", defaultModel: "gpt-4o-mini-tts" },
   { id: "google_cloud", label: "Google Cloud TTS (LIVE · cần khóa)", defaultModel: "vi-VN-Neural2" },
 ];
+
+function isLocalTTSProvider(provider: string): boolean {
+  return provider === "local_piper" || provider === "local_f5tts" || provider === "local";
+}
 
 export function VoicesPage({
   onNotify,
@@ -28,6 +34,17 @@ export function VoicesPage({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [previewSampleText, setPreviewSampleText] = useState(
+    "Xin chào, đây là giọng đọc mẫu AI Story Factory.",
+  );
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewLabel, setPreviewLabel] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   async function reload() {
     setLoading(true);
@@ -108,8 +125,26 @@ export function VoicesPage({
       <PageHeader
         eyebrow="E12 · TTS PROVIDER & VOICE MANAGER"
         title="Giọng đọc & TTS"
-        description="Quản lý Voice Profile cố định cho từng truyện. Hỗ trợ MockTTSProvider (0 USD), OpenAI TTS và Google Cloud TTS."
+        description="Quản lý Voice Profile cố định cho từng truyện. Hỗ trợ Local TTS tiếng Việt không phí API (Piper CPU ONNX, F5-TTS GPU), MockTTSProvider (0 USD), OpenAI TTS và Google Cloud TTS."
       />
+
+      <div className="asf-card asf-card-pad mb-4 flex flex-wrap items-end gap-3">
+        <label className="flex-1 min-w-[240px]">
+          Câu thoại nghe thử giọng đọc (áp dụng cho MOCK &amp; Local Piper/F5-TTS · 0 USD)
+          <input
+            value={previewSampleText}
+            maxLength={300}
+            onChange={(e) => setPreviewSampleText(e.target.value)}
+            placeholder="Nhập câu tiếng Việt để nghe thử..."
+          />
+        </label>
+        {previewUrl && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-[var(--text-muted)]">{previewLabel}</span>
+            <audio controls src={previewUrl} aria-label="Trình phát nghe thử giọng đọc" className="h-9" />
+          </div>
+        )}
+      </div>
 
       {error && <ErrorState message={error} onRetry={() => void reload()} />}
 
@@ -138,7 +173,16 @@ export function VoicesPage({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <strong>{v.name}</strong>
-                        <ModeIndicator simulation={v.simulation} />
+                        <ModeIndicator
+                          simulation={v.simulation}
+                          mode={
+                            v.simulation
+                              ? "MOCK"
+                              : isLocalTTSProvider(v.provider)
+                                ? "LOCAL"
+                                : "LIVE"
+                          }
+                        />
                       </div>
                       <div className="text-xs text-[var(--text-muted)] mt-1">
                         {v.provider} · {v.model} · <code>{v.voice_id}</code> · {v.language} · x
@@ -152,11 +196,13 @@ export function VoicesPage({
                       <button
                         type="button"
                         className="btn btn-outline btn-sm"
-                        disabled={!v.simulation || busy}
+                        disabled={(!v.simulation && !isLocalTTSProvider(v.provider)) || busy}
                         title={
                           v.simulation
                             ? "Nghe thử giọng MOCK miễn phí (0 USD)"
-                            : "Nghe thử LIVE yêu cầu xác nhận chi phí riêng, chưa kích hoạt tự động"
+                            : isLocalTTSProvider(v.provider)
+                              ? "Nghe thử giọng Local TTS miễn phí (0 USD)"
+                              : "Nghe thử LIVE yêu cầu xác nhận chi phí riêng, chưa kích hoạt tự động"
                         }
                         onClick={async () => {
                           try {
@@ -167,21 +213,29 @@ export function VoicesPage({
                                 "Content-Type": "application/json",
                                 "X-CSRF": getCsrfToken(),
                               },
-                              body: JSON.stringify({ text: "Xin chào, đây là giọng đọc mẫu AI Story Factory." }),
+                              body: JSON.stringify({
+                                text:
+                                  previewSampleText.trim() ||
+                                  "Xin chào, đây là giọng đọc mẫu AI Story Factory.",
+                              }),
                             });
                             if (!res.ok) throw new Error(`HTTP ${res.status}`);
                             const blob = await res.blob();
+                            if (previewUrl) URL.revokeObjectURL(previewUrl);
                             const url = URL.createObjectURL(blob);
-                            const audio = new Audio(url);
-                            audio.onended = () => URL.revokeObjectURL(url);
-                            await audio.play();
+                            setPreviewUrl(url);
+                            setPreviewLabel(`Đang phát: ${v.name}`);
                           } catch (err) {
                             setError(String(err));
                           }
                         }}
                       >
                         <Volume2 className="w-3.5 h-3.5" />
-                        {v.simulation ? "Nghe thử (MOCK)" : "Nghe thử (LIVE bị khóa)"}
+                        {v.simulation
+                          ? "Nghe thử (MOCK)"
+                          : isLocalTTSProvider(v.provider)
+                            ? "Nghe thử (Local · 0 USD)"
+                            : "Nghe thử (LIVE bị khóa)"}
                       </button>
                       <button
                         type="button"

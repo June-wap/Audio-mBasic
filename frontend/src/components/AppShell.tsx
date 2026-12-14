@@ -10,6 +10,7 @@ import {
   CalendarClock,
   SlidersHorizontal,
   FileCode2,
+  Laptop,
   Cpu,
   Mic,
   Wallet,
@@ -51,6 +52,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { id: "genres", label: "Thể loại & Chủ đề", icon: SlidersHorizontal },
       { id: "prompts", label: "Thư viện Prompt", icon: FileCode2 },
+      { id: "account-local", label: "Tài khoản & Local AI", icon: Laptop },
       { id: "providers", label: "Nhà cung cấp AI", icon: Cpu },
       { id: "voices", label: "Giọng đọc & TTS", icon: Mic },
     ],
@@ -79,6 +81,7 @@ export function AppShell({
   onNavigate,
   backendReady,
   simulationMode,
+  zeroApiCostMode = true,
   runningJobsCount,
   todayCostMicroUsd,
   alertCount,
@@ -90,6 +93,7 @@ export function AppShell({
   onNavigate: (next: NavPageId) => void;
   backendReady: boolean;
   simulationMode: boolean;
+  zeroApiCostMode?: boolean;
   runningJobsCount: number;
   todayCostMicroUsd: number;
   alertCount: number;
@@ -246,6 +250,15 @@ export function AppShell({
             >
               {simulationMode ? "MOCK" : "LIVE"}
             </span>
+
+            {zeroApiCostMode && (
+              <span
+                className="badge badge-success hidden md:inline-flex"
+                title="Chế độ không phát sinh phí API đang bật — khóa tự fallback trả phí"
+              >
+                $0 API
+              </span>
+            )}
 
             <span className="badge hidden sm:inline-flex" title="Số tác vụ đang chạy">
               Đang chạy: {runningJobsCount}

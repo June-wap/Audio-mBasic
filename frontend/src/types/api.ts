@@ -1,4 +1,4 @@
-export type ExecutionMode = "MOCK" | "LIVE";
+export type ExecutionMode = "MOCK" | "LIVE" | "LOCAL" | "ACCOUNT";
 
 export type JobStatus =
   | "QUEUED"
@@ -346,6 +346,7 @@ export type NavPageId =
   | "scheduler"
   | "genres"
   | "prompts"
+  | "account-local"
   | "providers"
   | "voices"
   | "costs"

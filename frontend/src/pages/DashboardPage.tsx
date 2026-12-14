@@ -12,7 +12,10 @@ import {
   Sparkles,
   CalendarClock,
   Activity,
+  Cpu,
 } from "lucide-react";
+import { fetchSystemResources } from "../services/v12Api";
+import type { SystemResourcesSnapshot } from "../types/v12";
 import type {
   AIProviderConfig,
   AIUsageRow,
@@ -60,6 +63,7 @@ export function DashboardPage({
     nextRunAt: number | null;
     nextName: string | null;
   }>({ activeCount: 0, nextRunAt: null, nextName: null });
+  const [resources, setResources] = useState<SystemResourcesSnapshot | null>(null);
 
   useEffect(() => {
     if (!backendReady) return;
@@ -73,9 +77,11 @@ export function DashboardPage({
       apiRequest<{
         schedules: { name: string; status: string; next_run_at: number | null }[];
       }>("/automation/schedules").catch(() => ({ schedules: [] })),
-    ]).then(([d, s]) => {
+      fetchSystemResources(),
+    ]).then(([d, s, resSnap]) => {
       if (cancelled) return;
       if (d) setDiag(d);
+      setResources(resSnap.ok ? resSnap.data : null);
       const active = (s?.schedules || []).filter((x) => x.status === "ACTIVE");
       const sorted = active
         .filter((x) => x.next_run_at)
@@ -295,6 +301,25 @@ export function DashboardPage({
             {diag?.database?.journal_mode?.toUpperCase() || "WAL"}) · Scheduler runtime:{" "}
             <strong>{diag?.scheduler?.running ? "Đang chạy" : "Tĩnh"}</strong>.
           </p>
+          <div className="mt-2 pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2 text-xs">
+            <span className="flex items-center gap-1 text-[var(--text-muted)]">
+              <Cpu className="w-3.5 h-3.5 text-[var(--accent)]" />
+              {resources
+                ? `CPU ${Math.round(resources.cpu_percent)}% · RAM ${Math.round(resources.ram_percent)}%${
+                    resources.gpu_available && resources.vram_percent !== null
+                      ? ` · VRAM ${Math.round(resources.vram_percent)}%`
+                      : ""
+                  }`
+                : "CPU / RAM / VRAM: Chờ API V1.2"}
+            </span>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => onNavigate("account-local")}
+            >
+              Tài khoản &amp; Local AI
+            </button>
+          </div>
         </div>
 
         <div className="asf-card asf-card-pad">

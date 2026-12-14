@@ -26,6 +26,7 @@ import { AudioStudioPage } from "./pages/AudioStudioPage";
 import { SchedulerPage } from "./pages/SchedulerPage";
 import { GenreManagerPage } from "./pages/GenreManagerPage";
 import { PromptLibraryPage } from "./pages/PromptLibraryPage";
+import { AccountLocalPage } from "./pages/AccountLocalPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
 import { VoicesPage } from "./pages/VoicesPage";
 import { CostBudgetPage } from "./pages/CostBudgetPage";
@@ -38,6 +39,7 @@ export function App() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [backendReady, setBackendReady] = useState(false);
   const [simulationMode, setSimulationMode] = useState(true);
+  const [zeroApiCostMode, setZeroApiCostMode] = useState(true);
   const [dirtyEditor, setDirtyEditor] = useState(false);
 
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -184,6 +186,7 @@ export function App() {
         onNavigate={navigate}
         backendReady={backendReady}
         simulationMode={simulationMode}
+        zeroApiCostMode={zeroApiCostMode}
         runningJobsCount={runningJobsCount}
         todayCostMicroUsd={todayCostMicroUsd}
         alertCount={alertCount}
@@ -277,7 +280,23 @@ export function App() {
 
         {page === "prompts" && <PromptLibraryPage onNotify={pushToast} />}
 
-        {page === "providers" && <ProvidersPage onNotify={pushToast} />}
+        {page === "account-local" && (
+          <AccountLocalPage
+            providers={providers}
+            backendReady={backendReady}
+            zeroApiCostMode={zeroApiCostMode}
+            onZeroApiCostChange={setZeroApiCostMode}
+            onNotify={pushToast}
+          />
+        )}
+
+        {page === "providers" && (
+          <ProvidersPage
+            onNotify={pushToast}
+            zeroApiCostMode={zeroApiCostMode}
+            onOpenAccountLocal={() => navigate("account-local")}
+          />
+        )}
 
         {page === "voices" && <VoicesPage onNotify={pushToast} />}
 
