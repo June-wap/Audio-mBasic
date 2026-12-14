@@ -124,7 +124,7 @@ def main():
         result["findings"], result["blocked"] = gates.chapter(data, number, review.model_dump(),
                                                             config.get("writing_contract"))
     except Fault as exc:
-        result.update(schema_valid=False, error=exc.code, blocked=True)
+        result.update(schema_valid=False if exc.code == "schema" else None, error=exc.code, blocked=True)
     finally:
         result.update(requests=requests, usage=executor.attempts, seconds=round(monotonic() - started, 2))
         with result_path.open("x", encoding="utf8") as out:

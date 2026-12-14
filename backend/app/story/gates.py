@@ -133,22 +133,33 @@ def chapter(data, number, check, contract=None):
                 findings.append(dict(chapter_id=i, type="audio_prose", severity="high",
                                      evidence=ext_f.evidence[:120],
                                      required_action="A02 " + (ext_f.revision_instruction or "Bỏ lời dẫn AI / ghi chú kỹ thuật.")))
+    context = data.get("CONTEXT-" + number)
+    verified_events = list(mechanical_findings(
+        ch.text, data["P04"], data["P03"], i, context.story_state if context else None
+    ))
     for f in check["issues"]:
         blocking = f["severity"] in validators.BLOCK
-        issue = dict(f, chapter_id=i, unverified=blocking and not evidence.anchored(f["evidence"], ch.text))
+        issue = dict(f, chapter_id=i)
         action = canonical(f["required_action"])
-        context = data.get("CONTEXT-" + number)
         if (blocking and not plan.thread_updates and context and re.search(r"giải (?:thích|đáp)|trả lời", action)
                 and any(canonical(thread) and canonical(thread) in action
                         for thread in context.story_state.open_threads)):
             # Flag likely premature demands for review. Keep the existing blocker.
             issue.update(unverified=True, verification_reason="unverified_premise_flag")
-        findings.append(issue)
+        deterministic = any(all(f.get(k) == v for k, v in candidate.items()) for candidate in verified_events)
+        findings.append(evidence.verify_finding(issue, ch.text, contract,
+                                                chapter_id=i, deterministic=deterministic))
     if not check["passed"] and not any(f["severity"] in validators.BLOCK for f in findings):
         findings.append(dict(chapter_id=i, severity="medium", type="logic",
                              evidence=check["reason"], required_action="Xác minh lý do P08 chưa đạt."))
     findings = evidence.distinct(findings, contract or {})
     for n, f in enumerate(findings):
+        if "verification_status" not in f:
+            direct = f["type"] == "audio_prose" and evidence.anchored(f["evidence"], ch.text) and (
+                re.match(r"^(?:#{1,6} |```|\[(?:AI|SFX|TTS)\])", f["evidence"])
+                or f["required_action"].startswith("A02 ")
+            )
+            f.update(evidence.verify_finding(f, ch.text, contract, chapter_id=i, deterministic=bool(direct)))
         f.update(id=f"{i}-{n}", rule_id=evidence.rule_id(f, contract or {}), preserve="Hồ sơ, dàn ý và phần không có lỗi",
                  dependencies=[p.ordinal for p in data["P04"].chapters[i:]])
     blocked = not check["passed"] or any(f["severity"] in validators.BLOCK for f in findings)
