@@ -77,6 +77,11 @@ class LocalExecution:
             ord_prop = schema.get("properties", {}).get("ordinal")
             if isinstance(ord_prop, dict):
                 ord_prop["enum"] = [args[0].chapter_outline.ordinal]
+        elif task == "P07":
+            tl_prop = schema.get("properties", {}).get("state", {}).get("properties", {}).get("timeline")
+            if isinstance(tl_prop, dict):
+                tl_prop["minItems"] = args[3].ordinal
+                tl_prop["maxItems"] = args[3].ordinal
         prompt += instructions(task, self.duration)
         prefix = ""
         prior_text = ""
@@ -144,6 +149,8 @@ class LocalExecution:
                             schema_hint = f"Phần mở đầu đã có {wc} từ. Hãy viết TIẾP phần còn lại của chương (thêm khoảng {need} từ, nhiều lời thoại và chi tiết hành động, kết thúc bằng dấu câu, KHÔNG lặp lại phần đầu)."
                         else:
                             schema_hint = f"Lần trước trường text mới có {wc} từ (yêu cầu 850–1150 từ tiếng Việt, kết thúc bằng dấu câu). Hãy viết đầy đủ chi tiết, lời thoại và cảnh để đạt đủ 850–1150 từ."
+                    elif task == "P07":
+                        schema_hint = f"Lần trước timeline có {len(value.state.timeline)} mốc (bắt buộc đúng {args[3].ordinal} mốc) hoặc evidence trong changes chưa copy nguyên văn từ accepted_chapter.text."
                     else:
                         schema_hint = "Lần trước sai ràng buộc trạng thái (kiểm tra ID nhân vật, world_rules giống hệt, timeline/revealed đúng quy tắc)."
                     continue
