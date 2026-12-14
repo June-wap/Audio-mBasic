@@ -29,6 +29,15 @@ def _prefix(partial, ordinal):
     return text[:ends[-1].end()] if ends else ""
 
 
+def _last_sentence(text: str, max_words: int = 1180) -> str:
+    """Return text truncated at the last complete sentence within max_words."""
+    words = text.split()
+    if len(words) > max_words:
+        text = " ".join(words[:max_words])
+    ends = list(re.finditer(r'[.!?…][”’"\']?(?=\s|$)', text))
+    return text[: ends[-1].end()].strip() if ends else ""
+
+
 def _snap_evidence(evidence: str, chapter_text: str) -> str:
     """Snap near-verbatim 4B quotes to their exact substring in chapter_text when >=3 consecutive words match."""
     if not evidence or evidence in chapter_text:
@@ -167,7 +176,9 @@ class LocalExecution:
                 raise Fault("incomplete", "Chương viết tiếp không khớp phần đầu.", 502)
             if prior_text and len(value.text.split()) < 800 and not value.text.startswith(prior_text):
                 combined = prior_text + "\n\n" + value.text.strip()
-                if len(combined.split()) <= 1200:
+                if len(combined.split()) > 1200:
+                    combined = _last_sentence(combined, 1180)
+                if 800 <= len(combined.split()) <= 1200:
                     value = value.model_copy(update={"text": combined})
             if task == "P04" and getattr(self.provider, "transport", None) is None and args and args[0] is not None:
                 known = set(args[0].initial_state.known_facts)
@@ -208,10 +219,14 @@ class LocalExecution:
                     outputs += reply.outputs
                     if task in ("P06", "P10"):
                         wc = len(value.text.split())
-                        if task == "P06" and wc < 800 and re.search(r'[.!?…][”’"]?\s*$', value.text):
-                            prior_text = value.text.strip()
-                            need = max(450, 950 - wc)
-                            schema_hint = f"Phần mở đầu đã có {wc} từ. Hãy viết TIẾP phần còn lại của chương (thêm khoảng {need} từ, nhiều lời thoại và chi tiết hành động, kết thúc bằng dấu câu, KHÔNG lặp lại phần đầu)."
+                        if task == "P06" and wc < 800:
+                            sent = _last_sentence(value.text, 780)
+                            if sent:
+                                prior_text = sent
+                                need = max(450, 950 - len(sent.split()))
+                                schema_hint = f"Phần mở đầu đã có {len(sent.split())} từ. Hãy viết TIẾP phần còn lại của chương (thêm khoảng {need} từ, nhiều lời thoại và chi tiết hành động, kết thúc bằng dấu câu, KHÔNG lặp lại phần đầu)."
+                            else:
+                                schema_hint = f"Lần trước trường text mới có {wc} từ (yêu cầu 850–1150 từ tiếng Việt, kết thúc bằng dấu câu). Hãy viết đầy đủ chi tiết, lời thoại và cảnh để đạt đủ 850–1150 từ."
                         else:
                             schema_hint = f"Lần trước trường text mới có {wc} từ (yêu cầu 850–1150 từ tiếng Việt, kết thúc bằng dấu câu). Hãy viết đầy đủ chi tiết, lời thoại và cảnh để đạt đủ 850–1150 từ."
                     elif task == "P07":
