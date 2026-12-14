@@ -146,3 +146,6 @@ Gemma mặc định, Qwen tùy chọn. Chỉ chấp nhận Ollama tắt Cloud v�
 
 ### Agent D · P2 và GPU · 14/12/2026
 Pytest provider và contract 24/24 (MOCK, gồm 7 chương, 84 bị chặn, 85 đạt và khóa GPU qua process), Playwright 6/6 trong 110,25 s. Build đạt. Không thay ngưỡng QC.
+
+### Agent D · Đồng bộ d8b28d6 · 14/12/2026
+Đã giải quyết xung đột local_llm.py với policy Agent C. 76/76 test provider, policy, gateway và contract đạt. Thử thật Gemma P06 bị cắt ở 16 token đã bị từ chối và unload thành công. P3 vẫn chờ tích hợp route.

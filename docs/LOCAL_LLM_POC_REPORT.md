@@ -157,3 +157,7 @@ Ollama 0.40.22 chạy riêng với Cloud tắt bằng env và HTTP(S) proxy tr�
 - Agent C cần nối LocalExecution vào route LOCAL duy nhất, tách khỏi MOCK/LIVE, gọi P09 trước duyệt và giữ giới hạn hai vòng P10. Khi hợp nhất d8b28d6 cần giữ policy cấm fallback của Agent C cùng kiểm tra phía server và digest của D. Test discovery cũ chỉ giả lập /v1/models cần chuyển sang /api/status và /api/tags.
 - GPUCoordinator(lease_path=...) phải dùng cùng một đường dẫn tuyệt đối trong runtime của dự án cho mọi worker. Mỗi tiến trình cần đăng ký hook thu hồi của cả hai slot. Thiếu hook khi đổi slot hoặc /api/ps lỗi sẽ chặn. Cấu hình không truyền đường dẫn vẫn chỉ khóa trong tiến trình. Đã thử bằng hai tiến trình Windows, chưa thử với F5 thật.
 - Pytest provider và contract 24/24, Playwright 6/6, npm run build đạt. Chưa chạy truyện thật 30 phút vì Agent C chưa nối route. Chưa có điểm QC thật, đánh giá người đọc, số liệu toàn tuyến hoặc batch 5/10/20. Không công bố năng suất.
+
+## 11. Đồng bộ với Agent C · 14/12/2026
+
+Đã tích hợp commit d8b28d6 của Agent C trên nhánh D và xử lý xung đột provider nêu ở mục 10. Giữ policy cấm fallback trong registry, mã lỗi cloud_model_forbidden, kiểm tra Cloud và digest trước khi gọi model. Kiểm thử policy, gateway, provider và contract đạt 76/76. Trên Gemma thật, ép P06 dừng ở 16 token đã nhận TruncatedOutput sau 10,98 giây và xác minh unload. Xem [số đo](benchmarks/local_llm/smoke_20261214.json). Việc nối route, kiểm tra khi ngắt mạng hoàn toàn và benchmark P3 vẫn còn mở.

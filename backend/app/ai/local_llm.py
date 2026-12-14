@@ -21,6 +21,7 @@ import httpx
 
 from .contracts import Fault, Reply, Request
 from .providers import BaseLLMProvider
+from .zero_billing_policy import is_cloud_model
 
 if TYPE_CHECKING:
     from ..core.gpu_coordinator import GPUCoordinator
@@ -242,6 +243,8 @@ class LocalOpenAIProvider(BaseLLMProvider):
             raise Fault("invalid_response", "Metadata Ollama không hợp lệ.", 502) from None
 
     def _verify_model(self, name: str) -> None:
+        if is_cloud_model(name):
+            raise Fault("cloud_model_forbidden", "Không cho phép model Cloud.", 403)
         if name not in LOCAL_DIGESTS:
             raise Fault("local_endpoint", "Model chưa được phê duyệt.", 400)
         if name not in self.models():

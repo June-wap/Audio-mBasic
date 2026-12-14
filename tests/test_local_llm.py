@@ -246,8 +246,9 @@ def test_local_mode_blocks_ollama_cloud_models():
     assert prov.models() == list(LOCAL_DIGESTS)
     with pytest.raises(Fault) as exc:
         prov.generate("glm-5.3-flash:cloud", Request(task="P01", prompt="Hi", max_tokens=32))
-    assert exc.value.code == "local_endpoint"
-    assert exc.value.status == 400
+    assert exc.value.code == "cloud_model_forbidden"
+    assert exc.value.status == 403
+
 
 @pytest.mark.parametrize("disabled", [False, None, 1, "true"])
 def test_cloud_proof_required_before_prompt_or_unload(disabled):

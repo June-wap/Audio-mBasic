@@ -134,3 +134,6 @@ Gemma mặc định, Qwen tùy chọn. Chỉ chấp nhận Ollama tắt Cloud v�
 
 ### Agent D · P2 và GPU · 14/12/2026
 Agent C xem mục 10 LOCAL_LLM_POC_REPORT.md. Nối LocalExecution, P09 và hooks GPU hai chiều với cùng lease_path. Giữ chặn Paid API và kiểm tra Cloud/digest khi hợp nhất d8b28d6.
+
+### Agent D · Đồng bộ d8b28d6 · 14/12/2026
+Đã giải quyết xung đột local_llm.py với policy Agent C. 76/76 test provider, policy, gateway và contract đạt. Thử thật Gemma P06 bị cắt ở 16 token đã bị từ chối và unload thành công. P3 vẫn chờ tích hợp route.
