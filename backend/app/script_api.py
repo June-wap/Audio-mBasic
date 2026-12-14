@@ -1,5 +1,11 @@
 """Production entrypoint for V1.2. Deliberately mounts only script operations."""
 import secrets
+from contextlib import asynccontextmanager
+from threading import Event, Thread
+from uuid import uuid4
+from fastapi.exceptions import RequestValidationError
+from .ai import free_profile
+from .story import production, schemas
 from time import time
 from typing import Literal, Optional
 from fastapi import FastAPI, Request, Response, Header
@@ -13,7 +19,30 @@ from .core.gpu_coordinator import GPUBusyError, GPUUnloadError, GPUFencingError
 from .db import DATA, ROOT, transaction
 from .story import local, catalog, route
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(app):
+    stop = Event()
+
+    def worker():
+        owner = uuid4().hex
+        while not stop.is_set():
+            try:
+                if not script_queue.run_once(owner):
+                    stop.wait(1)
+            except Exception:
+                # Do not log request content or provider credentials.
+                stop.wait(5)
+
+    thread = Thread(target=worker, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=2)
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 prefix = "/api/v1"
 session, csrf = secrets.token_hex(32), secrets.token_hex(32)
 
@@ -97,7 +126,49 @@ def bootstrap(response: Response):
     )
 
 
-class Create(Input):
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+    return error(422, "validation", "Dữ liệu không đúng cấu trúc. Kiểm tra trường và kiểu dữ liệu.")
+
+
+@app.get(prefix + "/system/gemini")
+def gemini_status():
+    return free_profile.status()
+
+
+@app.post(prefix + "/system/gemini")
+def save_gemini(data: free_profile.Settings):
+    return free_profile.save(data)
+
+
+@app.delete(prefix + "/system/gemini")
+def revoke_gemini():
+    return free_profile.revoke()
+
+
+@app.get(prefix + "/system/rules")
+def rule_catalog():
+    from .story.genre_rules import catalog
+    return catalog()
+
+
+@app.post(prefix + "/system/contract")
+def preview(data: production.Selection):
+    return data.contract()
+
+
+@app.get(prefix + "/system/plan-schema")
+def plan_schema():
+    return production.ManualPlan.model_json_schema()
+
+
+@app.post(prefix + "/system/plan")
+def validate_plan(data: production.ImportPlan):
+    data.plan.check(data.duration)
+    return dict(ok=True, chapters=len(data.plan.P04.chapters))
+
+
+class Create(production.Start):
     genre: str = Field(max_length=80)
     duration: Literal[30, 45, 60] = 30
     strategy: Literal["manual", "semi", "auto"] = "manual"
@@ -144,6 +215,7 @@ def create(data: Create, idempotency_key: str = Header(min_length=1, max_length=
         account_tasks=tuple(data.account_tasks),
         account_cap=data.account_cap,
         account_model=data.account_model,
+        **data.settings(),
     )
 
 
@@ -180,15 +252,45 @@ def control_script_queue(sid: str, action: Literal["pause", "resume", "cancel", 
 @app.get(prefix + "/scripts")
 def library():
     with transaction() as q:
-        return [dict(r) for r in q("""SELECT s.id,s.title,j.status FROM stories s JOIN jobs j ON s.id=j.story_id
+        rows = q("""SELECT s.id,s.title,j.status,s.approved_script_id IS NOT NULL approved,
+                COALESCE(qr.stage='READY',0) qc_passed, sq.state queue_state,
+                json_extract(j.config_snapshot,'$.preset') preset
+                FROM stories s JOIN jobs j ON s.id=j.story_id
+                LEFT JOIN quality_runs qr ON qr.story_id=s.id AND qr.version=s.script_version
+                LEFT JOIN script_queue sq ON sq.story_id=s.id
                 WHERE json_extract(j.config_snapshot,'$.engine') IN ('story_local','story_account','story_hybrid')
-                ORDER BY j.created_at DESC""")]
+                ORDER BY j.created_at DESC""").all()
+        return [dict(r, approved=bool(r["approved"]), qc_passed=bool(r["qc_passed"]),
+                     pending_rewrites=len(local.status(q, r["id"])["pending_rewrites"]) if r["preset"] else 0)
+                for r in rows]
 
 
 @app.get(prefix + "/scripts/{sid}")
 def inspect(sid: str):
     with transaction() as q:
         return local.status(q, sid)
+
+
+@app.get(prefix + "/scripts/{sid}/report")
+def script_report(sid: str):
+    return production.report(sid)
+
+
+class ManualReview(Next):
+    review: schemas.GlobalCheck
+
+
+@app.post(prefix + "/scripts/{sid}/review")
+def submit_review(sid: str, data: ManualReview):
+    with transaction() as q:
+        current = local.status(q, sid)
+        if current.get("preset") != "GPT_MANUAL_GEMINI_FREE" or current["stage"] != "P09":
+            raise Fault("review", "Không có lượt kiểm duyệt thủ công đang chờ.", 409)
+    token = route.manual_review.set(data.review.model_dump())
+    try:
+        return local.advance(sid, data.cursor)
+    finally:
+        route.manual_review.reset(token)
 
 
 @app.patch(prefix + "/scripts/{sid}")

@@ -1,4 +1,5 @@
 """Pin a provider for each story task. Never consult API key routes."""
+from contextvars import ContextVar
 from functools import lru_cache
 
 from ..ai.contracts import Fault
@@ -45,6 +46,12 @@ class ScriptExecution:
         self.model = None
 
     def run(self, task, prompt, contract, args):
+        if self.config.get("writing_contract"):
+            from .genre_rules import render_contract
+            prompt += "\n" + render_contract(self.config["writing_contract"], task, args)
+        if self.config.get("preset"):
+            from ..ai.hybrid import run
+            return run(self, task, prompt, contract, args)
         use_account = self.mode == "ACCOUNT" or (
             self.mode == "HYBRID" and task in self.config["account_tasks"]
         )
@@ -63,3 +70,30 @@ class ScriptExecution:
         finally:
             self.attempts.extend(executor.attempts)
 
+
+
+manual_review = ContextVar("manual_review", default=None)
+
+
+def gemini_executor(sid, cfg):
+    from ..ai.free_profile import executor
+    return executor(sid, cfg)
+
+
+class ManualExecution:
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.attempts = []
+
+    def run(self, task, prompt, contract, args):
+        from .live_execution import verify
+        data = manual_review.get() if task == "P09" else self.cfg["manual_plan"][task]
+        value = contract.model_validate(data, strict=True)
+        if not verify(task, value, args):
+            raise Fault("schema", "Dữ liệu nhập không khớp kế hoạch.", 409)
+        return value, dict(provider="manual", model="import", request_id="manual",
+                           input_tokens=0, output_tokens=0, cost_microusd=0)
+
+
+def manual_executor(sid, cfg):
+    return ManualExecution(cfg)
