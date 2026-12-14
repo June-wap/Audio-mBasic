@@ -1,5 +1,31 @@
 # QA độc lập V1.2 SCRIPT ONLY
 
+## Wave 2 · 14/12/2026 · `76a976e` (đồng bộ `codex/v12-final-e` tại `a91796d`)
+
+Kiểm tra bản tích hợp cuối `76a976e` (`codex/integration-v12-script-only`) trên worktree độc lập `codex/v12-final-e`. Không sửa worktree khác, không chạy prompt LIVE, không tiêu tốn hạn mức, không merge `main` hay push.
+
+### 1. Build & Single-Pass Full Regression
+- **Frontend Production Build (`npm --prefix frontend ci --offline` + `npm --prefix frontend run build`):** **PASSED** (`tsc --noEmit && vite build`, `2.04s`, `0` lỗi, `1666` modules).
+- **Single-Pass Full Regression (`.venv/Scripts/python.exe -m pytest -q --tb=short`):** **351 passed, 1 warning in 893.43s (0:14:53)** (`0` failed, `0` error, `0` skipped). Cảnh báo duy nhất là `StarletteDeprecationWarning` từ `fastapi.testclient`.
+
+### 2. Đóng Findings & Kiểm tra Kiến trúc / Bảo mật (OFFLINE / MOCK)
+
+| Mục | Bằng chứng tại `76a976e` / `a91796d` | Trạng thái & Phạm vi kết luận |
+|---|---|---|
+| `V12-033` | `gpu_coordinator.py`, `test_v12_architecture_integration.py`, `test_local_gateway.py` | **CLOSED_OFFLINE**. Lease đa tiến trình, heartbeat, fencing, unload & recovery hoạt động trong full regression `351/351`. Không đo GPU thật. |
+| `V12-034` | `local.py`, `test_script_local.py` | **CLOSED_OFFLINE**. Checkpoint, retry, thiếu/cắt chương, xuất sau duyệt đạt `351/351` (MOCK transport). |
+| `V12-035` | `route.py`, `zero_billing_policy.py`, `test_local_gateway.py` | **CLOSED_OFFLINE**. Tuyến `LOCAL`, `ACCOUNT`, `HYBRID` định tuyến qua `ScriptExecution`, chặn Cloud và paid fallback. |
+| `V12-E01` | `backend/app/story/local.py:163-172`, `backend/app/story/script_export.py`, `tests/test_script_export_b14.py` | **CLOSED_OFFLINE**. Đã nối hoàn chỉnh gói bàn giao B14 (`full_script.txt`, `full_script.json`, `story_bible.json`, `outline.json`, `chapters/chapter_NN.txt`, `quality_report.json`, `metadata.json`, `manifest.json`, `checksums.json`, zero media). |
+| `V12-E02` | `backend/app/script_api.py`, `backend/app/script_queue.py`, `backend/app/story/route.py`, `backend/migrations/versions/009_script_queue.py`, `frontend/src/script.tsx`, `tests/test_script_queue.py`, `tests/frontend/test_script_only.py` | **CLOSED_OFFLINE**. Đã tích hợp `Account`/`Hybrid`/`Batch (5,10,20)`/`Queue (pause, resume, cancel, retry)`/UI 5 tab (`dashboard`, `create`, `library`, `queue`, `config`) và migration `009`. Chưa thử nghiệm LIVE trên Ollama/OAuth thật. |
+| Zero-billing & Paid API | `script_api.py:208-210` (`allow_paid_fallback` -> HTTP 403 `zero_billing`), `oauth_openai.py:76` (`LIVE_INFERENCE_ENABLED = False`), `route.py:21-34` | **VERIFIED_OFFLINE**. Mặc định khóa toàn bộ LIVE inference và chặn mọi fallback sang API trả phí. |
+| No Ollama Cloud bypass | `zero_billing_policy.py:43-73` (`is_cloud_model`), `local_llm.py:31-36` (`LOCAL_DIGESTS` ghim digest) | **VERIFIED_OFFLINE**. Từ chối `:cloud`, `-cloud`, `cloud/` với HTTP 403; ghim digest model cục bộ. |
+| Credential leakage | `git ls-files` (chỉ có `.env.example`), grep `frontend/src/script*.ts*` (0 key/secret) | **VERIFIED_OFFLINE**. Không có token, API key, `.env` hay DB runtime trong Git hoặc frontend. |
+| OAuth & Localhost | `script_api.py:37-60` (chỉ cho `127.0.0.1`, kiểm tra `Origin`, cookie `asf` HttpOnly/SameSite=Strict, `X-CSRF`), `oauth_openai.py:108-250` (`validate_loopback_redirect_uri`, `verify_oidc_id_token` RS256) | **VERIFIED_OFFLINE**. Chống CSRF, sai Host/Origin và sai redirect URI / ID Token. |
+| Path traversal | `local.py:182-190` (`checked_file` dùng `resolve().is_relative_to(DATA)`), `script_export.py:305-309` (`_is_safe_zip_member`) | **VERIFIED_OFFLINE**. Chặn path traversal, ký tự `\\`, `:`, `..` trong artifact và ZIP. |
+| Migration, Restore & Zero TTS | `009_script_queue.py` (`down_revision = "008"`), `test_script_restore.py`, grep `script_api.py` (0 import/mount `audio`/`tts`/`voice`) | **VERIFIED_OFFLINE**. Backup/Restore qua `BACKUP.bat`/`START.bat`/`STOP.bat` đạt; không mount runtime TTS trong `script_api.py`. |
+
+---
+
 ## Wave 1 · 14/12/2026
 
 E01 kiểm tra nhánh riêng `codex/v12-final-e`, cây ban đầu sạch, HEAD `63d78e2f112981a885839043f8145588a88aea20`. Mã sản phẩm giữ nguyên. Bổ sung riêng `tests/test_script_restore.py`. Kết quả dưới đây chỉ áp dụng cho thời điểm này.

@@ -1,6 +1,14 @@
 # Xưởng kịch bản V1.2 trên Windows
 
-Hướng dẫn cho luồng LOCAL tại `63d78e2`. Dùng riêng bản SCRIPT ONLY. Để nguyên dữ liệu, model và dự án V1.1. Chỉ sử dụng thư mục dữ liệu mới của V1.2.
+Hướng dẫn cho bản V1.2 SCRIPT ONLY (tích hợp `76a976e`). Dùng riêng bản SCRIPT ONLY. Để nguyên dữ liệu, model và dự án V1.1. Chỉ sử dụng thư mục dữ liệu mới của V1.2.
+
+## Giao diện chính (5 tab)
+
+- **Tổng quan (`dashboard`)**: Theo dõi trạng thái hệ thống, dung lượng ổ đĩa, tiến độ và phím tắt tạo truyện/hàng đợi.
+- **Tạo mới (`create`)**: Tạo **Truyện đơn** hoặc **Hàng loạt (`5`, `10`, `20`)** theo thời lượng `30 / 45 / 60` phút, thể loại và chiến lược (`manual`, `semi`, `auto`).
+- **Thư viện (`library`)**: Quản lý danh sách truyện, theo dõi pipeline `P01..P13`, đọc/sửa bản chuẩn hóa và xem báo cáo QC.
+- **Hàng đợi (`queue`)**: Theo dõi lịch chạy (`script_queue`) và điều khiển `Tạm dừng` / `Tiếp tục` / `Thử lại` / `Hủy`.
+- **Cấu hình (`config`)**: Chọn chế độ `LOCAL` / `ACCOUNT` / `HYBRID`, kiểm tra trạng thái đăng nhập OAuth và giữ khóa an toàn không fallback trả phí.
 
 ## Mở ứng dụng
 
@@ -23,7 +31,7 @@ $env:npm_config_offline = 'true'
 2. Chọn **Bắt đầu viết**. Nếu cần nghỉ, chọn **Dừng sau bước này**, đợi xử lý xong rồi mới đóng. Mở lại từ **Thư viện** và chọn **Tiếp tục**. Khi báo GPU bận, đợi tác vụ trước kết thúc. Nếu báo phiên hết hạn, tải lại trang và mở bản cũ.
 3. Khi thấy **Chưa đạt kiểm duyệt**, giữ bản nháp để rà soát. Điểm tối thiểu là 85/100. Kiểm tra đủ chương, mở đầu, nhất quán nhân vật, diễn biến, đoạn bị cắt, trùng lặp và kết thúc. Lỗi High hoặc Critical phải được xử lý trước khi duyệt.
 4. Ở **Đọc thử**, Owner đọc toàn bộ bản chuẩn hóa. Nếu chưa hài lòng, dừng tại đây. Chỉ Owner chọn **Duyệt bản … để xuất** cho đúng phiên bản. Khi bản thay đổi, mở lại, đọc và duyệt lại.
-5. Chọn **Xuất kịch bản**, sau đó **Tải kịch bản ZIP**. Kiểm tra văn bản UTF-8, JSON và metadata. Đối chiếu danh mục gói đầy đủ trong [báo cáo QA](INDEPENDENT_QA_REPORT.md) trước khi bàn giao. ZIP chỉ có ba tệp chưa đủ nghiệm thu. Ứng dụng không dựng âm thanh hay video.
+5. Chọn **Xuất kịch bản**, sau đó **Tải kịch bản ZIP**. Gói B14 đầy đủ gồm `full_script.txt` (UTF-8 NFC), `full_script.json`, `story_bible.json`, `outline.json`, `chapters/chapter_NN.txt`, `quality_report.json`, `metadata.json`, `manifest.json` và `checksums.json`. Ứng dụng không dựng âm thanh hay video.
 
 ## Dừng, sao lưu và phục hồi
 
