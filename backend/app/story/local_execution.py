@@ -136,6 +136,14 @@ class LocalExecution:
                         if isinstance(rev_prop, dict) and isinstance(rev_prop.get("items"), dict):
                             rev_prop["items"]["enum"] = list(args[2].planned_reveals)
                             rev_prop["minItems"] = len(set(args[2].planned_reveals))
+        elif task == "P09":
+            scores_prop = schema.get("properties", {}).get("scores")
+            if isinstance(scores_prop, dict) and isinstance(scores_prop.get("items"), dict):
+                key_prop = scores_prop["items"].get("properties", {}).get("key")
+                if isinstance(key_prop, dict):
+                    key_prop["enum"] = list(validators.LIMITS)
+                scores_prop["minItems"] = len(validators.LIMITS)
+                scores_prop["maxItems"] = len(validators.LIMITS)
         prompt += instructions(task, self.duration)
         prefix = ""
         prior_text = ""
