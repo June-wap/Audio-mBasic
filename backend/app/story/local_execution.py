@@ -88,6 +88,13 @@ class LocalExecution:
             if isinstance(chapters_prop, dict):
                 chapters_prop["minItems"] = count(self.duration)
                 chapters_prop["maxItems"] = count(self.duration)
+                item_props = chapters_prop.get("items", {}).get("properties", {})
+                if "ordinal" in item_props:
+                    item_props["ordinal"]["enum"] = list(range(1, count(self.duration) + 1))
+                if args and args[0] is not None and "characters" in item_props:
+                    char_ids = list(args[0].initial_state.character_states)
+                    if char_ids and isinstance(item_props["characters"].get("items"), dict):
+                        item_props["characters"]["items"]["enum"] = char_ids
         elif task == "P06":
             ord_prop = schema.get("properties", {}).get("ordinal")
             if isinstance(ord_prop, dict):
