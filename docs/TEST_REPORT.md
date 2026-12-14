@@ -1,3 +1,7 @@
+## V1.2 · Gemini auth key
+
+Build và 31 test có mục tiêu đạt, gồm Playwright và auth key giả qua Vault/MockTransport. Hồi quy đầy đủ 516 ca thuộc mốc trước bản vá. Chưa gửi request LIVE.
+
 ## 14/12/2026 · Hybrid LIVE readiness
 
 - HEAD nguồn local và origin 58c35357f18cdfec397c87ae61f5c752afbe16c9. Windows CI 49300228142 xác nhận SUCCESS trên mốc nguồn.

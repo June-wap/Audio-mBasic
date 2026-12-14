@@ -15,7 +15,7 @@ from backend.app.story.schemas import Hooks
 
 
 MODEL = "gemini-mock"
-KEY = "synthetic-mock-header"
+KEY = "AQ.synthetic-mock-header"
 
 
 class FakeVault:

@@ -1,3 +1,7 @@
+## V1.2 · Gemini auth key
+
+V1.2 chạy cục bộ tại cổng 8766. Hỗ trợ định dạng auth key có tiền tố AQ. Hồ sơ vẫn NOT_CONFIGURED.
+
 ## 14/12/2026 · Hybrid LIVE readiness
 
 Đã kiểm tra mốc local và origin 58c3535, Windows CI 49300228142 đạt. Wave readiness chuẩn bị một truyện 30 phút và kiểm tra hồ sơ trước khi duyệt. GPT LIVE vẫn khóa. Gemini chưa cấu hình trong worktree tích hợp. BLOCKED_NEEDS_OWNER_ACTION. Tra cứu HYBRID_LIVE_READINESS.md.

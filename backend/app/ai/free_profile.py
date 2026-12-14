@@ -11,7 +11,7 @@ from pydantic import Field, SecretStr, StrictBool
 
 from ..db import DATA
 from .contracts import Fault, Input
-from .gemini_free import FreeVerification, GeminiFreeExecution, GeminiFreeProvider, GeminiQuota
+from .gemini_free import FreeVerification, GeminiFreeExecution, GeminiFreeProvider, GeminiQuota, valid_gemini_key
 from .vault import WindowsVault
 
 vault = WindowsVault()
@@ -80,7 +80,7 @@ def save(settings):
         profile.update(id=ident, credential_ref=ref, verified_at=now, expires_at=now + 86400)
         verification(profile).check(ref, settings.model)
         if key:
-            if not key.isascii() or not 12 <= len(key) <= 512 or not key.replace("_","").replace("-","").isalnum():
+            if not valid_gemini_key(key):
                 raise Fault("invalid_key", "Định dạng khóa không hợp lệ.")
             vault.put(ref, key)
         try:

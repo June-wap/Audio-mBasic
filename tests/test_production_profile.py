@@ -14,7 +14,7 @@ from backend.app.db import transaction
 from test_story_live import fixtures, wire_value
 from backend.app.story.schemas import OUTPUT
 
-KEY = "synthetic-mock-only"
+KEY = "AQ.synthetic-mock-only"
 MODEL = "gemini-mock"
 BASE = "http://127.0.0.1"
 

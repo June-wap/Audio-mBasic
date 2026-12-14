@@ -19,6 +19,13 @@ from .contracts import Fault, Request
 from .providers import BAD_DATA, GeminiProvider, discover, retry_delay
 
 
+def valid_gemini_key(key):
+    """Accept standard keys and AI Studio auth keys without allowing header delimiters."""
+    return isinstance(key, str) and 12 <= len(key) <= 512 and bool(
+        re.fullmatch(r"(?:AQ\.)?[A-Za-z0-9_-]+", key)
+    )
+
+
 @dataclass(frozen=True)
 class FreeVerification:
     """Backend attestation. Replace the vault reference on every key change."""
@@ -231,7 +238,7 @@ class GeminiFreeProvider:
 
     def _remote(self, story, cap, stage, hold):
         key = self.vault.get(self.ref)
-        if not key or not re.fullmatch("[A-Za-z0-9_-]+", key):
+        if not valid_gemini_key(key):
             raise Fault("invalid_key", "Khóa không hợp lệ.", 403)
         return _CheckedGemini(self, key, story, cap, stage, hold)
 

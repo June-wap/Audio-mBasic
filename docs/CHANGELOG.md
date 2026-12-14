@@ -1,3 +1,7 @@
+## V1.2 · Gemini auth key
+
+Dùng chung bộ kiểm tra định dạng khóa Gemini khi lưu vào Vault và trước request.
+
 ## 14/12/2026 · Hybrid LIVE readiness
 
 Thêm thông tin duyệt một truyện trên giao diện. Checkpoint lưu mức trần request được duyệt. Request discovery và lượt thử lại tính vào cap. Bổ sung gói kế hoạch 7 chương, kiểm tra chín finding nghiêm trọng và hướng dẫn đo benchmark.

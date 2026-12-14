@@ -1,3 +1,7 @@
+## V1.2 · Gemini auth key
+
+Tải lại cổng 8766 sau khi dịch vụ đã khởi động lại. Chỉ lưu khóa mới trực tiếp qua ứng dụng. Chờ FREE_TIER_VERIFIED trước khi tạo truyện.
+
 ## 14/12/2026 · Hybrid LIVE readiness
 
 Dùng HYBRID_LIVE_READINESS.md cùng docs/benchmarks/HYBRID_MANUAL_30M_PLAN.md. Nhập gói P01–P05 cục bộ, kiểm tra đúng project/model Free Tier và xác nhận riêng cho một truyện. Giữ V12-038 BLOCKED_AT_QC. Chi tiết bằng chứng trong GOM_VONG_SINH_EVIDENCE_RECHECK.md. V12-039 đã đạt trên mốc 58c3535. V12-040 BLOCKED_ACCOUNT_AUTHORIZATION.
