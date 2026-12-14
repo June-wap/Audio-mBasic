@@ -132,12 +132,17 @@ def render_contract(contract, task, args=()):
             disabled_advisory=tuple(contract.get("disabled", ())),
         )
         ordinal = args[0].chapter_outline.ordinal if (task == "P06" and args) else None
-        ext_block = reg.render_relevant_rules(
+        selected = reg.select_relevant_rules(
             snap, task, chapter_ordinal=ordinal,
-            total_chapters=contract["structure"]["chapters"], max_rules=12,
+            total_chapters=contract["structure"]["chapters"],
         )
-        if ext_block:
-            lines.append("\n" + ext_block)
+        ext_only = [r for r in selected if r.source != "codex"][:6]
+        if ext_only:
+            lines.append("\nQuy tắc mở rộng chuyên sâu:")
+            for r in ext_only:
+                mark = "!" if r.mandatory else "?"
+                tag = "DET" if r.execution_kind == "deterministic" else ("SEM" if r.execution_kind == "semantic" else "ADV")
+                lines.append(f"{mark}[{tag}] {r.id} ({r.rubric}): {r.description}")
     return "\n".join(lines)
 
 
