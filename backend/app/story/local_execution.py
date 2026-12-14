@@ -124,6 +124,13 @@ class LocalExecution:
             if isinstance(tl_prop, dict):
                 tl_prop["minItems"] = args[3].ordinal
                 tl_prop["maxItems"] = args[3].ordinal
+            if args[3].ordinal == count(self.duration):
+                prompt += f"\nĐây là CHƯƠNG CUỐI ({args[3].ordinal}). Bắt buộc đóng hết nút thắt: open_threads và state.open_threads = [], và state.revealed phải gồm đủ: {json.dumps(args[2].planned_reveals, ensure_ascii=False)}."
+                if getattr(self.provider, "transport", None) is None:
+                    for ot in (schema.get("properties", {}).get("open_threads"),
+                               schema.get("properties", {}).get("state", {}).get("properties", {}).get("open_threads")):
+                        if isinstance(ot, dict):
+                            ot["maxItems"] = 0
         prompt += instructions(task, self.duration)
         prefix = ""
         prior_text = ""
