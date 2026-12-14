@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+Đã tích hợp provider, xác nhận Free Tier thủ công, kiểm tra quota, fallback, checkpoint, 244 quy tắc và review Antigravity. Chờ LIVE, duyệt mẫu, năng suất, kiểm thử máy sạch và nghiệm thu RC theo REMAINING_TASKS.md.
+
 # Lộ trình và điều kiện nghiệm thu
 Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 được chấp thuận offline. Phase 3 được review tại 2b300f8. Chủ dự án cho phép Phase 4 MOCK.
 

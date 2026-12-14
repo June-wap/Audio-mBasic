@@ -17,3 +17,11 @@ GeminiQuota dùng SQLite riêng với BEGIN IMMEDIATE theo project/model. Cùng 
 ## Còn mở
 
 Kiểm tra tài liệu chính thức và điều kiện dữ liệu tại thời điểm mở LIVE, liên kết xác nhận với vault trong cấu hình backend, nghiệm thu quyền GPT hoặc dùng SEMI_AUTO, xác nhận quota từng lần benchmark. Các kiểm thử trên không chứng minh trạng thái production.
+
+## Đối chiếu chính thức khi tích hợp · 14/12/2026
+
+Đã đọc [hướng dẫn Gemini](https://ai.google.dev/gemini-api/docs), [danh mục model](https://ai.google.dev/gemini-api/docs/models), [bảng giá](https://ai.google.dev/gemini-api/docs/pricing), [hạn mức](https://ai.google.dev/gemini-api/docs/rate-limits) và [quản lý khóa theo project](https://ai.google.dev/gemini-api/docs/api-key). Trong bảng giá Standard, ví dụ Gemini 3.1 Flash-Lite có đầu vào và đầu ra miễn phí trên Free Tier. Không ghim tên này trong mã và không suy diễn quyền project từ bảng giá. Nội dung Free Tier có thể được dùng cải thiện sản phẩm. RPD của Google reset theo nửa đêm giờ Thái Bình Dương. Bộ đếm cục bộ dùng cửa sổ trượt 24 giờ bảo thủ và ưu tiên Retry-After.
+
+[Đăng nhập Codex](https://developers.openai.com/codex/auth/) và [App Server](https://developers.openai.com/codex/app-server/) mô tả kênh được hỗ trợ. Chưa có bằng chứng các quyền đó bao phủ adapter trực tiếp của ứng dụng hoặc ngăn phát sinh phí. Giữ GPT LIVE tắt. Không dùng phiên hay token của ứng dụng khác.
+
+Tại 0e64aaa, free_profile liên kết bản xác nhận với tham chiếu Windows Vault và xác thực tính toàn vẹn trước khi dùng. Xác minh do Owner nhập, tối đa 24 giờ. Trước LIVE vẫn cần Owner đối chiếu lại giá và project, duyệt dữ liệu và quota giới hạn cho một truyện. Không lưu khóa trong báo cáo.

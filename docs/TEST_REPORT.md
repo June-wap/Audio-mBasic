@@ -1,3 +1,12 @@
+## 14/12/2026 · Tích hợp Antigravity Q0–Q6 và Hybrid
+
+- Nền Codex 625c97a đạt 407/407 trước khi nhận bàn giao. Không cộng dồn các lượt test.
+- Review 625c97a..99e8afd. Merge 9f3b447 và 04d1254. Bổ sung kiểm tra snapshot và chữ ký Q2. Đợt đầu 140 đạt, 1 lỗi do kiểm tra phạm vi so nhầm c6e64fb..HEAD. Đã sửa để so 625c97a..99e8afd và xác minh 99e8afd là tổ tiên của HEAD. Yêu cầu checkout đủ lịch sử trong CI.
+- Mã f84a90e77f26ee877e90fb2134b9f042d13b6888 trên Windows. npm --prefix frontend run build đạt, TypeScript và Vite 1.667 module. Pytest toàn repo một lượt đạt **515/515** trong **896,84 giây**. Một cảnh báo Starlette TestClient với httpx. Log cục bộ .runtime/antigravity-f84a90e.txt không đưa vào Git.
+- Playwright Edge trong bộ đầy đủ đạt cả SCRIPT ONLY, Hybrid MOCK và các bài hồi quy UI trước đây. Chạy riêng thêm 3/3 đạt trong 21,20 giây gồm test_script_only, test_hybrid_ui và smoke tạm dùng backend cục bộ, 244 quy tắc, màn hình 390 px, Linh dị/quy tắc + Báo thù, hợp đồng 7 chương và nút quota bị khóa khi chưa xác minh.
+- Kiểm tra diff, lịch sử tệp, khóa và dữ liệu nhạy cảm trước push. Ba JSON trong quality_ext/data là quy tắc và ma trận tương thích. Không gọi Hybrid LIVE. Không chạy batch sản xuất hay tạo benchmark mới. Các bài kiểm thử V1.1 là fixture có sẵn.
+- Windows CI 49234223448 tại d75bc42 có 350 đạt và 1 lỗi chờ phần tử audio. Bài đó đạt local sau tích hợp. Run mới phải đối chiếu theo SHA commit push trên nhánh codex/integration-v12-script-only. Tài liệu này chốt trước khi kích hoạt run mới.
+
 ## 14/12/2026 · Final CI & Owner Approval Gate
 
 - Đã kiểm tra SHA 077ff7cb330f5553d29105b7316cb1840474d616 với log 285 PASS. Bản 98595355eb20583efa4aae69578fb39beda70b84 chỉ sửa V1_2_INTEGRATION_STATUS.md và docs/{CHANGELOG,HANDOFF,PROJECT_STATUS,TEST_REPORT}.md.

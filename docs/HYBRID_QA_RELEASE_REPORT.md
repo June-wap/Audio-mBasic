@@ -22,3 +22,7 @@ Các ghi nhận dưới đây áp dụng cho mã tại mốc kiểm tra. Lead đ
 - Kiểm tra khôi phục lịch sử quota và cách cấp phép lại cho checkpoint sau backup. Backup LOCAL đạt chưa bao phủ trường hợp này.
 - Đối chiếu mã vi phạm thực với ID trong registry, bằng chứng P09 và trừ điểm trùng nguyên nhân. Cần người đọc đối chiếu lỗi ngữ nghĩa.
 - Dừng trước benchmark LIVE, batch và Release Candidate khi chưa có đủ bằng chứng cho các gate tương ứng.
+
+## Kết quả xử lý sau QA
+
+Codex đã khóa advance trùng trong cùng tiến trình, kiểm tra tham chiếu và chữ ký profile trước thao tác vault, đưa provider/model thật từ usage vào metadata ZIP và sao lưu ledger riêng. Khôi phục không tự cấp quyền LIVE. Giữ lại rủi ro cần thử trên máy sạch khi thay khóa hoặc thiếu ledger. Đã chặn tự sửa khi bằng chứng nghiêm trọng không khớp, thêm ID quy tắc, lọc trùng bằng chứng, tích hợp Q0–Q6 và kiểm tra ancestry tại f84a90e. Xem TEST_REPORT.md cho kết quả tích hợp.

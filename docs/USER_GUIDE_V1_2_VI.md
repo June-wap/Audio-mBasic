@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+Trong Chế độ & Tài khoản chọn tuyến và chế độ khi hết quota. Xem STORY_WRITING_CONTRACT.md để nhập JSON. Kiểm tra Free Tier và trạng thái thanh toán của đúng project trong Google AI Studio hoặc Cloud Console. Không bật billing. Chỉ khi quyết định cho phép gửi dữ liệu của một truyện 30 phút, nhập khóa trực tiếp vào ô mật khẩu, nhập hạn mức bảo thủ và xác nhận. Để trống khóa khi gia hạn cùng project và model. Không thay khóa khi đang viết. Nút thu hồi dừng quyền dùng Gemini. Dữ liệu Free Tier có thể được dùng cải thiện sản phẩm. Nếu chưa xác minh, không gửi truyện. Sau khi khôi phục, không tự động tái cấp quyền. Giữ bản gốc và các ledger, không dùng backup để né quota.
+
 # Xưởng kịch bản V1.2 trên Windows
 
 Hướng dẫn cho bản V1.2 SCRIPT ONLY (tích hợp `76a976e`). Dùng riêng bản SCRIPT ONLY. Để nguyên dữ liệu, model và dự án V1.1. Chỉ sử dụng thư mục dữ liệu mới của V1.2.

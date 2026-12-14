@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+V12-038 vẫn BLOCKED_AT_QC. V12-039 cần CI đúng SHA mới. V12-040 BLOCKED_ACCOUNT_AUTHORIZATION. Chờ xác minh project và model Free Tier hợp lệ, xác nhận dữ liệu, hạn mức, Owner duyệt riêng mẫu 30 phút và nghiệm thu. Đối chiếu phục hồi ledger trên máy sạch, quyền cấp lại cho checkpoint khi thay khóa và kiểm thử cài mới trước RC. Không bắt đầu batch.
+
 # V1.2 SCOPE-002 · Audit sau Wave 3 & Wave 5A (14/12/2026)
 - DONE_VERIFIED · Wave 1–2 (`351/351` single-pass, `npm run build` PASS, Playwright PASS). Wave 5A push `codex/integration-v12-script-only` và Windows CI (`49218297389` trên `10d2678`) **SUCCESS**. Wave 3 `V12-037` (`OLLAMA_NO_CLOUD=1`, `cloud.disabled=true`) **CLOSED**. Chạy thật 1 truyện 30 phút bằng Gemma 3 4B (*Gốm Vong Sinh*, 7 chương, `6.545` từ, `28,46` phút ước tính, `45,9` tok/s, `$0`), dừng trung thực tại Quality Gate `67/100 < 85` (`BLOCKED`).
 - BLOCKED_NEEDS_OWNER_ACTION · (1) Owner đọc thử bản thảo 30 phút tại `.runtime/local-story-30/sample_preview/gom_vong_sinh_30m_draft.txt` và `quality_report.json` để quyết định nghiệm thu hoặc cho phép điều chỉnh P08/P10. (2) Account LIVE (`V12-040`) chờ Owner đăng nhập & duyệt hạn mức.

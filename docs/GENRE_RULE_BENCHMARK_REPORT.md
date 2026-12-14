@@ -1,0 +1,28 @@
+# Đối chứng chất lượng kịch bản · 14/12/2026
+
+## Kết quả có bằng chứng
+
+|Phép đo|Kết quả|Giới hạn|
+|---|---|---|
+|Gốm Vong Sinh Local|7 chương, 6.545 đơn vị, 28,46 phút ước tính, 632.881 token, 2 vòng sửa, QC 67/100|Bị chặn, không có ZIP chính thức|
+|Đọc lại 47 finding|6 hiện tượng có căn cứ, 16 báo sai, 4 trùng, 21 cần xác minh|9 Critical/High còn chưa xác minh. Không hồi tố nâng điểm|
+|14 tình huống QA Q6|9 dương tính đúng, 5 âm tính đúng, 0 báo sai, 0 bỏ sót|Precision và recall 100% trên fixture này. Không ngoại suy sang truyện thật|
+|Kế hoạch thủ công và Gemini MOCK|21 lượt P06–P08, 7 chương, đợi review P09, dừng chờ duyệt|Không đo năng suất, token thật, chất lượng hay mức phí nhà cung cấp|
+|Thử nghiệm Local của Antigravity|P01–P03 đạt sau bản vá chống lặp chỉ dẫn, P04 dừng vì JSON không khớp|Theo [bàn giao](antigravity/FINAL_HANDOFF_TO_CODEX.md). Codex không chạy lại benchmark Gemma|
+|Hybrid LIVE|BLOCKED_NEEDS_OWNER_ACTION|Chưa có quota và phê duyệt. Chưa xác nhận cải thiện|
+
+## Thiết kế thử nghiệm sau khi được phép
+
+Chạy lần lượt một truyện 30 phút Linh dị/quy tắc, một Trọng sinh và một thể loại thứ ba do Owner chọn. Thử nghiệm đầu tiên chỉ được dùng một ủy quyền cho một truyện. Với mỗi cặp so sánh, ghim cùng Bible, dàn ý, thời lượng, ngôi kể, thể loại, mô típ, version và seed nếu có. Không ép cạn quota thật để tạo fallback.
+
+|Nhóm|Đối chứng|
+|---|---|
+|A|GPT lập kế hoạch và duyệt, Gemini viết. Giữ Quality First|
+|B|Cùng cấu hình A và SMART_HYBRID khi có điều kiện chuyển thực tế|
+|C|GPT lập kế hoạch và duyệt, Local viết. Chỉ khi có quyền Account phù hợp|
+|D|Mẫu nền không thêm quy tắc chuyên sâu, xác nhận version trong báo cáo|
+|E|Mẫu dùng quy tắc chuyên sâu, giữ các biến đối chứng còn lại|
+
+Ghi SEMI_AUTO nếu có nhập tay. Lấy metrics theo provider, model, bước, token có bộ đếm, thời gian gọi, số lần thử, số vòng sửa, độ dài và trạng thái export qua báo cáo từng truyện. Đối chiếu ledger quota, số lần discovery, thinking token, cooldown, thời gian thực, RAM/VRAM đỉnh và TTFT nếu đo được. Ghi UNKNOWN cho số liệu thiếu. Tách chi phí API, tài nguyên máy, Internet và quota đã bao gồm trong gói. Không dùng cost_microusd=0 làm bằng chứng billing.
+
+Người đọc đối chiếu ngôi kể, logic, nhân vật, nút thắt, cao trào và kết thúc bằng trích dẫn theo chương trong hồ sơ cục bộ. Không đưa bản thảo vào Git. Chưa chạy 45/60 phút hoặc batch sản xuất trước khi hệ thống chất lượng tích hợp, mẫu thật đạt QC, đủ điều kiện xuất và được Owner nghiệm thu. Tốc độ 5–20 truyện/ngày chưa được kiểm chứng.

@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+Đã xử lý tại 0e64aaa việc ràng buộc ref vault, chống hai advance đồng thời trong cùng tiến trình, provenance ZIP, trùng bằng chứng và lưu ledger khi backup. Tại 2665966 sửa lời gọi Q2 lệch chữ ký và lỗi dựng lại chỉ dẫn Q1 từ registry thay vì snapshot. Tại f84a90e audit đúng diff bàn giao, giữ giới hạn 6 file CR và kiểm tra ancestry. Còn 9 High/Critical chưa xác minh của bản cũ. CI 49234223448 tại d75bc42 thất bại do timeout chờ audio trong bài V1.1 MOCK, 350 đạt và 1 lỗi. Không hạ tiêu chí test. Chưa xác minh quyền GPT hoặc mức phí project Gemini thực tế.
+
 # Finding V1.2
 Bằng chứng gốc ở `V1_2_INTEGRATION_STATUS.md`, `docs/INDEPENDENT_QA_REPORT.md` và `docs/REAL_LOCAL_STORY_REPORT.md`.
 - `V12-033` (HIGH), `V12-034` (MEDIUM), `V12-035` (HIGH), `V12-E01` (HIGH), `V12-E02` (HIGH): **CLOSED_OFFLINE**.

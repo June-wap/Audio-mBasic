@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+Master Execution Plan V1.2. Wave 3B phân tích baseline. Wave 3C–3D triển khai và kiểm thử offline, tích hợp Q0–Q6, chạy regression và CI. Wave 3E–3F chờ xác minh quyền, quota và nghiệm thu mẫu thật theo GENRE_RULE_BENCHMARK_REPORT.md. Wave 4 chỉ mở sau QC và Owner duyệt. Wave 5 cần cài mới, khôi phục, QA độc lập và Windows CI chính xác trên HEAD. Không thay đổi lịch sử V1.1 bên dưới.
+
 # AI Story Factory — Kế Hoạch Tích Hợp V1.1 (`INTEGRATION_PLAN`)
 
 - **Phạm vi tích hợp:** Audio-Only V1.1 (Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5). **Phase 6 là `REMOVED_FROM_SCOPE`.**

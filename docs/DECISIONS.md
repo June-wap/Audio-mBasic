@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+Giới hạn chi phí API phát sinh 0 USD. Không suy ra quyền API từ gói ChatGPT. Chỉ mở Gemini khi xác nhận đúng project, giá model, tắt billing, quyền chia sẻ và quota. Xác nhận cục bộ có hạn 24 giờ, một truyện 30 phút. Discovery không chứng minh tier. Tránh tự thăm dò. Chuyển Local chỉ ở P06–P08 sau lỗi quota nếu chế độ cho phép. Không đổi giữa request, không thay P09 hoặc đặt lại hai lượt sửa. Giữ trọng số 100, QC ≥85, chặn lỗi nghiêm trọng, kiểm tra trùng và duyệt thủ công. Giữ hành vi mặc định ngoài SCRIPT của V1.1.
+
 # Quyết định
 ## Final Offline RC Acceptance · ASF-078, ASF-080, ASF-081 (FEATURE FREEZE)
 

@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+Wave 3B đọc lại 47 finding và 122 lần thử, gồm 121 lần có token. Wave 3C–3D bổ sung Gemini Free, Windows Vault, quota bền vững, GPT thủ công, fallback, hàng đợi bản nháp, kiểm tra kế hoạch trước P06 và giao diện. Tích hợp 173 quy tắc nền cùng 71 mở rộng, chỉ dẫn ghim theo truyện, chẩn đoán P09, QA độc lập và kiểm thử không phát sinh phí. Mốc mã f84a90e. Chưa mở Wave 3E.
+
 ## 14/12/2026 · Final CI & Owner Approval Gate
 
 - Đã kiểm tra SHA 077ff7cb330f5553d29105b7316cb1840474d616 với log 285 PASS. Bản 98595355eb20583efa4aae69578fb39beda70b84 chỉ sửa V1_2_INTEGRATION_STATUS.md và docs/{CHANGELOG,HANDOFF,PROJECT_STATUS,TEST_REPORT}.md.

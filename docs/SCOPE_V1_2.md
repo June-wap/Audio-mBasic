@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+Ưu tiên GPT_GEMINI_FREE và SMART_HYBRID, hỗ trợ Quality First, Continuous Production, Gemini Free Only, GPT thủ công + Gemini Free và Local Offline. Chỉ SCRIPT ONLY. Đã tiếp nhận Q0–Q6 qua 99e8afd. Không bổ sung Audio, TTS hoặc Video. Kiểm thử hồi quy V1.1 bằng fixture không phải benchmark sản xuất V1.2.
+
 # V1.2 · SCRIPT ONLY
 
 Ngày 14/12/2026 · Nhánh `codex/integration-v12-script-only`. Phạm vi này thay thế các đề xuất audio V1.2 trước đây. Ba tài liệu nguồn được giữ nguyên.

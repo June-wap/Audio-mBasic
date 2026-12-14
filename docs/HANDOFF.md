@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+Dùng nhánh codex/integration-v12-script-only. Xem CODEX_ANTIGRAVITY_COORDINATION.md, STORY_WRITING_CONTRACT.md, GENRE_RULE_BENCHMARK_REPORT.md và TEST_REPORT.md. Mã f84a90e bao gồm merge 04d1254. Không lấy lại các commit Antigravity đã tích hợp. Quyền push và CI chỉ cho nhánh tích hợp khi kiểm tra đạt. Chưa có quyền Hybrid LIVE. Không yêu cầu khóa qua chat, không ghi khóa trong Git hoặc báo cáo. Chờ Owner duyệt mẫu rồi mới thử thật.
+
 ## 14/12/2026 · Final CI & Owner Approval Gate
 
 - Đã kiểm tra SHA 077ff7cb330f5553d29105b7316cb1840474d616 với log 285 PASS. Bản 98595355eb20583efa4aae69578fb39beda70b84 chỉ sửa V1_2_INTEGRATION_STATUS.md và docs/{CHANGELOG,HANDOFF,PROJECT_STATUS,TEST_REPORT}.md.

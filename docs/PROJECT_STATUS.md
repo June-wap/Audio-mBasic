@@ -1,3 +1,7 @@
+## 14/12/2026 · V1.2 Hybrid và Antigravity
+
+Mốc V1.2 SCRIPT ONLY f84a90e sau merge 99e8afd tại 04d1254. Đã tích hợp preset, quota, Smart Fallback, hợp đồng quy tắc và giao diện. Owner cho phép push riêng nhánh tích hợp và chạy Windows CI sau khi local đạt. Chưa duyệt Hybrid LIVE, batch, merge main hoặc phát hành. Trạng thái BLOCKED_NEEDS_OWNER_ACTION cho benchmark. Không nâng phần trăm từ số test. V1.1 giữ nguyên phạm vi đã chốt.
+
 ## 14/12/2026 · Wave 3 Real Story & Wave 5A Windows CI
 
 - **Wave 5A (Windows CI):** Đã push `codex/integration-v12-script-only`; [Run 49218297389](https://github.com/June-wap/Audio-mBasic/actions/runs/49218297389) trên `10d2678` đạt **SUCCESS**. Đang kích hoạt CI cho các commit sửa lỗi 4B thực tế.
