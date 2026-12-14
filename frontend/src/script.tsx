@@ -1,3 +1,4 @@
+import {Catalog, Evidence, Gemini, GeminiForm, GeminiStatus, ManualPlan, parseJson, Preset, Quality, Routing, Rules} from "./Hybrid";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -136,8 +137,14 @@ function Studio() {
     model: "gemma3:4b",
   });
   const [disk, setDisk] = useState<DiskUsage | null>(null);
-  const [hybridOutlineMode, setHybridOutlineMode] = useState<"LOCAL" | "ACCOUNT">("ACCOUNT");
-  const [hybridDraftMode, setHybridDraftMode] = useState<"LOCAL" | "ACCOUNT">("LOCAL");
+  const [preset,setPreset] = useState<Preset>("GPT_GEMINI_FREE");
+  const [production,setProduction] = useState("SMART_HYBRID");
+  const [gemini,setGemini] = useState<Gemini>();
+  const [catalog,setCatalog] = useState<Catalog>();
+  const [plan,setPlan] = useState("");
+  const [choices,setChoices] = useState<{genres:string[];tropes:string[];disabled:string[]}>({genres:[],tropes:[],disabled:[]});
+  const routing = {preset,production,setPreset,setProduction};
+  const canUseGemini = ["FREE_TIER_VERIFIED","READY","WAITING_QUOTA"].includes(gemini?.status || "");
 
   // Single & Batch creation state
   const [createKind, setCreateKind] = useState<"single" | "batch">("single");
@@ -170,6 +177,8 @@ function Studio() {
   async function refreshAll() {
     const scripts = await api<StoryRow[]>("scripts");
     setRows(scripts);
+    setGemini(await api<Gemini>("system/gemini").catch(()=>undefined));
+    if (!catalog) setCatalog(await api<Catalog>("system/rules").catch(()=>undefined));
 
     try {
       const qData = await api<{ items?: QueueItem[]; disk?: DiskUsage } | QueueItem[]>(
@@ -250,18 +259,21 @@ function Studio() {
     });
   }
 
-  async function handleCreateSingle() {
+  async function handleCreateSingle(local: boolean) {
     await run(async () => {
       const created = await api<Story>("scripts", {
         body: {
-          genre,
+          genre: choices.genres[0] || genre,
           duration,
           strategy,
-          mode,
+          mode: local ? "LOCAL" : "HYBRID",
+          ...(choices.genres.length || !local ? choices : {}),
+          ...(!local && {preset,production_mode:production,manual_plan:preset==="GPT_MANUAL_GEMINI_FREE"?parseJson(plan):null}),
         },
         key: crypto.randomUUID(),
       });
       setStory(created);
+      setPlan("");
       setTab("library");
       setStoryTab("pipeline");
       setNotice(`Đã tạo kịch bản ${duration} phút (${DURATION_CHAPTERS[duration]} chương).`);
@@ -308,6 +320,8 @@ function Studio() {
     try {
       for (let n = 0; n < 64 && !stopRef.current; n++) {
         if (["BLOCKED", "COMPLETED", "WAITING_APPROVAL"].includes(current.stage)) break;
+        if (["WAITING_QUOTA","WAITING_REVIEW","WAITING_GEMINI_REWRITE","RUNNING","PAUSED","CANCELLED"].includes(current.queue_state || "")) break;
+        if (current.stage==="P09" && current.preset==="GPT_MANUAL_GEMINI_FREE") break;
         current = await api<Story>(path + "/advance", {
           body: { cursor: current.cursor },
         });
@@ -356,36 +370,6 @@ function Studio() {
           setNotice(
             "Đã lưu tạm trên giao diện (endpoint PATCH /scripts/{id} đang chờ backend nối)."
           );
-          return;
-        }
-        throw e;
-      }
-    });
-  }
-
-  async function handleModeSave(nextMode: ExecutionMode) {
-    await run(async () => {
-      const nextLocalOnly = nextMode === "LOCAL";
-      setMode(nextMode);
-      setLocalOnly(nextLocalOnly);
-      try {
-        await api("system/mode", {
-          body: {
-            mode: nextMode,
-            local_only: nextLocalOnly,
-            model: modelName,
-            strategy,
-            hybrid_routes: {
-              outline: hybridOutlineMode,
-              draft: hybridDraftMode,
-            },
-            allow_paid_fallback: false,
-          },
-        });
-        setNotice(`Đã cập nhật chế độ ${MODE_LABELS[nextMode]}.`);
-      } catch (e) {
-        if (e instanceof ApiError && (e.status === 404 || e.status === 405)) {
-          setNotice(`Đã chọn chế độ ${MODE_LABELS[nextMode]} trên giao diện.`);
           return;
         }
         throw e;
@@ -452,7 +436,7 @@ function Studio() {
         <div className="status-pills">
           <span className={`pill ${localOnly ? "pill-ok" : "pill-warn"}`}>
             <ShieldCheck size={14} />
-            {localOnly ? "Local Only · $0" : `Mode: ${mode} · Zero-Paid`}
+            {story?.preset || (gemini?.project ? "Gemini · "+gemini.status : localOnly ? "Local Only · $0" : mode)}
           </span>
           <span className="pill">
             <Cpu size={14} />
@@ -553,7 +537,7 @@ function Studio() {
         <button
           className="btn-ghost ml-auto"
           disabled={busy}
-          onClick={() => run(refreshAll)}
+          onClick={() => run(async()=>{if(story)setStory(await api<Story>("scripts/"+story.story_id))})}
           title="Làm mới dữ liệu"
         >
           <RefreshCw size={15} /> Làm mới
@@ -585,17 +569,24 @@ function Studio() {
 
           <div className="card">
             <h3>Trạng thái vận hành Script Only</h3>
+            <GeminiStatus info={gemini}/>
+            <div className="hy-routes">
+              <div>Đạt QC<strong>{rows.filter(r=>r.qc_passed).length}</strong></div>
+              <div>Đã duyệt<strong>{rows.filter(r=>r.approved).length}</strong></div>
+              <div>Chờ quota<strong>{rows.filter(r=>r.queue_state==="WAITING_QUOTA").length}</strong></div>
+              <div>Chương chờ sửa<strong>{rows.reduce((n,r)=>n+(r.pending_rewrites || 0),0)}</strong></div>
+            </div>
             <ul className="kv-list">
               <li>
-                <span>Chế độ thực thi</span>
-                <strong>{MODE_LABELS[mode]}</strong>
+                <span>Tuyến dự kiến</span>
+                <strong>{preset}</strong>
               </li>
               <li>
                 <span>Local Only (Không gọi ngoài)</span>
-                <strong>{localOnly ? "Đang bật" : "Tắt"}</strong>
+                <strong>{gemini?.project ? "Có ủy quyền Gemini" : localOnly ? "Đang bật" : "Tắt"}</strong>
               </li>
               <li>
-                <span>Model mặc định</span>
+                <span>Model cục bộ</span>
                 <strong>{modelName}</strong>
               </li>
               <li>
@@ -641,8 +632,11 @@ function Studio() {
           <div className="form-grid">
             <div>
               <label htmlFor="genre">Thể loại</label>
-              <select id="genre" value={genre} onChange={(e) => setGenre(e.target.value)}>
-                {["Tự động", ...genres].map((g) => (
+              <select id="genre" value={createKind==="single" ? choices.genres[0] || "Tự động" : genre} onChange={(e) => {
+                if(createKind==="single") setChoices({genres:e.target.value==="Tự động"?[]:[e.target.value],tropes:[],disabled:[]});
+                else setGenre(e.target.value);
+              }}>
+                {["Tự động", ...(createKind==="single"?catalog?.genres || genres:genres)].map((g) => (
                   <option key={g} value={g}>
                     {g}
                   </option>
@@ -655,7 +649,7 @@ function Studio() {
               <select
                 id="duration"
                 value={duration}
-                onChange={(e) => setDuration(Number(e.target.value) as Duration)}
+                onChange={(e) => {setDuration(Number(e.target.value) as Duration);setChoices({...choices,disabled:[]})}}
               >
                 <option value={30}>30 phút · 7 chương (~6.900 từ)</option>
                 <option value={45}>45 phút · 10 chương (~10.350 từ)</option>
@@ -673,19 +667,6 @@ function Studio() {
                 <option value="manual">{STRATEGY_LABELS.manual}</option>
                 <option value="semi">{STRATEGY_LABELS.semi}</option>
                 <option value="auto">{STRATEGY_LABELS.auto}</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="exec-mode">Chế độ kết nối</label>
-              <select
-                id="exec-mode"
-                value={mode}
-                onChange={(e) => setMode(e.target.value as ExecutionMode)}
-              >
-                <option value="LOCAL">{MODE_LABELS.LOCAL}</option>
-                <option value="ACCOUNT">{MODE_LABELS.ACCOUNT}</option>
-                <option value="HYBRID">{MODE_LABELS.HYBRID}</option>
               </select>
             </div>
 
@@ -718,19 +699,31 @@ function Studio() {
             )}
           </div>
 
-          <div className="row-actions">
-            {createKind === "single" ? (
-              <button disabled={busy || !genres.length} onClick={handleCreateSingle}>
-                <Plus size={16} /> Tạo bản nháp kịch bản
-              </button>
-            ) : (
-              <button disabled={busy || !genres.length} onClick={handleCreateBatch}>
-                <Layers size={16} /> Đưa lô {batchSize} truyện vào hàng đợi
-              </button>
-            )}
-          </div>
+          {createKind==="single" ? <>
+            <Routing {...routing}/>
+            {catalog ? <Rules key={duration} {...{catalog,api,run,busy,choices,duration}} onChange={setChoices}/> : <p>Chưa tải được quy tắc. Hãy làm mới.</p>}
+            {preset!=="LOCAL" && <>
+              <GeminiStatus info={gemini}/>
+              {!choices.genres.length && <p>Chọn ít nhất một thể loại để chốt hợp đồng sáng tác.</p>}
+              {duration!==30 && <p>Chỉ mở thử nghiệm 30 phút.</p>}
+              {preset==="GPT_GEMINI_FREE" && !account.live_enabled && <p className="banner banner-warn">BLOCKED_ACCOUNT_AUTHORIZATION · Chưa xác minh quyền GPT. Có thể nhập hồ sơ ChatGPT thủ công.</p>}
+              {preset==="GPT_MANUAL_GEMINI_FREE" && <ManualPlan {...{api,run,busy}} raw={plan} update={setPlan}/>}
+              {!canUseGemini && <button className="btn-secondary" onClick={()=>setTab("config")}>Xác minh Gemini</button>}
+            </>}
+            <div className="row-actions">
+              {preset!=="LOCAL" && <button disabled={busy || !catalog || !canUseGemini || !choices.genres.length || duration!==30 ||
+                (preset==="GPT_GEMINI_FREE" && !account.live_enabled) || (preset==="GPT_MANUAL_GEMINI_FREE" && !plan)}
+                onClick={()=>handleCreateSingle(false)}>Tạo truyện dùng quota đã duyệt</button>}
+              <button className={preset==="LOCAL"?"":"btn-secondary"} disabled={busy || (!choices.genres.length && (choices.tropes.length>0 || choices.disabled.length>0)) || !genres.length || (preset==="GPT_MANUAL_GEMINI_FREE" && !!plan)}
+                onClick={()=>handleCreateSingle(true)}><Plus size={16}/> Tạo bản nháp kịch bản · Local Offline</button>
+            </div>
+          </> : <div className="row-actions">
+            <button disabled={busy || !genres.length} onClick={handleCreateBatch}>
+              <Layers size={16} /> Đưa lô {batchSize} truyện Local Offline vào hàng đợi
+            </button>
+          </div>}
           <p className="hint">
-            QC tối thiểu 85/100 · Phí API $0 · Không tự động chuyển sang dịch vụ trả phí.
+            QC tối thiểu 85/100 · Phí API cho phép $0 · Không tự động chuyển sang dịch vụ trả phí.
           </p>
         </section>
       )}
@@ -835,6 +828,7 @@ function Studio() {
 
                 {storyTab === "pipeline" && (
                   <div className="subpanel">
+                    <Evidence story={story}/>
                     <div className="progress-summary">
                       <progress max={targetChapters} value={story.chapters} />
                       <span>
@@ -897,6 +891,10 @@ function Studio() {
                           </button>
                         </>
                       ) : (
+                        story.stage==="P09" && story.preset==="GPT_MANUAL_GEMINI_FREE" ?
+                        <button onClick={()=>setStoryTab("quality")}>Nhập đánh giá P09</button> :
+                        story.preset && ["RUNNING","QUEUED","WAITING_QUOTA","WAITING_GEMINI_REWRITE","WAITING_REVIEW","PAUSED","CANCELLED"].includes(story.queue_state || "") ?
+                        <button onClick={()=>setTab("queue")}>Xem hàng đợi</button> :
                         story.stage !== "BLOCKED" && (
                           <button onClick={() => run(advancePipeline)}>
                             <Play size={16} />{" "}
@@ -988,12 +986,13 @@ function Studio() {
                       </div>
                       <div className="card-mini">
                         <span>Token & Chi phí</span>
-                        <strong>$0.00</strong>
+                        <strong>${story.cost.cost_microusd/1000000}</strong>
                         <small>
                           {story.cost.input_tokens} in · {story.cost.output_tokens} out
                         </small>
                       </div>
                     </div>
+                    <Quality key={story.cursor} {...{story,api,run,busy}} update={setStory}/>
                     {done && (
                       <div className="export-box">
                         <Database size={18} />
@@ -1116,70 +1115,11 @@ function Studio() {
       {tab === "config" && (
         <section className="panel-grid">
           <div className="card">
-            <h3>Cấu hình Chế độ Thực thi (Zero-Surprise-Billing)</h3>
-            <label htmlFor="cfg-mode">Chế độ mặc định</label>
-            <select
-              id="cfg-mode"
-              value={mode}
-              onChange={(e) => handleModeSave(e.target.value as ExecutionMode)}
-            >
-              <option value="LOCAL">{MODE_LABELS.LOCAL}</option>
-              <option value="ACCOUNT">{MODE_LABELS.ACCOUNT}</option>
-              <option value="HYBRID">{MODE_LABELS.HYBRID}</option>
-            </select>
-
-            <label htmlFor="cfg-model">Model Local (Ollama 127.0.0.1:11434)</label>
-            <input
-              id="cfg-model"
-              type="text"
-              value={modelName}
-              onChange={(e) => setModelName(e.target.value)}
-            />
-
-            {mode === "HYBRID" && (
-              <div className="hybrid-box">
-                <h4>Định tuyến Hybrid P01–P13</h4>
-                <div className="form-grid">
-                  <div>
-                    <label htmlFor="hyb-outline">P01–P05 & P08–P11 (Lập dàn ý & QC)</label>
-                    <select
-                      id="hyb-outline"
-                      value={hybridOutlineMode}
-                      onChange={(e) =>
-                        setHybridOutlineMode(e.target.value as "LOCAL" | "ACCOUNT")
-                      }
-                    >
-                      <option value="ACCOUNT">ACCOUNT (OAuth)</option>
-                      <option value="LOCAL">LOCAL (Ollama)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="hyb-draft">P06–P07 (Viết & Biên tập chương)</label>
-                    <select
-                      id="hyb-draft"
-                      value={hybridDraftMode}
-                      onChange={(e) =>
-                        setHybridDraftMode(e.target.value as "LOCAL" | "ACCOUNT")
-                      }
-                    >
-                      <option value="LOCAL">LOCAL (Ollama)</option>
-                      <option value="ACCOUNT">ACCOUNT (OAuth)</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="row-actions">
-              <button disabled={busy} onClick={() => handleModeSave(mode)}>
-                <Save size={16} /> Lưu cấu hình chế độ
-              </button>
-            </div>
-            <p className="hint">
-              Quy tắc bất biến: <code>allow_paid_fallback = false</code>. Không tự chuyển sang
-              API trả phí khi hết quota hoặc lỗi kết nối.
-            </p>
+            <h3>Tuyến cho truyện mới trong phiên này</h3>
+            <Routing {...routing}/>
+            <p className="hint">Không tự chuyển sang API trả phí. Hợp đồng các truyện đang viết được giữ nguyên.</p>
           </div>
+          <GeminiForm {...{api,run,busy}} info={gemini} update={setGemini}/>
 
           <div className="card">
             <h3>Trạng thái Đăng nhập & Hạn mức (Account OAuth)</h3>
@@ -1195,16 +1135,16 @@ function Studio() {
               <li>
                 <span>Hạn mức / Reset</span>
                 <strong>
-                  {account.quota_reset_at ? formatTime(account.quota_reset_at) : "Bình thường"}
+                  {account.quota_reset_at ? formatTime(account.quota_reset_at) : "UNKNOWN"}
                 </strong>
               </li>
               <li>
                 <span>Local Only</span>
-                <strong>{localOnly ? "Bật (An toàn tuyệt đối)" : "Tắt"}</strong>
+                <strong>{account.live_enabled ? "Tắt" : "GPT LIVE bị khóa"}</strong>
               </li>
             </ul>
             <div className="row-actions">
-              <button disabled={busy} onClick={() => handleAccountAuth("start")}>
+              <button disabled={busy || !account.live_enabled} onClick={() => handleAccountAuth("start")}>
                 <LogIn size={16} /> Đăng nhập OAuth
               </button>
               <button

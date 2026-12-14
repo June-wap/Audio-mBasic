@@ -126,3 +126,17 @@ progress{width:100%;height:10px;accent-color:#13594c}
 @media(max-width:860px){
   .workspace{grid-template-columns:1fr}
 }
+.hy-routes,.hy-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:8px;margin:14px 0}
+.hy-routes div,.hy-info,.hy-details{border:1px solid #d5e1d9;background:#f6f9f5;border-radius:10px;padding:14px;font-size:13px;overflow-wrap:anywhere}
+.hy-routes strong,.hy-scroll span{display:block;color:#13594c}
+.hy-info,.hy-details{margin:12px 0;min-width:0}
+.hy-info p{margin:4px 0}
+.hy-details summary,.hy-info summary{color:#13594c;cursor:pointer;font-weight:600;padding:6px 0}
+.hy-details pre,.hy-scroll{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.hy-details input[type=search]{margin:12px 0}
+.hy-scroll label{background:white;border-radius:6px;padding:10px}
+.hy-scroll span{font-weight:400}
+input[type=password]{width:100%;padding:10px 12px;border:1px solid #c5d1ca;border-radius:8px;font:inherit;background:#fff;color:#1d3933}
+.card,.form-grid>*,.subpanel,.hy-info{min-width:0}
+.pill,.kv-list strong,.error-panel{overflow-wrap:anywhere}
+@media(max-width:540px){.hy-routes,.hy-checks{grid-template-columns:1fr 1fr}.hy-routes div{padding:8px}.form-grid{grid-template-columns:1fr}.kv-list li{flex-wrap:wrap}}

@@ -13,6 +13,15 @@ export interface StoryCost {
 }
 
 export interface Story {
+  queue_state?:string;
+  preset?:string;
+  production_mode?:string;
+  provider?:string;
+  run_at?:number;
+  switch_reason?:string;
+  pending_rewrites?:number[];
+  provenance?:{stage:string;provider:string;model:string;input_tokens:number;output_tokens:number;timestamp:number;status:string;switch_reason?:string}[];
+  issues?:{chapter_id:number;severity:string;rule_id?:string;type:string;description:string;evidence:string;required_action:string}[];
   story_id: string;
   title: string;
   mode: string;
@@ -31,6 +40,10 @@ export interface Story {
 }
 
 export interface StoryRow {
+  approved?:boolean;
+  qc_passed?:boolean;
+  pending_rewrites?:number;
+  queue_state?:string;
   id: string;
   title: string;
   status: string;
@@ -72,6 +85,7 @@ export interface DiskUsage {
 }
 
 export interface AccountStatus {
+  live_enabled?:boolean;
   provider: string;
   auth_mode: string;
   status: "DISCONNECTED" | "CONNECTED" | "QUOTA_EXHAUSTED" | "REVOKED" | "ERROR";
@@ -106,9 +120,9 @@ export const P_STAGES: StageMeta[] = [
   { code: "P02", label: "P02 · Chốt ý", desc: "Chọn ý tưởng tối ưu" },
   { code: "P03", label: "P03 · Thế giới", desc: "Xây dựng nhân vật & bối cảnh" },
   { code: "P04", label: "P04 · Đề cương", desc: "Lập cấu trúc tổng thể" },
-  { code: "P05", label: "P05 · Khung chương", desc: "Chia nhịp từng chương" },
+  { code: "P05", label: "P05 · Mở đầu", desc: "Viết lời dẫn" },
   { code: "P06", label: "P06 · Viết nháp", desc: "Sinh nội dung chi tiết" },
-  { code: "P07", label: "P07 · Biên tập", desc: "Trau chuốt văn phong" },
+  { code: "P07", label: "P07 · Ghi nhớ", desc: "Cập nhật diễn biến" },
   { code: "P08", label: "P08 · Kiểm chương", desc: "QC từng chương" },
   { code: "P09", label: "P09 · Kiểm toàn truyện", desc: "Chấm điểm tổng thể (>=85)" },
   { code: "P10", label: "P10 · Sửa lỗi", desc: "Khắc phục điểm yếu QC" },
