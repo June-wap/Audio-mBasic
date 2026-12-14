@@ -73,6 +73,10 @@ class LocalExecution:
             if isinstance(chapters_prop, dict):
                 chapters_prop["minItems"] = count(self.duration)
                 chapters_prop["maxItems"] = count(self.duration)
+        elif task == "P06":
+            ord_prop = schema.get("properties", {}).get("ordinal")
+            if isinstance(ord_prop, dict):
+                ord_prop["enum"] = [args[0].chapter_outline.ordinal]
         prompt += instructions(task, self.duration)
         prefix = ""
         schema_hint = ""
@@ -124,10 +128,14 @@ class LocalExecution:
                 check_quality(task, value, args, self.duration)
             except Fault as exc:
                 self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))
-                if not retry and exc.code == "schema":
+                if not retry and exc.code in ("schema", "incomplete"):
                     inputs += reply.inputs
                     outputs += reply.outputs
-                    schema_hint = "Lần trước sai ràng buộc trạng thái (kiểm tra ID nhân vật, world_rules giống hệt, timeline/revealed đúng quy tắc)."
+                    if task in ("P06", "P10"):
+                        wc = len(value.text.split())
+                        schema_hint = f"Lần trước trường text có {wc} từ (yêu cầu 850–1150 từ tiếng Việt, kết thúc bằng dấu câu). Hãy viết đầy đủ chi tiết, lời thoại và cảnh để đạt đúng độ dài."
+                    else:
+                        schema_hint = "Lần trước sai ràng buộc trạng thái (kiểm tra ID nhân vật, world_rules giống hệt, timeline/revealed đúng quy tắc)."
                     continue
                 raise
             self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "stop"))
