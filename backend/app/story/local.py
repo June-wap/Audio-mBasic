@@ -21,10 +21,10 @@ from . import evidence, gates, route
 from .similarity import digest
 
 
-def provider():
+def provider(*, num_ctx=12288):
     endpoint = os.environ.get("ASF_SCRIPT_OLLAMA_URL", "http://127.0.0.1:11434")
     return LocalOpenAIProvider(base_url=endpoint + "/v1", ollama_root_url=endpoint,
-                               gpu_coordinator=get_gpu_coordinator(), timeout=300, num_ctx=12288)
+                               gpu_coordinator=get_gpu_coordinator(), timeout=300, num_ctx=num_ctx)
 
 
 def create(key, genre="Tự động", **settings):
@@ -32,7 +32,8 @@ def create(key, genre="Tự động", **settings):
 
 
 def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="manual",
-           quantity=1, run_at=0, account_tasks=(), account_cap=0, account_model="", hybrid=None, writing_contract=None, manual_plan=None):
+           quantity=1, run_at=0, account_tasks=(), account_cap=0, account_model="", hybrid=None, writing_contract=None, manual_plan=None,
+           local_review_model=None):
     if duration not in (30, 45, 60) or quantity not in (1, 5, 10, 20):
         raise Fault("config", "Thời lượng hoặc số lượng không hợp lệ.")
     if mode not in ("LOCAL", "ACCOUNT", "HYBRID") or strategy not in ("manual", "semi", "auto"):
@@ -64,6 +65,11 @@ def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="ma
             raise Fault("plan", "Chỉ nhập kế hoạch Local cho một truyện có hợp đồng sáng tác.", 409)
         from .production import ManualPlan
         config["manual_plan"] = ManualPlan.model_validate(manual_plan).check(duration, writing_contract)
+    if local_review_model is not None:
+        if mode != "LOCAL" or manual_plan is None or local_review_model not in LOCAL_DIGESTS:
+            raise Fault("route", "Model kiểm duyệt phụ không được phép.", 409)
+        config["local_review_model"] = local_review_model
+        config["local_review_digest"] = LOCAL_DIGESTS[local_review_model]
     if writing_contract:
         config["writing_contract"] = writing_contract
     with transaction(True) as q:
@@ -129,6 +135,8 @@ def status(q, sid):
     cursor = digest(json.dumps([sid, stage, v, report.get("nonce"), story["cost"]["calls"], digest(preview or "")]))
     cfg = json.loads(q("SELECT config_snapshot FROM jobs WHERE id=?", story["job_id"]).first()["config_snapshot"])
     extra = policy.details(q, sid, cfg, stage, report) if cfg.get("preset") else dict(model=DEFAULT_LOCAL_MODEL)
+    if cfg.get("local_review_model") and stage.split("-")[0] in ("P08", "P10"):
+        extra["model"] = cfg["local_review_model"]
     if cfg.get("writing_contract") or cfg.get("preset"):
         extra["rewrite_history"] = qc["history"]
     if cfg.get("writing_contract"):
@@ -153,7 +161,8 @@ def record(q, sid, stage, executor, success, *, rejection=None):
         if state == "ok" and source == "local_llm" and hasattr(executor, "switch_reason"):
             state = ("LOCAL_DRAFT" if stage.startswith("P06-") else "ok") + ":" + executor.switch_reason
         if state.startswith("ok") and getattr(executor, "needs_rewrite", False):
-            state = "WAITING_GEMINI_REWRITE" + state[2:]
+            label = "WAITING_GEMINI_REWRITE" if getattr(executor, "mode", "") == "HYBRID" else "NEEDS_REVIEW"
+            state = label + state[2:]
         q("""INSERT INTO usage(story_id,attempt_id,provider,model,task,input_tokens,output_tokens,
              cost_microusd,status,created_at,elapsed_ms,retry_index)
              VALUES(?,?,?,?,?,?,?,0,?,?,?,?)""", sid, uuid4().hex, source, model,
@@ -326,6 +335,19 @@ def _advance(sid, cursor, *, owner=None):
                 storage.save_step(q, task, result, parents)
             return status(q, sid)
     except Exception as exc:
+        if stage.startswith("P10-") and not v and isinstance(exc, Fault) and exc.code == "rewrite_patch":
+            with transaction(True) as q:
+                guard(q)
+                record(q, sid, stage, executor, False, rejection=exc.code)
+                reject_revision(q, story, stage[4:], report, exc.code)
+                return status(q, sid)
+        if isinstance(exc, Fault) and exc.code == "rewrite_anchor":
+            with transaction(True) as q:
+                guard(q)
+                report.update(nonce=uuid4().hex, rewrite_outcome=exc.code)
+                q("UPDATE quality_reports SET report=? WHERE story_id=? AND version=0", json.dumps(report), sid)
+                q("UPDATE jobs SET stage='BLOCKED',updated_at=? WHERE id=?", time(), story["job_id"])
+                return status(q, sid)
         if (pinned.get("preset") and isinstance(exc, Fault)
                 and exc.code in policy.QUOTA | {"waiting_review", "account_request_cap", "request_cap"}):
             with transaction(True) as q:
@@ -360,6 +382,21 @@ def reject_draft(q, story, number, issues):
     q("UPDATE jobs SET stage=?,updated_at=? WHERE id=?", stage, time(), story["job_id"])
 
 
+def reject_revision(q, story, number, report, outcome, usage=None):
+    sid = story["id"]
+    rounds = len(quality.view(q, sid, 0)["history"])
+    if rounds >= 2:
+        raise Fault("limit", "Đã hết số vòng sửa.", 409)
+    details = dict(chapter=int(number), calls=[usage] if usage else [],
+                   issues=report["issues"], outcome=outcome)
+    q("INSERT INTO rewrites VALUES(?,?,?,?,?)", sid, rounds + 1, 0, 0, json.dumps(details))
+    report.update(nonce=uuid4().hex, rewrite_outcome=outcome)
+    q("UPDATE quality_reports SET report=? WHERE story_id=? AND version=0", json.dumps(report), sid)
+    q("UPDATE quality_runs SET rounds=rounds+1 WHERE story_id=?", sid)
+    next_stage = "P10-" + number if rounds == 0 else "BLOCKED"
+    q("UPDATE jobs SET stage=?,updated_at=? WHERE id=?", next_stage, time(), story["job_id"])
+
+
 def replace_draft(q, story, number, records, parents, result, report, *, echo=False):
     """Append immutable revision, then advance only the active checkpoint pointer."""
     sid, job = story["id"], story["job_id"]
@@ -369,13 +406,7 @@ def replace_draft(q, story, number, records, parents, result, report, *, echo=Fa
         raise Fault("limit", "Không được sửa chương này.", 409)
     chapter, usage = result
     if echo:
-        details = dict(chapter=int(number), calls=[usage], issues=report["issues"], outcome="p10_echo")
-        q("INSERT INTO rewrites VALUES(?,?,?,?,?)", sid, rounds + 1, 0, 0, json.dumps(details))
-        report.update(nonce=uuid4().hex, rewrite_outcome="p10_echo")
-        q("UPDATE quality_reports SET report=? WHERE story_id=? AND version=0", json.dumps(report), sid)
-        q("UPDATE quality_runs SET rounds=rounds+1 WHERE story_id=?", sid)
-        next_stage = "P10-" + number if rounds == 0 else "BLOCKED"
-        q("UPDATE jobs SET stage=?,updated_at=? WHERE id=?", next_stage, time(), job)
+        reject_revision(q, story, number, report, "p10_echo", usage)
         return
     aid = uuid4().hex
     output = dict(records[stage], data=chapter, usage=usage, revision=rounds + 1)

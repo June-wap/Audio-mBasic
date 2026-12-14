@@ -72,11 +72,20 @@ class ScriptExecution:
             executor = account_executor(self.sid, self.config)
         else:
             self.source = "local_llm"
-            self.model = DEFAULT_LOCAL_MODEL
-            if self.config.get("model_digest") != LOCAL_DIGESTS[self.model]:
+            review_model = self.config.get("local_review_model") if task in ("P08", "P10") else None
+            self.model = review_model or DEFAULT_LOCAL_MODEL
+            actual_digest = self.config.get("local_review_digest" if review_model else "model_digest")
+            if not actual_digest or actual_digest != LOCAL_DIGESTS.get(self.model):
                 raise Fault("checkpoint", "Digest đã thay đổi.", 409)
-            executor = LocalExecution(self.provider(), self.config["duration"])
+            if review_model:
+                executor = LocalExecution(self.provider(num_ctx=8192), self.config["duration"], model=review_model)
+            else:
+                executor = LocalExecution(self.provider(), self.config["duration"])
         try:
+            if task == "P08" and self.source == "local_llm" and self.config.get("local_review_model"):
+                from .schemas import LocalChapterReview
+                review, usage = executor.run(task, prompt, LocalChapterReview, args)
+                return review.as_chapter_check(), usage
             return executor.run(task, prompt, contract, args)
         finally:
             self.attempts.extend(executor.attempts)

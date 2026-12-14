@@ -1,3 +1,7 @@
+## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
+
+Build frontend PASS. 198 test có mục tiêu đạt trong 19,34 giây, gồm bộ Antigravity và Playwright SCRIPT ONLY/Hybrid, một cảnh báo Starlette. Test mô phỏng kiểm tra timeline, tên, vá đúng đoạn, routing Qwen 8192 và phân tầng nhận xét với verdict do backend xác định. Chưa chạy full regression. Lượt thật chạy trước khi tách schema P08 và sửa nhãn usage, cả hai thay đổi sau đó đã qua test có mục tiêu.
+
 ## 15/12/2026 · Kiểm soát P06, P08 và P10
 
 Build frontend đạt. 195/195 ca pytest có mục tiêu đạt trong 25,41 giây, gồm Playwright SCRIPT ONLY và Hybrid MOCK. Một cảnh báo Starlette. Ca mới xác nhận hai lần echo giữ nguyên artifact và kết thúc BLOCKED, sửa nhỏ gần bằng chứng vẫn được đưa sang P08, lỗi độ dài P06 phân biệt với sai ordinal, prompt P08 nhận planned_reveals. Không chạy full regression hoặc suy luận thật tại mốc này.

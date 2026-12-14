@@ -1,3 +1,7 @@
+## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
+
+Giữ QC ≥85 và giới hạn hai vòng. Các nhận xét nặng chưa đủ bằng chứng chuyển sang cần xác minh, vẫn chặn. Regex chỉ chặn mẫu khẳng định rõ mốc chuông và mẫu giới thiệu người có tên, không suy luận mọi lỗi timeline hoặc tên riêng. Khi không có đoạn sửa xác định duy nhất, dừng để rà soát. Dữ liệu P06 của Gemini sau 6f4fd2c dùng check_quality chung nên sẽ trả số đơn vị khi vướng độ dài. Không suy ra lỗi của hai phản hồi lịch sử.
+
 ## 14/12/2026 · Hybrid LIVE readiness
 
 Quyền dùng Gemini cho một truyện gắn với phiên bản hồ sơ hiện tại. Mức trần của checkpoint chỉ có thể bị giới hạn thêm bởi hồ sơ hiện hành. Tính discovery vào tổng request. Checkpoint lịch sử không có cap cần cấp lượt mới.

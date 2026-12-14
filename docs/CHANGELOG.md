@@ -1,3 +1,7 @@
+## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
+
+P06 nhận gợi ý chia bốn nhịp và danh sách sự kiện của hai chương kế. Kiểm tra cơ học nhận biết một số mốc chuông khai báo rõ và mẫu giới thiệu nhân vật có tên. P10 ở giai đoạn nháp Local vá một đoạn có bằng chứng duy nhất, tối đa 1.024 token. Backend ghép và kiểm lại chương. Với Qwen tùy chọn, P08 tách rule_violations khỏi style_notes và backend tính passed. Không đổi định dạng checkpoint cũ.
+
 ## 15/12/2026 · Kiểm soát P06, P08 và P10
 
 P10 trước khi chấp nhận chương ghi p10_echo cho đầu ra lặp, giữ artifact đang dùng và tính lượt vào giới hạn hai vòng. P06 phân biệt số chương sai, độ dài và câu kết. P08 nhận planned_reveals cùng hướng dẫn kiểm tra nút thắt theo kỳ hạn dàn ý.

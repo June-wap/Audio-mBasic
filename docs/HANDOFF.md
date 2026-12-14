@@ -1,3 +1,7 @@
+## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
+
+Xem GENRE_RULE_BENCHMARK_REPORT.md và báo cáo Antigravity LOCAL_CONTROLLED_RETEST_6F4FD2C_REPORT.md. Lượt thử mới dùng dữ liệu cô lập .runtime/qwen-controlled-20261215, job giữ tại BLOCKED. Sau lượt thật đã tách schema review của Qwen và sửa nhãn log Local, kiểm tra bằng MOCK. P10 chưa được kích hoạt ở lượt Qwen thật. Không dùng số đo này tuyên bố giải quyết trọn vẹn vấn đề 4B.
+
 ## 15/12/2026 · Kiểm soát P06, P08 và P10
 
 Báo cáo gốc tại docs/antigravity/LOCAL_CONTROLLED_RETEST_HANDOFF.md. Chưa chạy Local thật trên ba thay đổi. Khi được phép đối chứng tiếp, dùng job riêng và so sánh P06, P08, P10 với d958b31 trong báo cáo Antigravity. Giữ checkpoint lịch sử và Quality Gate.

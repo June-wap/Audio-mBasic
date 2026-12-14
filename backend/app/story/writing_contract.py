@@ -22,7 +22,10 @@ DIRECTIONS = {
     "P08": EVIDENCE + " Đối chiếu lời kể ngoài hội thoại với pov và kiểm tra sự kiện tiếp nối previous_state."
            " Không coi open_threads hoặc planned_reveals chưa tới hạn là lỗi."
            " Chỉ báo thiếu lời giải nếu chương hiện tại theo outline.thread_updates hoặc outline.events"
-           " phải xử lý nó. Vẫn báo tiết lộ sớm, vi phạm luật và thiếu sự kiện bắt buộc.",
+           " phải xử lý nó. Vẫn báo tiết lộ sớm, vi phạm luật và thiếu sự kiện bắt buộc."
+           " Với high/critical, ghi rule_id cụ thể và điều kiện Bible hoặc mốc Outline bị vi phạm"
+           " trong required_action. Nhận xét văn phong đơn thuần dùng low/medium."
+           " passed phải là false nếu có bất kỳ high/critical nào.",
     "P09": EVIDENCE + " Soát độc lập toàn văn, nhất là cảnh lặp qua ranh giới chương, luật, nhân quả và kết thúc."
            " Trừ điểm đúng nhóm và trả passed=false khi có high/critical.",
     "P10": STYLE + " Chỉ sửa đoạn liên quan finding của chương này. Trả toàn văn chương sau sửa, giữ các đoạn đúng.",

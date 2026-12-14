@@ -52,14 +52,18 @@ class Start(Selection):
     production_mode: Literal["SMART_HYBRID", "QUALITY_FIRST", "CONTINUOUS_PRODUCTION"] = "SMART_HYBRID"
     manual_plan: ManualPlan | None = None
     approved_profile_expiry: float | None = None
+    local_review_model: Literal["qwen2.5:7b-instruct-q4_K_M"] | None = None
 
     def settings(self):
+        if self.local_review_model and (self.mode != "LOCAL" or self.preset or not self.manual_plan):
+            raise Fault("route", "Model kiểm duyệt phụ chỉ dùng với kế hoạch nhập Local.", 409)
         if not self.preset:
             if self.manual_plan:
                 if self.mode != "LOCAL":
                     raise Fault("plan", "Chọn Local Offline để nhập kế hoạch tại máy.", 409)
                 contract = self.contract()
-                return {"manual_plan": self.manual_plan.model_dump(), "writing_contract": contract}
+                return dict(manual_plan=self.manual_plan.model_dump(), writing_contract=contract,
+                            local_review_model=self.local_review_model)
             if not self.genres and (self.tropes or self.disabled):
                 raise Fault("config", "Thiếu cấu hình hợp đồng sáng tác.")
             if self.genres:

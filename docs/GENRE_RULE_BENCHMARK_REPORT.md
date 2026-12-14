@@ -1,3 +1,7 @@
+## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
+
+Lượt đối chứng ngày 15/12 dùng Gemma 4B P06 và Qwen 7B P08/P10 tùy chọn, Ollama loopback 11442 xác minh cloud.disabled=true và cả hai digest ghim. Đúng một job, 0 lượt AI khi nhập kế hoạch, hai request P06 và một request Qwen P08. Bản nháp 864 đơn vị, 0/7 chương chấp nhận, BLOCKED trước P07 do một High chưa xác minh. 7.414 input, 2.321 output, 92,5 giây thực. Mẫu tài nguyên lấy giữa lượt chạy có đỉnh 12.631,3 MiB RAM và 4.065 MiB VRAM, không đại diện cho toàn lượt. P10 chưa tới, không có suy luận API cloud, không duyệt, không xuất ZIP. Schema tách nhóm P08 và sửa nhãn usage được hoàn tất sau lượt thực tế.
+
 ## 15/12/2026 · Kiểm soát P06, P08 và P10
 
 Antigravity 0576727 ghi lượt Local có kiểm soát sau khi sửa hook. P06 có bản nháp 1.070 đơn vị nhưng đưa hồi hai vào Chương 1. P08 đòi giải đáp sớm ở một số finding. Hai lượt P10 không giải quyết finding mục tiêu. Tổng 9 lượt Gemma, 27.725 input, 8.938 output, 179,62 giây thực. Kết quả 0/7, không QC cuối, BLOCKED. Chưa có số liệu cho ba thay đổi sau bàn giao.

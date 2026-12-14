@@ -81,3 +81,75 @@ def test_near_copy_does_not_block_a_targeted_edit():
     assert rewrite_echo(original, " ".join(words[:-2]), issues)
     words[50] = "MOCK-repaired"
     assert not rewrite_echo(original, " ".join(words), issues)
+
+def test_local_retest_chronology_and_named_person():
+    from pathlib import Path
+    from backend.app.story import gates
+    from backend.app.story.production import ManualPlan
+
+    plan = ManualPlan.model_validate_json(Path("docs/benchmarks/hybrid_manual_30m_plan.json").read_bytes())
+    assert [i["type"] for i in gates.mechanical_findings(
+        "Hồi chuông thứ hai vừa vang. Mai thấy một nhân viên tên Lý Hùng.",
+        plan.P04, plan.P03, 1)] == ["timeline", "character"]
+    assert not list(gates.mechanical_findings(
+        "“Hồi hai sắp đến,” Mai nói. Hồi chuông thứ hai vừa vang.",
+        plan.P04, plan.P03, 2))
+    assert not list(gates.mechanical_findings(
+        "Nếu hồi hai đã vang, Mai sẽ biết. “Hồi hai đã kêu chưa?”",
+        plan.P04, plan.P03, 1))
+
+
+def test_local_span_patch_preserves_other_paragraphs():
+    from backend.app.story import gates
+    from backend.app.story.schemas import ParagraphPatch
+
+    prefix = " ".join(["MOCK"] * 450) + ".\n\n"
+    suffix = "\n\n" + " ".join(["MOCK"] * 450) + "."
+    evidence = "Hồi chuông thứ hai vừa vang"
+    paragraph = evidence + ". Mai nhìn sổ."
+    issue = dict(severity="high", evidence=evidence, required_action="Giữ hồi chuông thứ nhất.")
+    plan = NS(ordinal=1, events=["MOCK"], thread_updates=[])
+
+    def run(task, prompt, contract, args):
+        assert task == "P10" and contract is ParagraphPatch and args == (2,)
+        assert len(prompt) < len(prefix)
+        return ParagraphPatch(target_paragraph_index=2,
+                              patched_text="Hồi chuông thứ nhất vừa vang. Mai nhìn sổ."), {}
+
+    text, _ = gates.patch_paragraph(prefix+paragraph+suffix, [issue], NS(run=run), plan)
+    assert text == prefix + "Hồi chuông thứ nhất vừa vang. Mai nhìn sổ." + suffix
+
+def test_opt_in_qwen_review_separates_findings_and_uses_backend_verdict(monkeypatch):
+    from backend.app.ai.local_llm import DEFAULT_LOCAL_MODEL, LOCAL_DIGESTS
+    from backend.app.story import route
+    from backend.app.story.schemas import ChapterCheck, LocalChapterReview, LocalStyleNote
+    from pydantic import ValidationError
+
+    qwen = "qwen2.5:7b-instruct-q4_K_M"
+    selected = []
+
+    class Reviewer:
+        attempts = []
+        def __init__(self, provider, duration, model):
+            selected.append((provider, duration, model))
+
+        def run(self, task, prompt, contract, args):
+            assert "planned_reveals" in prompt
+            assert contract is LocalChapterReview
+            return contract(
+                rule_violations=[dict(rule_id="U06", plan_reference="P04 chương 2",
+                    type="timeline", evidence="Hồi chuông thứ hai vừa vang", severity="high",
+                    required_action="Chuyển hồi hai về chương 2.")],
+                style_notes=[dict(type="style", evidence="MOCK", severity="low", required_action="Rà nhịp.")],
+                reason="MOCK",
+            ), {}
+
+    monkeypatch.setattr(route, "LocalExecution", Reviewer)
+    config = dict(engine="story_local", duration=30, model_digest=LOCAL_DIGESTS[DEFAULT_LOCAL_MODEL],
+                  local_review_model=qwen, local_review_digest=LOCAL_DIGESTS[qwen])
+    executor = route.ScriptExecution("mock", config, lambda *, num_ctx: num_ctx)
+    review, _ = executor.run("P08", "MOCK", ChapterCheck, (None, None, NS(planned_reveals=[])))
+    assert selected == [(8192, 30, qwen)]
+    assert not review.passed and review.issues[0].required_action.startswith("U06")
+    with pytest.raises(ValidationError):
+        LocalStyleNote(type="style", evidence="MOCK", severity="critical", required_action="MOCK")

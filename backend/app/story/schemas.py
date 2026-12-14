@@ -134,6 +134,31 @@ class ChapterCheck(Input):
     reason: str
 
 
+class LocalRuleViolation(ChapterIssue):
+    rule_id: str = Field(min_length=1)
+    plan_reference: str = Field(min_length=1)
+
+
+class LocalStyleNote(ChapterIssue):
+    severity: Literal["medium", "low"]
+
+
+class LocalChapterReview(Input):
+    rule_violations: list[LocalRuleViolation]
+    style_notes: list[LocalStyleNote]
+    reason: str
+
+    def as_chapter_check(self):
+        issues = [
+            ChapterIssue(**item.model_dump(exclude={"rule_id", "plan_reference", "required_action"}),
+                         required_action=f"{item.rule_id} {item.required_action} · Mốc: {item.plan_reference}")
+            for item in self.rule_violations
+        ]
+        issues.extend(ChapterIssue.model_validate(item.model_dump()) for item in self.style_notes)
+        passed = not any(issue.severity in ("critical", "high") for issue in issues)
+        return ChapterCheck(issues=issues, passed=passed, reason=self.reason)
+
+
 class Change(Input):
     entity_id: str
     field: str
@@ -183,6 +208,11 @@ class GlobalCheck(Input):
     issues: list[Finding]
     coverage: str
     passed: bool
+
+
+class ParagraphPatch(Input):
+    target_paragraph_index: int = Field(ge=1)
+    patched_text: str = Field(min_length=1, max_length=5000)
 
 
 class Revision(Input):

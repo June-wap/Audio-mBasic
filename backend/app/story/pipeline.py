@@ -77,7 +77,8 @@ def execute(task, records, executor: Execution | None = None):
     ):
         raise ValueError("Checkpoint không đúng thứ tự.")
     data = unpack(records)
-    if cfg.get("writing_contract") or cfg.get("preset"):
+    gated = bool(cfg.get("writing_contract") or cfg.get("preset"))
+    if gated:
         from .gates import preflight
         if stage in ("CONTEXT-01", "P06-01"):
             preflight(data, duration, quality_ext_inputs=cfg.get("writing_contract"))
@@ -172,11 +173,14 @@ def execute(task, records, executor: Execution | None = None):
                 fixed_bible=book.fixed.model_dump(),
                 previous_state=state.model_dump(),
             )
-            args = (
-                chapter,
-                plan,
-                book,
-            )
+            args = (chapter, plan, book)
+            if gated:
+                from .gates import mechanical_findings
+                violations = list(mechanical_findings(chapter.text, data["P04"], book, i))
+                if violations:
+                    result = OUTPUT["P08"](issues=violations, passed=False,
+                                           reason="Kiểm tra cơ học trước khi gọi reviewer.")
+                    inputs = {}
         else:
             if executor.mode == "MOCK" and not data["P08-" + num].passed:
                 raise ValueError("Chương không khớp hồ sơ hoặc dàn ý.")
@@ -211,6 +215,12 @@ def execute(task, records, executor: Execution | None = None):
         with transaction() as q:
             source = history(q, story)[name]
         text = render(source["template"], inputs)
+        if gated and name == "P06":
+            from .gates import draft_constraints
+            constraints = draft_constraints(data["P04"], int(num), plan.target_units)
+            text += ("\nforbidden_future_events: chưa cho các sự kiện sau xảy ra ở chương này. "
+                     "Có thể nhắc luật hoặc dự báo. Phân bổ khoảng bốn nhịp để hoàn thành đủ chương "
+                     "mà không mượn sự kiện chương sau.\n" + json.dumps(constraints, ensure_ascii=False))
         if executor.mode == "LIVE":
             from .live_execution import instructions
 

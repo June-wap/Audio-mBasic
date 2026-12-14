@@ -1,3 +1,7 @@
+## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
+
+Đã nhận báo cáo 336f2ec qua 7464595 và triển khai vá đoạn Local, ràng buộc sự kiện tương lai cùng kiểm tra cơ học trước P08. Qwen 7B là lựa chọn Local cho P08/P10, xác minh đúng digest. Một lượt Gemma viết và Qwen kiểm dừng BLOCKED tại Chương 1 vì còn High chưa xác minh. Chưa chuyển phase.
+
 ## 15/12/2026 · Kiểm soát P06, P08 và P10
 
 Nhận bàn giao 0576727 qua 851ee5c. Lượt Local sau sửa hook vẫn BLOCKED ở P08-01, 0/7 chương được chấp nhận. Đã triển khai ba CR-QA và xác minh bằng kiểm thử có mục tiêu. Chờ lượt đối chứng mới để đánh giá hành vi Gemma.

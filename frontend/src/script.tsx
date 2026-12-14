@@ -142,6 +142,7 @@ function Studio() {
   const [gemini,setGemini] = useState<Gemini>();
   const [catalog,setCatalog] = useState<Catalog>();
   const [plan,setPlan] = useState("");
+  const [useQwenReview, setUseQwenReview] = useState(false);
   const [choices,setChoices] = useState<{genres:string[];tropes:string[];disabled:string[]}>({genres:[],tropes:[],disabled:[]});
   const routing = {preset,production,setPreset,setProduction};
   const canUseGemini = ["FREE_TIER_VERIFIED","READY","WAITING_QUOTA"].includes(gemini?.status || "");
@@ -284,7 +285,8 @@ function Studio() {
           strategy,
           mode: local ? "LOCAL" : "HYBRID",
           ...(choices.genres.length || !local ? choices : {}),
-          ...(local && preset==="LOCAL" && plan ? {manual_plan:parseJson(plan)} : {}),
+          ...(local && preset==="LOCAL" && plan ? {manual_plan:parseJson(plan),
+            ...(useQwenReview ? {local_review_model:"qwen2.5:7b-instruct-q4_K_M"} : {})} : {}),
           ...(!local && {preset,production_mode:production,approved_profile_expiry:gemini?.expires_at,manual_plan:preset==="GPT_MANUAL_GEMINI_FREE"?parseJson(plan):null}),
         },
         key: crypto.randomUUID(),
@@ -738,7 +740,11 @@ function Studio() {
               {preset==="GPT_MANUAL_GEMINI_FREE" && <ManualPlan {...{api,run,busy}} raw={plan} update={setPlan}/>}
               {!canUseGemini && <button className="btn-secondary" onClick={()=>setTab("config")}>Xác minh Gemini</button>}
             </>}
-            {preset==="LOCAL" && <ManualPlan {...{api,run,busy}} raw={plan} update={setPlan}/>}
+            {preset==="LOCAL" && <>
+              <ManualPlan {...{api,run,busy}} raw={plan} update={setPlan}/>
+              {!!plan && <label><input type="checkbox" checked={useQwenReview}
+                onChange={e=>setUseQwenReview(e.target.checked)}/> Dùng Qwen 2.5 7B đã cài cho P08 và P10</label>}
+            </>}
             <div className="row-actions">
               {preset!=="LOCAL" && <button disabled={busy || !catalog || !canUseGemini || !gemini?.expires_at || !choices.genres.length || duration!==30 ||
                 (preset==="GPT_GEMINI_FREE" && !account.live_enabled) || (preset==="GPT_MANUAL_GEMINI_FREE" && !plan)}

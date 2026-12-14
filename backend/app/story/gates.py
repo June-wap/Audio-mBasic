@@ -1,4 +1,5 @@
 """Offline structural checks before chapter generation and before memory updates."""
+import json
 import re
 from difflib import SequenceMatcher
 
@@ -70,6 +71,52 @@ def preflight(data, duration, *, partial=False, quality_ext_inputs=None):
             raise Fault("preflight", f"Chưa thể viết chương. Kiểm tra Q2 ({first.rule_id}): {first.actual_behavior or first.root_cause}", 409)
 
 
+BELL = r"(?:hồi(?: chuông)?|chuông)\s+(?:thứ\s+)?"
+BELL_ORDINALS = {"một": 1, "nhất": 1, "hai": 2, "ba": 3}
+
+
+def draft_constraints(outline, ordinal, target):
+    upcoming = outline.chapters[ordinal:ordinal+2]
+    forbidden_future_events = [
+        {"chapter": plan.ordinal, "events": plan.events + [plan.transition]} for plan in upcoming
+    ]
+    return dict(forbidden_future_events=forbidden_future_events,
+                beats=[f"Nhịp {n + 1}: khoảng {target // 4} đơn vị"
+                       for n in range(4)])
+
+
+def mechanical_findings(text, outline, book, ordinal):
+    """Only block explicit assertions with a matching, unambiguous plan constraint."""
+    due = {}
+    for plan in outline.chapters:
+        for event in [*plan.events, plan.transition]:
+            match = re.match(BELL + r"(một|nhất|hai|ba)\s+(?:đã\s+)?(?:khóa|vang|kêu)", event, re.I)
+            if match:
+                due.setdefault(BELL_ORDINALS[match[1].lower()], set()).add(plan.ordinal)
+    for match in re.finditer(
+        r"(?:^|[.!?]\s+|\n)\s*(" + BELL
+        + r"(một|nhất|hai|ba)\s+(?:đã|vừa)\s+(?:đến|kêu|vang|tắt|xong|bắt đầu|khóa)\b)",
+        text, re.I,
+    ):
+        tail = re.split(r"[.!?\n]", text[match.end():], maxsplit=1)
+        sentence = text[match.end():match.end()+len(tail[0])+1]
+        if sentence.endswith("?"):
+            continue
+        scheduled = due.get(BELL_ORDINALS[match[2].lower()], set())
+        if len(scheduled) == 1 and ordinal < next(iter(scheduled)):
+            yield dict(type="timeline", severity="high", evidence=match[1],
+                       required_action=f"U06 Giữ hồi chuông này ở chương {next(iter(scheduled))}.")
+    # Avoid guessing from capitalized words alone. Require an explicit new-person introduction.
+    known = {canonical(person.name) for person in book.fixed.characters}
+    for match in re.finditer(
+        r"\b(?:người (?:đàn ông|phụ nữ|trực)|nhân viên|bảo vệ) tên "
+        r"([A-ZÀ-Ỹ][a-zà-ỹ]+(?: [A-ZÀ-Ỹ][a-zà-ỹ]+){1,3})", text,
+    ):
+        if canonical(match[1]) not in known:
+            yield dict(type="character", severity="high", evidence=match[0],
+                       required_action="C01 Giữ nhân vật có tên trong Bible.")
+
+
 def chapter(data, number, check, contract=None):
     """Collect both anchored and unresolved findings. Neither may silently pass."""
     i = int(number)
@@ -93,8 +140,16 @@ def chapter(data, number, check, contract=None):
                                      evidence=ext_f.evidence[:120],
                                      required_action="A02 " + (ext_f.revision_instruction or "Bỏ lời dẫn AI / ghi chú kỹ thuật.")))
     for f in check["issues"]:
-        unresolved = f["severity"] in validators.BLOCK and not evidence.anchored(f["evidence"], ch.text)
-        findings.append(dict(f, chapter_id=i, unverified=unresolved))
+        blocking = f["severity"] in validators.BLOCK
+        issue = dict(f, chapter_id=i, unverified=blocking and not evidence.anchored(f["evidence"], ch.text))
+        action = canonical(f["required_action"])
+        context = data.get("CONTEXT-" + number)
+        if (blocking and not plan.thread_updates and context and re.search(r"giải (?:thích|đáp)|trả lời", action)
+                and any(canonical(thread) and canonical(thread) in action
+                        for thread in context.story_state.open_threads)):
+            # Flag likely premature demands for review. Keep the existing blocker.
+            issue.update(unverified=True, verification_reason="unverified_premise_flag")
+        findings.append(issue)
     if not check["passed"] and not any(f["severity"] in validators.BLOCK for f in findings):
         findings.append(dict(chapter_id=i, severity="medium", type="logic",
                              evidence=check["reason"], required_action="Xác minh lý do P08 chưa đạt."))
@@ -130,6 +185,53 @@ def rewrite_echo(before, after, issues):
     return True
 
 
+def patch_paragraph(text, issues, executor, plan):
+    """Replace a single unambiguous paragraph, preserving every byte outside it."""
+    from .local_execution import check_quality
+    from .schemas import ParagraphPatch, Revision
+
+    paragraphs = list(re.finditer(r"\S(?:.*?\S)?(?=\s*\Z|[ \t]*\n[ \t]*\n)", text, re.S))
+    chosen = None
+    for item in sorted(issues, key=lambda f: -evidence.PRIORITY[f["severity"]]):
+        if item["severity"] not in validators.BLOCK:
+            continue
+        matches = [(index, paragraph) for index, paragraph in enumerate(paragraphs, 1)
+                   if evidence.anchored(item["evidence"], paragraph[0])]
+        if len(matches) == 1 and len(matches[0][1][0].split()) <= 250:
+            chosen = (*matches[0], item)
+            break
+    if chosen is None:
+        raise Fault("rewrite_anchor", "Không xác định được đoạn sửa duy nhất từ lỗi chặn.", 409)
+    index, paragraph, item = chosen
+    payload = dict(
+        target_paragraph_index=index, paragraph=paragraph[0],
+        issue=dict(evidence=item["evidence"], required_action=item["required_action"]),
+        before=" ".join(paragraphs[index-2][0].split()[-35:]) if index > 1 else "",
+        after=" ".join(paragraphs[index][0].split()[:35]) if index < len(paragraphs) else "",
+        chapter=dict(ordinal=plan.ordinal, events=plan.events, thread_updates=plan.thread_updates),
+    )
+    try:
+        patch, usage = executor.run("P10",
+            "Sửa đúng một đoạn để xử lý lỗi có bằng chứng. Giữ giọng kể, nhân vật và thời điểm. "
+            "Chỉ trả target_paragraph_index và patched_text, không xuất lại chương.\n"
+            + json.dumps(payload, ensure_ascii=False), ParagraphPatch, (index,))
+    except Fault as exc:
+        if exc.code in {"schema", "incomplete", "truncated_output"}:
+            raise Fault("rewrite_patch", "Phản hồi vá đoạn không hợp lệ.", 502) from exc
+        raise
+    replacement = patch.patched_text.strip()
+    if patch.target_paragraph_index != index or not replacement or len(replacement.split()) > 250:
+        raise Fault("rewrite_patch", "Sai chỉ số hoặc độ dài của đoạn sửa.", 502)
+    patched = text[:paragraph.start()] + replacement + text[paragraph.end():]
+    try:
+        check_quality("P10", Revision(text=patched, resolved_issue_ids=[], remaining_issues=[]), (), 0)
+    except Fault as exc:
+        raise Fault("rewrite_patch", str(exc), exc.status) from exc
+    if rewrite_echo(paragraph[0], replacement, [item]):
+        patched = text
+    return patched, usage
+
+
 def revise(data, number, report, source, executor):
     from .catalog import render
     from .schemas import Revision
@@ -138,6 +240,10 @@ def revise(data, number, report, source, executor):
     ch = data["P06-" + number]
     if not report or report.get("chapter") != i or not report["issues"]:
         raise Fault("rewrite", "Thiếu bằng chứng sửa bản thảo.", 409)
+    if executor.mode == "LOCAL":
+        patched, usage = patch_paragraph(ch.text, report["issues"], executor, plans[i - 1])
+        return ch.model_copy(update=dict(text=patched, summary="", proposed_state_delta={},
+                                         thread_updates=[])).model_dump(), usage
     prompt = render(source["template"], dict(
         chapter=ch.model_dump(), issues=report["issues"], bible=data["P03"].model_dump(),
         previous_state=data["CONTEXT-" + number].story_state.model_dump(),
