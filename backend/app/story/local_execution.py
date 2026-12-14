@@ -181,9 +181,24 @@ class LocalExecution:
                     cleaned_chapters = [p.model_copy(update={"required_facts": [f for f in p.required_facts if f in known]}) for p in value.chapters]
                     value = value.model_copy(update={"chapters": cleaned_chapters})
             if task == "P07":
-                ch_text = args[1].text
+                prior_st, ch_obj, book_obj, plan_obj = args
+                ch_text = ch_obj.text
                 snapped = [c.model_copy(update={"evidence": _snap_evidence(c.evidence, ch_text)}) for c in value.changes]
                 value = value.model_copy(update={"changes": snapped})
+                if getattr(self.provider, "transport", None) is None:
+                    st = value.state
+                    tl = list(st.timeline)
+                    if len(tl) == plan_obj.ordinal and prior_st.timeline:
+                        tl = list(prior_st.timeline) + [tl[-1]]
+                    kf = list(dict.fromkeys([*prior_st.known_facts, *st.known_facts]))
+                    rev = list(dict.fromkeys([*prior_st.revealed, *(r for r in st.revealed if r in set(book_obj.planned_reveals))]))
+                    st = st.model_copy(update={
+                        "world_rules": list(book_obj.fixed.world_rules),
+                        "timeline": tl,
+                        "known_facts": kf,
+                        "revealed": rev,
+                    })
+                    value = value.model_copy(update={"state": st, "open_threads": list(st.open_threads)})
             try:
                 check_quality(task, value, args, self.duration)
             except Fault as exc:
