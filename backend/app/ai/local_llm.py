@@ -17,6 +17,7 @@ import httpx
 
 from .contracts import Fault, Reply, Request
 from .providers import BaseLLMProvider
+from .zero_billing_policy import assert_local_only_model, is_cloud_model
 
 ALLOWED_LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
 
@@ -63,11 +64,18 @@ class LocalOpenAIProvider(BaseLLMProvider):
         if res.status_code != 200:
             raise Fault("local_llm", f"Không thể lấy danh sách model cục bộ ({res.status_code}).", 502)
         data = res.json()
-        return sorted({m["id"] for m in data.get("data", []) if isinstance(m.get("id"), str)})
+        return sorted(
+            {
+                m["id"]
+                for m in data.get("data", [])
+                if isinstance(m.get("id"), str) and not is_cloud_model(m["id"])
+            }
+        )
 
     def generate(self, name: str, request: Request) -> Reply:
+        local_name = assert_local_only_model(name)
         body: dict[str, Any] = {
-            "model": name,
+            "model": local_name,
             "messages": [{"role": "user", "content": request.prompt}],
             "max_tokens": request.max_tokens,
             "temperature": 0.7,
@@ -100,9 +108,10 @@ class LocalOpenAIProvider(BaseLLMProvider):
 
     def unload_model(self, name: str) -> bool:
         """Request Ollama to evict the model from GPU VRAM immediately (`keep_alive: 0`)."""
+        local_name = assert_local_only_model(name)
         try:
             with self._client(self.ollama_root_url) as client:
-                res = client.post("/api/generate", json={"model": name, "keep_alive": 0})
+                res = client.post("/api/generate", json={"model": local_name, "keep_alive": 0})
                 return res.status_code == 200
         except httpx.HTTPError:
             return False

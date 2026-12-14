@@ -6,6 +6,7 @@ from threading import RLock
 from uuid import uuid4
 from ..db import transaction
 from .contracts import Fault, Model, Provider, Route
+from .zero_billing_policy import assert_no_paid_fallback
 from .providers import PROVIDERS
 from .vault import WindowsVault
 from .accounting import balance
@@ -157,6 +158,7 @@ class Registry:
             primary = model(q, r.primary_model)
             if r.fallback_model:
                 second = model(q, r.fallback_model)
+                assert_no_paid_fallback(primary["provider"], second["provider"])
                 if (
                     not r.allow_fallback
                     or primary["id"] == second["id"]
