@@ -1,89 +1,96 @@
-# AI Story Factory V1.2 — Integration & Architecture Status (`V1_2_INTEGRATION_STATUS`)
+# Tích hợp V1.2 SCRIPT ONLY · 14/12/2026
 
-- **Ngày cập nhật:** 2026-12-14
-- **Agent phụ trách:** Agent C — V1.2 Architecture & Integration
-- **Nhánh tích hợp:** `integration/account-local-v1.2`
-- **Baseline:** `f0cd762` (tách từ V1.1 RC `ccfe3e8`)
-- **Worktree:** `D:/ASF-Worktrees/integration-v1.2`
-- **Trạng thái tổng thể:** **`VERIFIED_OFFLINE`** (Architecture, Unified Execution Contract, Multi-process GPU Lease, Migration `007`, Shared V1.2 API, Full V1.1 + V1.2 Regression). **Không merge `main`. Không thay đổi baseline V1.1. Không gọi API trả phí.**
+**VERIFIED_OFFLINE · Chưa nghiệm thu LIVE**. Nhánh riêng `codex/integration-v12-script-only`. Không merge main, không push, không gọi API trả phí, không tải model. [Phạm vi](docs/SCOPE_V1_2.md) · [Test](docs/TEST_REPORT.md).
 
----
+## Lịch sử và bằng chứng
 
-## 1. Xác Nhận 12 Hạng Mục Bắt Buộc (Agent C Checklist)
+- SHA mã nguồn đã kiểm thử `077ff7cb330f5553d29105b7316cb1840474d616`. Commit bàn giao sau đó chỉ cập nhật tài liệu.
+- Nhánh gốc `integration/account-local-v1.2` tại f0cd762 có 16 tệp chưa commit. Theo quyết định Owner, giữ nguyên thư mục đó. Worktree mới sạch trước khi chép snapshot C `8e6e4613f4d21805ee3fca1586bebbb7f22e4831`.
+- Merge `70872c6e132f4f22f37ae53ec210c0a0789e32e1` có parent thứ hai là [D ffe8ceb4ad23563fc51ec69760b74ffbe976e36d](https://github.com/June-wap/Audio-mBasic/tree/ffe8ceb4ad23563fc51ec69760b74ffbe976e36d). Đối chiếu bằng git merge-base. Hai xung đột ở registry và GPU coordinator. Giữ kiểm tra phí của cả hai, chọn SQLite của C. File zero_billing_policy.py khớp D.
+- A tại `f0cd762a3ae06550a04e2fed16ca96ea41be396c`. Hai bản OAuth chưa commit trong worktree A. Không nhận các thay đổi chưa bàn giao. oauth_openai.py không đổi so với baseline. E tại `623d8b966e08e88f53e0a27159426d26db5af9e2` có cả giao diện TTS. Đã đối chiếu, không merge. Frontend sản xuất có entry riêng.
+- V1.1 giữ nguyên `18e57d4a5557031a6e47027b7f8e2a33fa406977`. Migrations 001–006 và tài liệu nguồn không đổi. Các tệp TTS trong danh sách diff đến từ snapshot lịch sử C và không được nạp bởi script_api.
+- [Windows CI 49199065117](https://github.com/June-wap/Audio-mBasic/actions/runs/49199065117) SUCCESS theo bàn giao của D, chỉ áp dụng cho ffe8ceb. Không có URL CI của SHA mới vì chỉ được chạy local. Không suy diễn kết quả CI từ pytest trên Windows.
 
-| # | Yêu cầu | Trạng thái | Bằng chứng triển khai |
-|---|---|---|---|
-| 1 | Bảo toàn V1.1 `VERIFIED_OFFLINE` | **DONE** | Giữ bất biến migrations `001..006`, toàn bộ V1.1 AI Gateway / Story / Quality / Approval Gate / Audio / Automation / Frontend; toàn bộ 230/230 test V1.1 được bảo toàn. |
-| 2 | Phân bổ worktree, DB, port và output riêng cho từng Agent | **DONE** | Chuẩn hóa ma trận cô lập Agent A/B/C/D/E trong `backend/app/core/execution_contract.py` (`execution_contract_snapshot()`) và `docs/V1_2_ARCHITECTURE_CONTRACT.md`; kiểm thử tự động tính duy nhất của worktree, port, DB, output (`test_v12_010_shared_api_and_agent_isolation_uniqueness`). |
-| 3 | Hoàn thiện Unified Execution Contract cho `ACCOUNT`/`LOCAL`/`API`/`MOCK` | **DONE** | Tạo `backend/app/core/execution_contract.py`, tích hợp vào `backend/app/ai/contracts.py`, `registry.py`, `gateway.py`, `tts/contracts.py`, `tts/local_piper.py`. |
-| 4 | Tách phương thức kết nối khỏi trạng thái `MOCK`/`LIVE` của dữ liệu | **DONE** | Tách 2 trục trực giao `ConnectionMode` (`MOCK|LOCAL|ACCOUNT|API`) vs `DataMode` (`MOCK|LIVE`, `simulation`, `is_mock`); chặn mọi tổ hợp sai (`MOCK`+`LIVE` hoặc `LOCAL`+`MOCK`); cập nhật `PiperTTSProvider` trả `connection_mode="LOCAL"`, `execution_mode="LIVE"`, `is_mock=False`, `cost_microusd=0`. |
-| 5 | Bảo đảm không phát sinh phí ngoài phê duyệt | **DONE** | Enforce `validate_zero_surprise_billing()` trong cả `Registry.route()` và `Gateway.generate()`: mặc định `allow_paid_fallback=False`, cấm auto credit purchase (`403 auto_purchase_forbidden`), chặn fallback `ACCOUNT`/`LOCAL` → `API` trả phí khi thiếu `allow_paid_fallback=True`, `paid_approved=True` hoặc vượt ngân sách. |
-| 6 | Thiết kế GPU lease đa tiến trình, heartbeat, recovery và fencing | **DONE** | Nâng cấp `backend/app/core/gpu_coordinator.py` dùng SQLite WAL (`BEGIN IMMEDIATE`), monotonic `fencing_token`, background heartbeat thread, stale lease recovery (`recovered_count`), kiểm thử 2 OS processes thực bằng `multiprocessing` (`spawn`). |
-| 7 | Chỉ cấp GPU sau khi xác minh unload thành công | **DONE** | Khi chuyển slot (`llm_local` ↔ `tts_f5`) hoặc sau stale recovery, bắt buộc `unload_hook()` (và `verify_hook()` nếu đăng ký) trả về tường minh `True`; nếu thiếu hook / trả `False` / exception → từ chối cấp GPU, raise `GPUUnloadError` (`503`), giữ `unload_verified=0`. |
-| 8 | Quản lý migration `007` và shared API | **DONE** | Tạo `backend/migrations/versions/007_account_local_modes.py` (`006 → 007`, tái sử dụng `providers.base_url` có sẵn từ `001_core.py`, thêm `providers.auth_mode`, `routes.execution_mode`, bảng `account_sessions` không lưu token, backfill `mock`). Bổ sung Shared API: `GET /api/v1/system/execution-contract`, `GET /api/v1/system/gpu-lease`, mở rộng `GET /api/v1/system/diagnostics`. |
-| 9 | Xử lý `V12-004`, `V12-008`, `V12-010` | **DONE** | Cả 3 finding đã được đóng hoàn toàn ở mức `VERIFIED_OFFLINE` kèm 7 unit/contract/multiprocess/migration tests mới trong `tests/contract/test_v12_architecture_integration.py`. |
-| 10 | Chạy đầy đủ regression trên integration baseline | **DONE** | `pytest`: **240/241 PASSED** trong lượt chạy đồng thời với `npm ci`, và **3/3 PASSED** (`tests/frontend/test_frontend_acceptance.py`) khi chạy độc lập không tranh CPU → **241/241 tests xác minh PASS** (230 V1.1 + 11 V1.2). Frontend `npm run build` (`tsc --noEmit && vite build`) **PASSED** (`2.91s`, 0 lỗi). |
-| 11 | Chuẩn hóa báo cáo finding V1.2 | **DONE** | Chuẩn hóa bảng `V12-001`..`V12-010` trong `docs/V1_2_ARCHITECTURE_CONTRACT.md` và Mục 4 bên dưới. |
-| 12 | Chỉ tích hợp từng module sau khi đạt PoC Gate | **DONE** | Chính sách PoC Gate được mã hóa trong `execution_contract_snapshot()` (`integration_requires_poc_gate: true`, `local_tts_depends_on_account_mode: false`). Chưa merge bất kỳ nhánh tính năng nào chưa đạt PoC Gate. |
+## Finding Supervisor
 
----
+Giữ nguyên mã gốc. Đối chiếu lần hai trên `fdf0211e552f07588eae02e9254b72a55ccdda68`. Đóng ở mức OFFLINE, không xác nhận LIVE.
 
-## 2. Phân Bổ Cô Lập Tài Nguyên Cho Từng Agent (Worktree / DB / Port / Output)
+| Mã | Mức | Kết quả và cách kiểm chứng |
+|---|---|---|
+| V12-033 | HIGH | CLOSED_OFFLINE. Một SQLite WAL lease mặc định trong LocalOpenAIProvider, đường dẫn tuyệt đối, heartbeat, fencing, chỉ llm_local. Hai process tranh GPU, crash thật os._exit, stale, không có verify_hook, /api/ps lỗi và khôi phục được kiểm tra trong test_v12_architecture_integration.py và test_default_lease_survives_process_loss. |
+| V12-034 | MEDIUM | CLOSED_OFFLINE. Đã có LocalExecution, wire/unpack, P01–P11, QC ≥85, P12 NFC và P13 ZIP ở fdf0211. Bổ sung kiểm tra digest, nguồn, thiếu chương, độ dài. test_script_local.py dùng MOCK transport qua schema thật, 7 chương, 43 phản hồi gồm 1 lần thử lại, chặn export sớm, checkpoint lỗi, cursor cũ. P10 chỉ khi có chỉ định. |
+| V12-035 | HIGH | CLOSED_OFFLINE. Registry/Gateway dùng local_llm hoặc openai_account với giá 0, không API key. ACCOUNT qua ChatGPTOAuthProvider với OAuth, LOCAL qua Ollama. test_local_gateway.py mô phỏng hết quota, Cloud bật, tuyến trả phí bị sửa trong DB và tên chứa dấu hai chấm. Không gửi yêu cầu ACCOUNT thật. |
 
-> **Quy tắc song song bắt buộc:** **Không chờ `ACCOUNT_MODE` mới cho phép Local TTS phát triển.** Agent B (`feature/v1.2-local-tts`) và Agent D (`feature/v1.2-local-llm-qa`) triển khai và kiểm chứng PoC Gate hoàn toàn độc lập với tiến độ `ACCOUNT_MODE` của Agent A.
+## Kết quả
 
-| Agent | Nhánh | Worktree | Port API | `ASF_DATA` / SQLite DB | Output Dir |
-|---|---|---|---|---|---|
-| **Agent A** | `feature/v1.2-account-provider` | `D:/ASF-Worktrees/v1.2-agent-a-account` | `8101` | `D:/ASF-Worktrees/v1.2-agent-a-account/.asf_data/database/asf.sqlite` | `.../.asf_data/outputs` |
-| **Agent B** | `feature/v1.2-local-tts` | `D:/ASF-Worktrees/v1.2-agent-b-local-tts` | `8102` | `D:/ASF-Worktrees/v1.2-agent-b-local-tts/.asf_data/database/asf.sqlite` | `.../.asf_data/outputs` |
-| **Agent C** | `integration/account-local-v1.2` | `D:/ASF-Worktrees/integration-v1.2` | `8100` | `D:/ASF-Worktrees/integration-v1.2/.asf_data/database/asf.sqlite` | `.../.asf_data/outputs` |
-| **Agent D** | `feature/v1.2-local-llm-qa` | `D:/ASF-Worktrees/v1.2-agent-d-local-llm` | `8103` | `D:/ASF-Worktrees/v1.2-agent-d-local-llm/.asf_data/database/asf.sqlite` | `.../.asf_data/outputs` |
-| **Agent E** | `feature/v1.2-frontend` | `D:/ASF-Worktrees/v1.2-agent-e-frontend` | `8104` (Vite `5174`) | `D:/ASF-Worktrees/v1.2-agent-e-frontend/.asf_data/database/asf.sqlite` | `.../.asf_data/outputs` |
+1. Provider và contract, gồm GPU đa tiến trình, 29 PASS.
+2. Zero-billing và gateway, 56 PASS. OAuth dùng MOCK transport.
+3. Nâng DB thử từ 006 qua 007 đến 008, kiểm tra khóa ngoại, dữ liệu cũ và API, 2 PASS.
+4. Story LOCAL dùng MOCK transport, 3 PASS. Không phải benchmark thật.
+5. npm run build PASS và Playwright SCRIPT ONLY trên Edge 390 × 844 PASS. Kiểm tra tạo/mở lại nháp, bảo vệ CSRF và không có route audio.
+6. Windows local, Python 3.12, pytest single-pass **285/285 PASS** trong 956,94 giây. Một StarletteDeprecationWarning về TestClient/httpx. Log cục bộ test-results/regression-077ff7c.log. Lượt trước 280/280 không dùng để cộng kết quả. Fixture 5/10/20 lịch sử chỉ là MOCK V1.1.
+7. Windows GitHub Actions cho SHA này chưa chạy do chỉ chạy local. [Run của D](https://github.com/June-wap/Audio-mBasic/actions/runs/49199065117) không xác minh SHA tích hợp.
 
----
+**Truyện 30 phút thật · BLOCKED**. Ollama trả cloud.disabled=false. Có đúng một tag gemma3:4b với digest 68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7. Provider trả local_cloud trước khi gửi prompt, kể cả sau hồi quy. Không chạy batch thật, không có số đo token, thời gian, RAM, VRAM, retry, QC hay bản xuất thật. Phí API $0. Không có kết luận về sản lượng. Chỉ chạy một truyện sau khi CI tích hợp đạt và server xác nhận Cloud đã tắt.
 
-## 3. Kết Quả Kiểm Thử Thực Tế (Verification Evidence)
+## Tệp thay đổi so với f0cd762
 
-1. **V1.2 Architecture & PoC Contract Tests (`tests/contract/test_v12_*.py`):**
-   - Lệnh: `.\.venv\Scripts\python.exe -m pytest tests/contract/test_v12_poc_contracts.py tests/contract/test_v12_architecture_integration.py -v`
-   - Kết quả: **`11/11 PASSED`** (`8.51s`), bao gồm:
-     - `test_v12_004_unified_execution_contract_separates_connection_and_data_mode`
-     - `test_v12_004_zero_surprise_billing_blocks_unapproved_paid_fallback_and_auto_purchase`
-     - `test_v12_008_gpu_unload_verification_blocks_grant_until_verified`
-     - `test_v12_008_gpu_heartbeat_stale_recovery_and_fencing_invalidation`
-     - `test_v12_008_gpu_multiprocess_mutual_exclusion_and_heartbeat` (2 OS processes thực `spawn`)
-     - `test_v12_010_migration_007_upgrade_and_schema_integrity` (`001 → 006 → 007`, `PRAGMA integrity_check=ok`, `foreign_key_check=[]`)
-     - `test_v12_010_shared_api_and_agent_isolation_uniqueness`
-2. **Full Regression Suite (`tests/`):**
-   - Lệnh: `.\.venv\Scripts\python.exe -m pytest -q`
-   - Kết quả lượt full: **`240/241 PASSED`** (`1469.22s`). Duy nhất `test_fe_t02_t03_t04_t05_t06_t07_full_audio_only_flow` timeout 90s ở bước tổng hợp 300 chunks do chạy song song với `npm ci` ngốn CPU.
-   - Xác minh lại Playwright acceptance độc lập (`.\.venv\Scripts\python.exe -m pytest tests/frontend/test_frontend_acceptance.py -v`): **`3/3 PASSED`** (`131.32s`).
-   - Tổng xác minh: **`241/241 PASSED`** (230 V1.1 + 11 V1.2), 0 lỗi hồi quy.
-3. **Frontend Production Build:**
-   - Lệnh: `npm ci && npm run build` (`tsc --noEmit && vite build`) trong `D:/ASF-Worktrees/integration-v1.2/frontend`
-   - Kết quả: **`PASSED`** (`2.91s`, 0 lỗi, 0 warning, `1685 modules transformed`).
+55 tệp, A là thêm và M là sửa. Báo cáo này thay thế trạng thái cũ đã lưu ở commit 8e6e461.
 
----
-
-## 4. Bảng Finding V1.2 Chuẩn Hóa
-
-| Finding ID | Phạm vi | Trạng thái | Bằng chứng / Ghi chú |
-|---|---|---|---|
-| `V12-001` | `ACCOUNT_MODE` (OAuth PKCE thực tế) | `PENDING_POC_GATE` | Đã pass offline PoC (`test_v12_poc1_*`); chờ Agent A xác minh PoC Gate thực tế (hoặc báo `BLOCKED` nếu OpenAI không mở `dynamic_agent_client`). |
-| `V12-002` | `ACCOUNT_MODE` (429/weekly cap & `account_sessions`) | `PENDING_POC_GATE` | Bảng `account_sessions` đã sẵn sàng trong migration `007`; chờ Agent A nối runtime & test. |
-| `V12-003` | `LOCAL_LLM` (Ollama / `llama.cpp` JSON schema) | `PENDING_POC_GATE` | Đã pass offline PoC (`test_v12_poc2a_*`); chờ Agent D benchmark thực tế trên RTX 4050. |
-| `V12-004` | Unified Execution Contract & `ZERO-SURPRISE-BILLING` | **`VERIFIED_OFFLINE`** | Đã tách `ConnectionMode` vs `DataMode`, enforce `validate_zero_surprise_billing()` trong `registry.py`/`gateway.py`, sửa `local_piper.py`; 2 test `test_v12_004_*` PASS. |
-| `V12-005` | `LOCAL_TTS` — Piper ONNX tiếng Việt | `PENDING_POC_GATE` | Độc lập với `ACCOUNT_MODE`; chờ Agent B hoàn thiện PoC Gate + FFprobe thực tế. |
-| `V12-006` | `LOCAL_TTS` — F5-TTS GPU + `GPUCoordinator` | `PENDING_POC_GATE` | Chờ Agent B tích hợp `GPUCoordinator` multi-process mới & unload hook xác minh. |
-| `V12-007` | `FRONTEND` V1.2 UI | `PENDING_POC_GATE` | Chờ Agent E nối Shared API `/api/v1/system/execution-contract`, `/api/v1/system/gpu-lease` và UI cấu hình. |
-| `V12-008` | Multi-process GPU Lease + Heartbeat + Recovery + Fencing + Unload Verify | **`VERIFIED_OFFLINE`** | Đã nâng cấp `GPUCoordinator` lên SQLite WAL đa tiến trình; 3 test `test_v12_008_*` (gồm 2 OS processes thực) PASS. |
-| `V12-009` | QA Benchmark 5/10/20 Local/Hybrid | `PENDING_POC_GATE` | Chờ Agent D thực hiện sau PoC Gate Local LLM + Local TTS. |
-| `V12-010` | Migration `007`, Shared API, Agent Isolation & PoC Gate | **`VERIFIED_OFFLINE`** | Migration `007` nâng cấp sạch `006 → 007` (tái sử dụng `providers.base_url`), Shared API & Isolation Matrix đã kiểm chứng (`test_v12_010_*` PASS). |
-
----
-
-## 5. Cổng Tích Hợp Tiếp Theo (Next Integration Gate)
-
-- **Chưa merge `main`.** Nhánh `integration/account-local-v1.2` hiện sẵn sàng làm integration baseline chuẩn cho các Agent A, B, D, E.
-- Agent B (`feature/v1.2-local-tts`) và Agent D (`feature/v1.2-local-llm-qa`) được mở khóa phát triển và nộp PoC Gate ngay lập tức **không phụ thuộc `ACCOUNT_MODE`**.
-- Agent C sẽ chỉ tích hợp từng module vào `integration/account-local-v1.2` sau khi module đó có báo cáo đạt PoC Gate và vượt qua hồi quy V1.1 + V1.2.
+```text
+M	README.md
+A	V1_2_INTEGRATION_STATUS.md
+M	backend/app/ai/contracts.py
+M	backend/app/ai/gateway.py
+M	backend/app/ai/local_llm.py
+M	backend/app/ai/providers.py
+M	backend/app/ai/registry.py
+A	backend/app/ai/zero_billing_policy.py
+M	backend/app/api.py
+A	backend/app/core/execution_contract.py
+M	backend/app/core/gpu_coordinator.py
+A	backend/app/script_api.py
+M	backend/app/story/live.py
+M	backend/app/story/live_review.py
+A	backend/app/story/local.py
+A	backend/app/story/local_execution.py
+M	backend/app/story/pipeline.py
+M	backend/app/story/quality.py
+M	backend/app/story/schemas.py
+M	backend/app/story/storage.py
+M	backend/app/tts/contracts.py
+M	backend/app/tts/local_piper.py
+A	backend/migrations/versions/007_account_local_modes.py
+A	backend/migrations/versions/008_local_usage.py
+M	docs/CHANGELOG.md
+M	docs/HANDOFF.md
+A	docs/LOCAL_LLM_POC_REPORT.md
+M	docs/PROJECT_STATUS.md
+A	docs/SCOPE_V1_2.md
+M	docs/TEST_REPORT.md
+M	docs/V1_2_ARCHITECTURE_CONTRACT.md
+A	docs/benchmarks/local_llm/bench_local_llm.py.txt
+A	docs/benchmarks/local_llm/bench_pass2_results.json
+A	docs/benchmarks/local_llm/bench_pass2_schemas_story.py.txt
+A	docs/benchmarks/local_llm/bench_results.json
+A	docs/benchmarks/local_llm/smoke_20261214.json
+M	frontend/index.html
+A	frontend/legacy.config.ts
+A	frontend/legacy.html
+A	frontend/src/script.css
+A	frontend/src/script.tsx
+M	manage.py
+M	tests/conftest.py
+A	tests/contract/test_v12_architecture_integration.py
+M	tests/contract/test_v12_poc_contracts.py
+M	tests/e2e/test_audio_only_v11_ui.py
+M	tests/frontend/test_frontend_acceptance.py
+A	tests/frontend/test_script_only.py
+M	tests/integration/test_milestone05_rc_qa.py
+A	tests/legacy_launcher.py
+M	tests/test_browser.py
+A	tests/test_local_gateway.py
+A	tests/test_local_llm.py
+A	tests/test_script_local.py
+A	tests/test_zero_surprise_billing.py
+```

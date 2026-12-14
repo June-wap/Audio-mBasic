@@ -1,3 +1,21 @@
+## V1.2 SCRIPT ONLY · 14/12/2026 · VERIFIED_OFFLINE
+
+Nhánh `codex/integration-v12-script-only` · SHA kiểm thử `077ff7cb330f5553d29105b7316cb1840474d616`.
+[Chi tiết tích hợp và 55 tệp thay đổi](../V1_2_INTEGRATION_STATUS.md) · [Phạm vi](SCOPE_V1_2.md).
+V12-033/034/035 đóng ở mức offline. Mã và dữ liệu V1.1 được giữ nguyên. Chưa merge main.
+
+1. Provider và contract, gồm GPU đa tiến trình, 29 PASS.
+2. Zero-billing và gateway, 56 PASS. OAuth dùng MOCK transport.
+3. Nâng DB thử từ 006 qua 007 đến 008, kiểm tra khóa ngoại, dữ liệu cũ và API, 2 PASS.
+4. Story LOCAL dùng MOCK transport, 3 PASS. Không phải benchmark thật.
+5. npm run build PASS và Playwright SCRIPT ONLY trên Edge 390 × 844 PASS. Kiểm tra tạo/mở lại nháp, bảo vệ CSRF và không có route audio.
+6. Windows local, Python 3.12, pytest single-pass **285/285 PASS** trong 956,94 giây. Một StarletteDeprecationWarning về TestClient/httpx. Log cục bộ test-results/regression-077ff7c.log. Lượt trước 280/280 không dùng để cộng kết quả. Fixture 5/10/20 lịch sử chỉ là MOCK V1.1.
+7. Windows GitHub Actions cho SHA này chưa chạy do chỉ chạy local. [Run của D](https://github.com/June-wap/Audio-mBasic/actions/runs/49199065117) không xác minh SHA tích hợp.
+
+**Truyện 30 phút thật · BLOCKED**. Ollama trả cloud.disabled=false. Có đúng một tag gemma3:4b với digest 68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7. Provider trả local_cloud trước khi gửi prompt, kể cả sau hồi quy. Không chạy batch thật, không có số đo token, thời gian, RAM, VRAM, retry, QC hay bản xuất thật. Phí API $0. Không có kết luận về sản lượng. Chỉ chạy một truyện sau khi CI tích hợp đạt và server xác nhận Cloud đã tắt.
+
+Các mục dưới đây là lịch sử, gồm kết quả riêng của từng agent.
+
 ## 14/12/2026 · Đối chiếu finding Supervisor trên fdf0211
 
 - V12-033 HIGH · Provider mặc định cũng dùng SQLite lease. Test mất tiến trình thật, stale, fencing, xác minh unload và tranh chấp hai tiến trình.
