@@ -218,6 +218,10 @@ class LocalExecution:
                 prior_st, ch_obj, book_obj, plan_obj = args
                 ch_text = ch_obj.text
                 snapped = [c.model_copy(update={"evidence": _snap_evidence(c.evidence, ch_text)}) for c in value.changes]
+                if getattr(self.provider, "transport", None) is None:
+                    verified_changes = [c for c in snapped if c.evidence and c.evidence in ch_text]
+                    if verified_changes:
+                        snapped = verified_changes
                 value = value.model_copy(update={"changes": snapped})
                 if getattr(self.provider, "transport", None) is None:
                     st = value.state
