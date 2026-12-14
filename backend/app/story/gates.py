@@ -190,29 +190,30 @@ def rewrite_echo(before, after, issues):
     return True
 
 
-def patch_paragraph(text, issues, executor, plan):
-    """Replace a single unambiguous paragraph, preserving every byte outside it."""
+def patch_paragraph(text, issues, executor, plan, *, verified_only=False, inspect=None):
+    """Replace a single unambiguous paragraph, preserving text outside its span."""
     from .local_execution import check_quality
+    from .patch_validation import apply_patch, choose_target, paragraph_spans, revalidate_patch
     from .schemas import ParagraphPatch, Revision
 
-    paragraphs = list(re.finditer(r"\S(?:.*?\S)?(?=\s*\Z|[ \t]*\n[ \t]*\n)", text, re.S))
-    chosen = None
-    for item in sorted(issues, key=lambda f: -evidence.PRIORITY[f["severity"]]):
-        if item["severity"] not in validators.BLOCK:
-            continue
-        matches = [(index, paragraph) for index, paragraph in enumerate(paragraphs, 1)
-                   if evidence.anchored(item["evidence"], paragraph[0])]
-        if len(matches) == 1 and len(matches[0][1][0].split()) <= 250:
-            chosen = (*matches[0], item)
-            break
-    if chosen is None:
-        raise Fault("rewrite_anchor", "Không xác định được đoạn sửa duy nhất từ lỗi chặn.", 409)
-    index, paragraph, item = chosen
+    target, item = choose_target(text, issues, plan.ordinal, verified_only=verified_only)
+    spans = paragraph_spans(text)
+    index = target.paragraph_index
+    original = text[target.start:target.end]
+
+    def neighbor(position, start, end):
+        if not 0 <= position < len(spans):
+            return ""
+        left, right = spans[position]
+        return " ".join(text[left:right].split()[start:end])
+
     payload = dict(
-        target_paragraph_index=index, paragraph=paragraph[0],
-        issue=dict(evidence=item["evidence"], required_action=item["required_action"]),
-        before=" ".join(paragraphs[index-2][0].split()[-35:]) if index > 1 else "",
-        after=" ".join(paragraphs[index][0].split()[:35]) if index < len(paragraphs) else "",
+        target_paragraph_index=index, paragraph=original,
+        issue=dict(finding_id=target.finding_id, evidence=item["evidence"],
+                   required_action=target.expected_correction),
+        preservation_constraints=target.preservation_constraints,
+        before=neighbor(index - 2, -35, None),
+        after=neighbor(index, None, 35),
         chapter=dict(ordinal=plan.ordinal, events=plan.events, thread_updates=plan.thread_updates),
     )
     try:
@@ -225,15 +226,16 @@ def patch_paragraph(text, issues, executor, plan):
             raise Fault("rewrite_patch", "Phản hồi vá đoạn không hợp lệ.", 502) from exc
         raise
     replacement = patch.patched_text.strip()
-    if patch.target_paragraph_index != index or not replacement or len(replacement.split()) > 250:
-        raise Fault("rewrite_patch", "Sai chỉ số hoặc độ dài của đoạn sửa.", 502)
-    patched = text[:paragraph.start()] + replacement + text[paragraph.end():]
+    patched = apply_patch(text, target, patch.target_paragraph_index, replacement)
+    usage = dict(usage, patch=target.metadata(replacement))
+    if rewrite_echo(original, replacement, [item]):
+        return text, usage
     try:
         check_quality("P10", Revision(text=patched, resolved_issue_ids=[], remaining_issues=[]), (), 0)
     except Fault as exc:
         raise Fault("rewrite_patch", str(exc), exc.status) from exc
-    if rewrite_echo(paragraph[0], replacement, [item]):
-        patched = text
+    if inspect is not None:
+        revalidate_patch(text, patched, item, inspect)
     return patched, usage
 
 
@@ -246,7 +248,16 @@ def revise(data, number, report, source, executor):
     if not report or report.get("chapter") != i or not report["issues"]:
         raise Fault("rewrite", "Thiếu bằng chứng sửa bản thảo.", 409)
     if executor.mode == "LOCAL":
-        patched, usage = patch_paragraph(ch.text, report["issues"], executor, plans[i - 1])
+        plan = plans[i - 1]
+        book = data["P03"]
+
+        def inspect(text):
+            candidate = ch.model_copy(update={"text": text})
+            yield from mechanical_findings(text, data["P04"], book, i)
+            yield from (finding.model_dump() for finding in validators.validate(candidate, plan, book, live=True, script=True))
+
+        patched, usage = patch_paragraph(ch.text, report["issues"], executor, plan,
+                                         verified_only=True, inspect=inspect)
         return ch.model_copy(update=dict(text=patched, summary="", proposed_state_delta={},
                                          thread_updates=[])).model_dump(), usage
     prompt = render(source["template"], dict(

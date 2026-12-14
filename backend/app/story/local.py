@@ -287,6 +287,9 @@ def _advance(sid, cursor, *, owner=None):
         report = quality.view(q, sid, v)["report"]
         prompts = catalog.history(q, sid)
     executor = route.ScriptExecution(sid, pinned, provider)
+    patch_recheck = (report or {}).get("patch_recheck") if not v and stage.startswith("P08-") else None
+    if patch_recheck:
+        executor.patch_recheck = patch_recheck
     try:
         records, parents = queue.checkpoint(story["job_id"], all_steps=True)
         if any(item.get("mode") != story["mode"] or item.get("simulation") is not False
@@ -311,6 +314,15 @@ def _advance(sid, cursor, *, owner=None):
             guard(q)
             if gated and not v and stage.startswith("P08-"):
                 issues, executor.needs_rewrite = gates.chapter(pipeline.unpack(records), stage[4:], result["data"], pinned.get("writing_contract"))
+                if patch_recheck:
+                    if remaining := reported_patch_target(patch_recheck, issues):
+                        executor.needs_rewrite = True
+                        previous = patch_recheck["finding"]["severity"]
+                        severity = max((remaining["severity"], previous), key=evidence.PRIORITY.__getitem__)
+                        remaining.update(severity=severity, unverified=True,
+                                         verification_status="UNVERIFIED",
+                                         verification_reason="patch_target_still_reported")
+                    finish_patch_revalidation(q, sid, patch_recheck, issues, not executor.needs_rewrite)
             echo = False
             if gated and not v and stage.startswith("P10-"):
                 original = records["P06-" + stage[4:]]["data"]["text"]
@@ -327,20 +339,26 @@ def _advance(sid, cursor, *, owner=None):
                 reject_draft(q, story, stage[4:], issues)
             else:
                 if gated and stage.startswith("P08-") and report:
-                    q("""UPDATE rewrites SET details=json_set(details,'$.after_issues',json(?))
-                         WHERE story_id=? AND round=(SELECT MAX(round) FROM rewrites WHERE story_id=?)""",
-                      json.dumps(issues), sid, sid)
+                    if not patch_recheck:
+                        q("""UPDATE rewrites SET details=json_set(details,'$.after_issues',json(?))
+                             WHERE story_id=? AND round=(SELECT MAX(round) FROM rewrites WHERE story_id=?)""",
+                          json.dumps(issues), sid, sid)
                     q("UPDATE quality_reports SET report=? WHERE story_id=? AND version=0",
                       json.dumps({"issues": []}), sid)
                 storage.save_step(q, task, result, parents)
             return status(q, sid)
     except Exception as exc:
-        if stage.startswith("P10-") and not v and isinstance(exc, Fault) and exc.code == "rewrite_patch":
+        local_patch_attempted = (stage.startswith("P10-") and not v and
+                                 executor.mode == "LOCAL" and bool(executor.attempts))
+        if local_patch_attempted and not (isinstance(exc, Fault) and exc.code == "rewrite_anchor"):
+            outcome = exc.code if isinstance(exc, Fault) else "rewrite_patch_error"
             with transaction(True) as q:
                 guard(q)
-                record(q, sid, stage, executor, False, rejection=exc.code)
-                reject_revision(q, story, stage[4:], report, exc.code)
-                return status(q, sid)
+                record(q, sid, stage, executor, False, rejection=outcome)
+                reject_revision(q, story, stage[4:], report, outcome)
+                if isinstance(exc, Fault):
+                    return status(q, sid)
+            raise
         if isinstance(exc, Fault) and exc.code == "rewrite_anchor":
             with transaction(True) as q:
                 guard(q)
@@ -374,7 +392,7 @@ def _advance(sid, cursor, *, owner=None):
 def reject_draft(q, story, number, issues):
     sid = story["id"]
     rounds = len(quality.view(q, sid, 0)["history"])
-    unresolved = any(i.get("unverified") for i in issues)
+    unresolved = any(i["severity"] in ("critical", "high") and i.get("unverified") for i in issues)
     stage = "P10-" + number if rounds < 2 and not unresolved else "BLOCKED"
     report = dict(chapter=int(number), issues=issues, nonce=uuid4().hex)
     q("INSERT OR REPLACE INTO quality_reports VALUES(?,?,?,?)", sid, 0, json.dumps(report), time())
@@ -382,13 +400,43 @@ def reject_draft(q, story, number, issues):
     q("UPDATE jobs SET stage=?,updated_at=? WHERE id=?", stage, time(), story["job_id"])
 
 
+def reported_patch_target(recheck, issues):
+    from .similarity import canonical
+
+    target = recheck["finding"]
+    quote = canonical(target["evidence"])
+    if not quote:
+        return None
+    return next((
+        item for item in issues
+        if item.get("rule_id") == target.get("rule_id") and item["type"] == target["type"]
+        and item.get("verification_status") not in ("FALSE_POSITIVE", "NOT_APPLICABLE", "DUPLICATE")
+        and canonical(item["evidence"]) == quote
+    ), None)
+
+
+def finish_patch_revalidation(q, sid, recheck, issues, passed):
+    row = q("SELECT details FROM rewrites WHERE story_id=? AND round=?", sid, recheck["round"]).first()
+    if not row:
+        raise Fault("checkpoint", "Thiếu lịch sử bản vá cần kiểm tra lại.", 409)
+    details = json.loads(row["details"])
+    if details.get("outcome") != "pending_revalidation":
+        raise Fault("checkpoint", "Bản vá không còn chờ kiểm tra lại.", 409)
+    details.update(outcome="verified" if passed else "rejected_revalidation", after_issues=issues)
+    q("UPDATE rewrites SET details=? WHERE story_id=? AND round=?", json.dumps(details), sid, recheck["round"])
+
+
 def reject_revision(q, story, number, report, outcome, usage=None):
     sid = story["id"]
     rounds = len(quality.view(q, sid, 0)["history"])
     if rounds >= 2:
         raise Fault("limit", "Đã hết số vòng sửa.", 409)
-    details = dict(chapter=int(number), calls=[usage] if usage else [],
+    call = dict(usage) if usage else {}
+    patch = call.pop("patch", None)
+    details = dict(chapter=int(number), calls=[call] if call else [],
                    issues=report["issues"], outcome=outcome)
+    if patch is not None:
+        details["patch"] = patch
     q("INSERT INTO rewrites VALUES(?,?,?,?,?)", sid, rounds + 1, 0, 0, json.dumps(details))
     report.update(nonce=uuid4().hex, rewrite_outcome=outcome)
     q("UPDATE quality_reports SET report=? WHERE story_id=? AND version=0", json.dumps(report), sid)
@@ -408,6 +456,25 @@ def replace_draft(q, story, number, records, parents, result, report, *, echo=Fa
     if echo:
         reject_revision(q, story, number, report, "p10_echo", usage)
         return
+    usage = dict(usage)
+    patch = usage.pop("patch", None)
+    details = dict(chapter=int(number), calls=[usage], issues=report["issues"])
+    if patch is not None:
+        active = q("SELECT text,artifact_id FROM chapters WHERE story_id=? AND ordinal=?", sid, int(number)).first()
+        step = q("SELECT output_artifact_id FROM steps WHERE job_id=? AND stage=?", job, stage).first()
+        if (not active or not step or active["artifact_id"] != parents[-1] or
+                step["output_artifact_id"] != parents[-1] or digest(active["text"]) != patch["original_chapter_hash"]):
+            raise Fault("rewrite_patch", "Bản nháp đã thay đổi trước khi lưu bản vá.", 409)
+        target = next((item for item in report["issues"] if item.get("id") == patch["finding_id"]), None)
+        if target is None or target.get("verification_status") != "VERIFIED" or target.get("unverified"):
+            raise Fault("rewrite_patch", "Finding đích không còn được xác minh.", 409)
+        details.update(outcome="pending_revalidation", patch=patch)
+        report.update(nonce=uuid4().hex, patch_recheck=dict(
+            round=rounds + 1, finding_id=patch["finding_id"], finding=target,
+            expected_correction=patch["expected_correction"],
+            preservation_constraints=patch["preservation_constraints"],
+        ))
+        q("UPDATE quality_reports SET report=? WHERE story_id=? AND version=0", json.dumps(report), sid)
     aid = uuid4().hex
     output = dict(records[stage], data=chapter, usage=usage, revision=rounds + 1)
     path = DATA / "workspace" / sid / (aid + ".json")
@@ -419,6 +486,6 @@ def replace_draft(q, story, number, records, parents, result, report, *, echo=Fa
     q("UPDATE chapters SET text=?,artifact_id=? WHERE story_id=? AND ordinal=?",
       chapter["text"], aid, sid, int(number))
     q("INSERT INTO rewrites VALUES(?,?,?,?,?)", sid, rounds + 1, 0, 0,
-      json.dumps(dict(chapter=int(number), calls=[usage], issues=report["issues"], artifact=aid)))
+      json.dumps(dict(details, artifact=aid)))
     q("UPDATE quality_runs SET rounds=rounds+1 WHERE story_id=?", sid)
     q("UPDATE jobs SET stage=?,updated_at=? WHERE id=?", "P08-" + number, time(), job)
