@@ -1,4 +1,16 @@
-# Trạng thái ngày 13/12/2026
+# Trạng thái ngày 14/12/2026
+
+## V1.2 Architecture & Integration Baseline (`integration/account-local-v1.2`, `V12-004`, `V12-008`, `V12-010`)
+
+Hoàn tất kiến trúc nền và hợp đồng tích hợp V1.2 (`Account & Local AI Edition`) trên nhánh `integration/account-local-v1.2` từ baseline `f0cd762` (**bảo toàn 100% V1.1 `VERIFIED_OFFLINE`**, **không merge `main`**, **không gọi API trả phí**). Báo cáo chi tiết tại `V1_2_INTEGRATION_STATUS.md` và `docs/V1_2_ARCHITECTURE_CONTRACT.md`:
+
+- **V12-004 (`VERIFIED_OFFLINE`):** Hoàn thiện Unified Execution Contract (`backend/app/core/execution_contract.py`), tách trực giao `ConnectionMode` (`MOCK|LOCAL|ACCOUNT|API`) khỏi `DataMode` (`MOCK|LIVE`), enforce `ZERO-SURPRISE-BILLING` trong `Registry.route()` và `Gateway.generate()`, cập nhật `PiperTTSProvider` (`connection_mode="LOCAL"`, `execution_mode="LIVE"`, `is_mock=False`, `$0`).
+- **V12-008 (`VERIFIED_OFFLINE`):** Nâng cấp `GPUCoordinator` (`backend/app/core/gpu_coordinator.py`) lên SQLite WAL đa tiến trình với background heartbeat, stale lease recovery, monotonic fencing token, và bắt buộc xác minh unload thành công trước khi cấp GPU (`GPUUnloadError`).
+- **V12-010 (`VERIFIED_OFFLINE`):** Ban hành migration `007_account_local_modes.py` (`006 → 007`, tái sử dụng `providers.base_url`, thêm `providers.auth_mode`, `routes.execution_mode`, bảng `account_sessions` không lưu token), Shared API (`/api/v1/system/execution-contract`, `/api/v1/system/gpu-lease`, mở rộng `/api/v1/system/diagnostics`), Ma trận cô lập Worktree/DB/Port/Output cho Agent A–E, và chuẩn hóa bảng Finding `V12-001..010`.
+- **Kiểm thử hồi quy:** **241/241 tests xác minh PASS** (230 V1.1 + 11 V1.2; full suite 240/241 khi chạy song song `npm ci` + 3/3 Playwright acceptance PASS độc lập `131.32s`); `npm run build` **PASSED** (`2.91s`, 0 lỗi).
+- **Chính sách song song:** Không chờ `ACCOUNT_MODE` mới cho phép Local TTS phát triển; chỉ tích hợp từng module sau khi đạt PoC Gate.
+
+---
 
 ## Milestone 05 · Final Offline Release Candidate V1.1 (`integration/audio-only-v1.1`, `ASF-072` → `ASF-081`, FEATURE FREEZE)
 

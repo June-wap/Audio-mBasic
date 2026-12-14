@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from jsonschema import Draft202012Validator, SchemaError
 
+from ..core.execution_contract import AuthMode, ConnectionMode
+
 Money = Annotated[Decimal, Field(ge=0, le=1000000, decimal_places=6)]
 Name = Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}$")]
 
@@ -26,6 +28,8 @@ class Provider(Input):
     budget: Money = Decimal(0)
     enabled: bool = False
     api_key: SecretStr | None = None
+    auth_mode: AuthMode | None = None
+    base_url: str | None = None
 
 
 class Model(Input):
@@ -40,6 +44,8 @@ class Route(Input):
     primary_model: Name
     fallback_model: Name | None = None
     allow_fallback: bool = False
+    allow_paid_fallback: bool = False
+    execution_mode: ConnectionMode | None = None
 
 
 def local_schema(value):

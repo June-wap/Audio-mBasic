@@ -4,6 +4,12 @@ from collections import Counter
 from contextlib import contextmanager
 from threading import RLock
 from uuid import uuid4
+from ..core.execution_contract import (
+    CONNECTION_TO_AUTH_MODE,
+    ExecutionContractError,
+    infer_connection_mode,
+    validate_zero_surprise_billing,
+)
 from ..db import transaction
 from .contracts import Fault, Model, Provider, Route
 from .providers import PROVIDERS
@@ -97,18 +103,22 @@ class Registry:
                 if not ref:
                     raise Fault("key", "Cần lưu khóa trước khi bật LIVE.")
                 self.vault.get(ref)
+            inferred_mode = infer_connection_mode(kind)
+            auth_mode = settings.auth_mode or CONNECTION_TO_AUTH_MODE[inferred_mode]
             q(
-                """INSERT INTO providers(id,kind,credential_ref,enabled,timeout,budget,rpm)
-                 VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
-                 credential_ref=excluded.credential_ref,enabled=excluded.enabled,
-                 timeout=excluded.timeout,budget=excluded.budget,rpm=excluded.rpm""",
+                """INSERT INTO providers(id,kind,base_url,credential_ref,enabled,timeout,budget,rpm,auth_mode)
+                 VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+                 base_url=excluded.base_url,credential_ref=excluded.credential_ref,enabled=excluded.enabled,
+                 timeout=excluded.timeout,budget=excluded.budget,rpm=excluded.rpm,auth_mode=excluded.auth_mode""",
                 kind,
                 kind,
+                settings.base_url,
                 ref,
                 settings.enabled,
                 settings.timeout,
                 micro(settings.budget),
                 settings.rpm,
+                auth_mode,
             )
 
     @contextmanager
@@ -155,8 +165,11 @@ class Registry:
     def route(self, r: Route):
         with transaction(True) as q:
             primary = model(q, r.primary_model)
+            primary_mode = r.execution_mode or infer_connection_mode(primary["provider"])
+            fallback_mode = None
             if r.fallback_model:
                 second = model(q, r.fallback_model)
+                fallback_mode = infer_connection_mode(second["provider"])
                 if (
                     not r.allow_fallback
                     or primary["id"] == second["id"]
@@ -166,14 +179,32 @@ class Registry:
                         "fallback",
                         "Chọn hai model LIVE khác nhau và cho phép dự phòng.",
                     )
+                try:
+                    validate_zero_surprise_billing(
+                        primary_mode,
+                        fallback_mode,
+                        allow_fallback=r.allow_fallback,
+                        allow_paid_fallback=r.allow_paid_fallback,
+                        paid_approved=r.allow_paid_fallback,
+                        fallback_unit_price_microusd=second["input_price"] + second["output_price"],
+                    )
+                except ExecutionContractError as exc:
+                    raise Fault(exc.code, str(exc), exc.status) from None
             q(
-                """INSERT INTO routes VALUES(?,?,?,?) ON CONFLICT(task) DO UPDATE SET
+                """INSERT INTO routes(task,primary_model,fallback_model,options_json,execution_mode)
+                 VALUES(?,?,?,?,?) ON CONFLICT(task) DO UPDATE SET
                  primary_model=excluded.primary_model,fallback_model=excluded.fallback_model,
-                 options_json=excluded.options_json""",
+                 options_json=excluded.options_json,execution_mode=excluded.execution_mode""",
                 r.task,
                 r.primary_model,
                 r.fallback_model,
-                json.dumps({"allow_fallback": r.allow_fallback}),
+                json.dumps(
+                    {
+                        "allow_fallback": r.allow_fallback,
+                        "allow_paid_fallback": r.allow_paid_fallback,
+                    }
+                ),
+                primary_mode,
             )
 
     def snapshot(self):

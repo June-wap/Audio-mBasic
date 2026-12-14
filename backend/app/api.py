@@ -29,6 +29,8 @@ from .automation.scheduler import ProductionScheduler, ScheduleSpec, SchedulerRu
 from .story.api import router as story_router, export as story_export
 from .story import catalog as story_catalog, storage as story_storage
 from .ai.contracts import Fault
+from .core.execution_contract import ExecutionContractError, execution_contract_snapshot
+from .core.gpu_coordinator import GPUBusyError, GPUFencingError, GPUUnloadError, get_gpu_coordinator
 from .tts.contracts import TTSFault
 from .db import DATA, DATABASE, ROOT, transaction
 from .mock import Batch
@@ -144,6 +146,26 @@ async def tts_error(_, exc):
 @app.exception_handler(AudioPipelineError)
 async def audio_error(_, exc):
     return error(exc.status, exc.code, str(exc), exc.retryable)
+
+
+@app.exception_handler(ExecutionContractError)
+async def execution_contract_error(_, exc):
+    return error(exc.status, exc.code, str(exc), False)
+
+
+@app.exception_handler(GPUBusyError)
+async def gpu_busy_error(_, exc):
+    return error(503, "gpu_busy", str(exc), True)
+
+
+@app.exception_handler(GPUUnloadError)
+async def gpu_unload_error(_, exc):
+    return error(503, "gpu_unload_failed", str(exc), True)
+
+
+@app.exception_handler(GPUFencingError)
+async def gpu_fencing_error(_, exc):
+    return error(409, "gpu_fencing_stale", str(exc), False)
 
 
 def error(status, code, message, retryable=None):
@@ -318,6 +340,16 @@ def scheduler_runtime_status():
     return get_scheduler_runtime().status()
 
 
+@app.get(prefix + "/system/execution-contract")
+def system_execution_contract():
+    return execution_contract_snapshot()
+
+
+@app.get(prefix + "/system/gpu-lease")
+def system_gpu_lease():
+    return get_gpu_coordinator().status()
+
+
 @app.get(prefix + "/system/diagnostics")
 def system_diagnostics():
     db_ok = False
@@ -333,7 +365,7 @@ def system_diagnostics():
                 rev = q("SELECT version_num FROM alembic_version LIMIT 1").first()
                 schema_revision = str(rev["version_num"]) if rev else "unknown"
             except Exception:
-                schema_revision = "006"
+                schema_revision = "007"
     except Exception:
         db_ok = False
     try:
@@ -361,6 +393,8 @@ def system_diagnostics():
             "concurrency": 1,
         },
         "scheduler": get_scheduler_runtime().status(),
+        "gpu_lease": get_gpu_coordinator().status(),
+        "v12_contract_version": "1.2.0",
     }
 
 

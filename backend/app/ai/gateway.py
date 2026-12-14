@@ -4,6 +4,11 @@ import time
 from uuid import uuid4
 
 from jsonschema import Draft202012Validator
+from ..core.execution_contract import (
+    ExecutionContractError,
+    infer_connection_mode,
+    validate_zero_surprise_billing,
+)
 from ..db import transaction
 from .contracts import Fault, Request
 from .providers import BAD_DATA, MockProvider
@@ -137,14 +142,30 @@ class Gateway:
         try:
             return self.run(req, primary["id"])
         except Fault as exc:
+            opts = json.loads(route["options_json"] or "{}")
             if not (
                 not req.single_attempt
                 and transient(exc.code)
                 and fallback
                 and fallback in req.approved_models
-                and json.loads(route["options_json"]).get("allow_fallback") is True
+                and opts.get("allow_fallback") is True
             ):
                 raise
+            with transaction() as q:
+                fb_model = model(q, fallback)
+            primary_mode = route.get("execution_mode") or infer_connection_mode(primary["provider"])
+            fallback_mode = infer_connection_mode(fb_model["provider"])
+            try:
+                validate_zero_surprise_billing(
+                    primary_mode,
+                    fallback_mode,
+                    allow_fallback=True,
+                    allow_paid_fallback=bool(opts.get("allow_paid_fallback", False)),
+                    paid_approved=fallback in req.approved_models,
+                    fallback_unit_price_microusd=fb_model["input_price"] + fb_model["output_price"],
+                )
+            except ExecutionContractError as policy_exc:
+                raise Fault(policy_exc.code, str(policy_exc), policy_exc.status) from None
         return self.run(req, fallback)
 
     def run(self, req, mid, *, scope=None):
@@ -194,6 +215,8 @@ class Gateway:
                 settle(attempt, exc.code, reply, amount)
                 raise
             billing = settle(attempt, "ok", reply, amount)
+            conn_mode = infer_connection_mode(m["provider"])
+            is_sim = conn_mode == "MOCK"
             return dict(
                 data=data,
                 model=m["name"],
@@ -202,6 +225,8 @@ class Gateway:
                 input_tokens=reply.inputs,
                 output_tokens=reply.outputs,
                 cost_microusd=amount,
-                simulation=m["provider"] == "mock",
+                simulation=is_sim,
+                connection_mode=conn_mode,
+                data_mode="MOCK" if is_sim else "LIVE",
                 billing=billing,
             )

@@ -242,13 +242,19 @@ def test_v12_poc2b_local_piper_tts_offline_and_path_safety(tmp_path: Path):
         speaking_rate=1.0,
         sample_rate_hz=22050,
         output_format="wav",
-        execution_mode="MOCK",
+        execution_mode="LIVE",
+        connection_mode="LOCAL",
     )
     res = piper.synthesize(req)
     assert res.audio_format == "wav"
     assert res.duration_ms == 250
+    assert res.execution_mode == "LIVE"
+    assert res.connection_mode == "LOCAL"
+    assert res.is_mock is False
     assert res.usage.cost_microusd == 0
     assert res.metadata["uses_gpu"] is False
+    assert res.metadata["connection_mode"] == "LOCAL"
+    assert res.metadata["data_mode"] == "LIVE"
 
 
 # ---------------------------------------------------------------------------
@@ -256,22 +262,35 @@ def test_v12_poc2b_local_piper_tts_offline_and_path_safety(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
-def test_v12_poc2c_gpu_coordinator_mutual_exclusion_and_vram_handoff():
-    coord = GPUCoordinator()
+def test_v12_poc2c_gpu_coordinator_mutual_exclusion_and_vram_handoff(tmp_path: Path):
+    coord = GPUCoordinator(db_path=tmp_path / "gpu_lease.sqlite")
     events: list[str] = []
-    coord.register_unload_hook("llm_local", lambda: events.append("unload_ollama"))
-    coord.register_unload_hook("tts_f5", lambda: events.append("unload_f5"))
 
-    with coord.acquire("llm_local"):
+    def unload_ollama() -> bool:
+        events.append("unload_ollama")
+        return True
+
+    def unload_f5() -> bool:
+        events.append("unload_f5")
+        return True
+
+    coord.register_unload_hook("llm_local", unload_ollama)
+    coord.register_unload_hook("tts_f5", unload_f5)
+
+    with coord.acquire("llm_local") as lease1:
+        assert lease1.slot == "llm_local"
+        assert lease1.fencing_token == 1
         assert coord.active_slot == "llm_local"
         with pytest.raises(GPUBusyError):
             with coord.acquire("tts_f5", blocking=False):
                 pass
 
-    # Switching slot triggers unload hook of previous slot before granting GPU
-    with coord.acquire("tts_f5"):
+    # Switching slot triggers verified unload hook of previous slot before granting GPU
+    with coord.acquire("tts_f5") as lease2:
         assert events == ["unload_ollama"]
+        assert lease2.fencing_token == 2
         assert coord.active_slot == "tts_f5"
 
-    with coord.acquire("llm_local"):
+    with coord.acquire("llm_local") as lease3:
         assert events == ["unload_ollama", "unload_f5"]
+        assert lease3.fencing_token == 3

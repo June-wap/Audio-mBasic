@@ -7,7 +7,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-ExecutionMode = Literal["MOCK", "LIVE"]
+from ..core.execution_contract import ConnectionMode, DataMode
+
+# V1.1 backward-compatible data-state mode ("MOCK" vs "LIVE").
+# V1.2 separates `connection_mode` ("MOCK" | "LOCAL" | "ACCOUNT" | "API") from `DataMode` ("MOCK" | "LIVE").
+ExecutionMode = DataMode
 TTSProviderKind = Literal[
     "mock",
     "openai",
@@ -58,6 +62,7 @@ class TTSRequest(StrictModel):
     sample_rate_hz: int = Field(default=24000)
     output_format: AudioFormat = "wav"
     execution_mode: ExecutionMode = "MOCK"
+    connection_mode: ConnectionMode | None = None
     live_approved: bool = False
     approval_token: str | None = Field(default=None, max_length=256)
     segment_index: int = Field(default=0, ge=0)
@@ -150,5 +155,6 @@ class TTSResult:
     is_mock: bool
     request_id: str
     usage: TTSUsage
+    connection_mode: ConnectionMode | None = None
     word_timings: list[WordTiming] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)

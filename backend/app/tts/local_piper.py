@@ -69,18 +69,27 @@ class PiperTTSProvider(BaseTTSProvider):
             raise TTSFault("MODEL_NOT_FOUND", f"Không tìm thấy model Piper ONNX: {filename}", retryable=False, status=404, provider="local")
         return candidate
 
-    def estimate_cost(self, text: str, model: str, execution_mode: str = "LOCAL") -> TTSUsage:
+    def estimate_cost(self, text: str, model: str, execution_mode: str = "LIVE") -> TTSUsage:
+        # Local Piper always produces real (non-mock) audio at $0 API cost.
         return TTSUsage(
             characters=len(text),
             billable_units=0,
             unit_price_microusd=0,
             cost_microusd=0,
-            execution_mode="MOCK" if execution_mode == "MOCK" else "LIVE",
+            execution_mode="LIVE",
             is_mock=False,
             estimated=False,
         )
 
     def synthesize(self, request: TTSRequest) -> TTSResult:
+        if request.connection_mode is not None and request.connection_mode != "LOCAL":
+            raise TTSFault(
+                "MODE_MISMATCH",
+                f"PiperTTSProvider chỉ hỗ trợ connection_mode='LOCAL', nhận '{request.connection_mode}'.",
+                retryable=False,
+                status=409,
+                provider="local",
+            )
         self.validate_request(request)
         model_path = self.resolve_model_path(request.voice_id)
         length_scale = round(1.0 / max(0.5, min(2.0, request.speaking_rate)), 4)
@@ -136,9 +145,16 @@ class PiperTTSProvider(BaseTTSProvider):
             provider="local",
             model=model_path.name,
             voice_id=request.voice_id,
-            execution_mode=request.execution_mode,
+            execution_mode="LIVE",
+            connection_mode="LOCAL",
             is_mock=False,
             request_id=uuid4().hex,
-            usage=self.estimate_cost(request.text, model_path.name, "LOCAL"),
-            metadata={"engine": "piper_onnx", "uses_gpu": False, "cost_usd": 0},
+            usage=self.estimate_cost(request.text, model_path.name, "LIVE"),
+            metadata={
+                "engine": "piper_onnx",
+                "connection_mode": "LOCAL",
+                "data_mode": "LIVE",
+                "uses_gpu": False,
+                "cost_usd": 0,
+            },
         )
