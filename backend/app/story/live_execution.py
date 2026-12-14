@@ -108,7 +108,7 @@ def instructions(task, duration):
     return (
         "\n"
         + {
-            "P03": "Dùng ID nhân vật làm khóa character_states. timeline và revealed ban đầu rỗng.",
+            "P03": "Dùng ID nhân vật ngắn (vd: c1, c2) làm khóa character_states. initial_state.world_rules phải sao chép giống hệt từng chữ fixed.world_rules. timeline và revealed ban đầu phải là mảng rỗng []. Viết súc tích.",
             "P04": f"Trả đúng {count(duration)} chương, ordinal từ 1. required_facts phải trích nguyên văn known_facts trước đó.",
             "P06": "Ghi ordinal đúng dàn ý, 800–1200 đơn vị cách trắng.",
             "P07": "Trả state đầy đủ, giữ ID, luật và timeline cũ, thêm đúng một mốc mới, trích dẫn nguyên văn evidence.",

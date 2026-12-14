@@ -65,11 +65,14 @@ class LocalExecution:
         schema = wire(spec, defs)
         prompt += instructions(task, self.duration)
         prefix = ""
+        schema_hint = ""
         inputs = outputs = 0
         for retry, limit in enumerate((4096, 8192)):
             suffix = ""
             if retry:
                 suffix = "\nViết lại toàn bộ JSON hoàn chỉnh, không trả đoạn nối rời."
+                if schema_hint:
+                    suffix += "\n" + schema_hint
                 if prefix:
                     suffix += "\nGiữ nguyên phần đầu trường text sau và viết tiếp đến hết chương.\n" + json.dumps(prefix, ensure_ascii=False)
             if len(prompt + suffix) > 50000:
@@ -91,16 +94,33 @@ class LocalExecution:
             except Exception as exc:
                 self.attempts.append((task, retry, getattr(exc, "inputs", None), getattr(exc, "outputs", None), time.monotonic()-start, "error"))
                 raise
-            self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "stop"))
             if not reply.complete:
+                self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "error"))
                 raise Fault("incomplete", "Phản hồi chưa hoàn tất.", 502)
             try:
                 value = contract.model_validate(unpack(json.loads(reply.text), spec, defs), strict=True)
             except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+                self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))
+                if not retry:
+                    inputs += reply.inputs
+                    outputs += reply.outputs
+                    schema_hint = "JSON trước chưa khớp schema/kiểu dữ liệu; trả đúng định dạng và khóa duy nhất."
+                    continue
                 raise Fault("schema", "JSON không khớp hợp đồng truyện.", 502) from None
             if prefix and not value.text.startswith(prefix):
+                self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))
                 raise Fault("incomplete", "Chương viết tiếp không khớp phần đầu.", 502)
-            check_quality(task, value, args, self.duration)
+            try:
+                check_quality(task, value, args, self.duration)
+            except Fault as exc:
+                self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))
+                if not retry and exc.code == "schema":
+                    inputs += reply.inputs
+                    outputs += reply.outputs
+                    schema_hint = "Lần trước sai ràng buộc trạng thái (kiểm tra ID nhân vật, world_rules giống hệt, timeline/revealed đúng quy tắc)."
+                    continue
+                raise
+            self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "stop"))
             return value, dict(provider="local_llm", model=self.model, request_id=uuid4().hex,
                                input_tokens=inputs+reply.inputs, output_tokens=outputs+reply.outputs,
                                cost_microusd=0)
