@@ -111,7 +111,7 @@ def instructions(task, duration):
             "P03": "Dùng ID nhân vật ngắn (vd: c1, c2) làm khóa character_states. initial_state.world_rules phải sao chép giống hệt từng chữ fixed.world_rules. timeline và revealed ban đầu phải là mảng rỗng []. Viết súc tích.",
             "P04": f"Trả đúng {count(duration)} chương, ordinal từ 1 đến {count(duration)}. Mỗi chương target_units từ 800 đến 1200, characters chỉ dùng ID nhân vật trong bible. required_facts phải trích nguyên văn known_facts trước đó.",
             "P06": "Ghi ordinal đúng dàn ý. Trường text BẮT BUỘC dài khoảng 1000 từ tiếng Việt (tối thiểu 850 từ, khoảng 4500 ký tự), chia 6-8 đoạn văn chi tiết với nhiều lời thoại và miêu tả cảnh/tâm lý. KHÔNG viết ngắn dưới 800 từ.",
-            "P07": "Trả state đầy đủ: giữ nguyên world_rules, ID nhân vật và timeline cũ, thêm ĐÚNG 1 mốc mới vào timeline. Mọi trường evidence trong changes BẮT BUỘC copy-paste chính xác từng chữ từ accepted_chapter.text, không diễn giải lại.",
+            "P07": "Trả state đầy đủ: giữ nguyên world_rules, ID nhân vật và timeline cũ, thêm ĐÚNG 1 mốc mới vào timeline. Mỗi evidence trong changes chỉ trích 1 cụm ngắn 4–8 từ LIỀN NHAU có mặt y hệt từng ký tự trong accepted_chapter.text (không dùng dấu ngoặc kép, không diễn giải).",
             "P09": "Dùng đúng các khóa và điểm tối đa "
             + json.dumps(validators.LIMITS)
             + ". chapter_id là số chương hoặc 0 cho toàn truyện.",
