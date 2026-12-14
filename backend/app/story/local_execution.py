@@ -208,8 +208,10 @@ class LocalExecution:
                         tl = list(prior_st.timeline) + [tl[-1]]
                     kf = list(dict.fromkeys([*prior_st.known_facts, *st.known_facts]))
                     rev = list(dict.fromkeys([*prior_st.revealed, *(r for r in st.revealed if r in set(book_obj.planned_reveals))]))
+                    cs = {k: st.character_states.get(k, v) for k, v in prior_st.character_states.items()}
                     st = st.model_copy(update={
                         "world_rules": list(book_obj.fixed.world_rules),
+                        "character_states": cs,
                         "timeline": tl,
                         "known_facts": kf,
                         "revealed": rev,
