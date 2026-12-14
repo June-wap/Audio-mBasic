@@ -51,17 +51,22 @@ def status(q, sid):
     qc = quality.view(q, sid, v)
     report = qc["report"] or {}
     stage = story["stage"]
+    preview = None
     if v:
         quality.verified(q, story)
         if story["status"] == "COMPLETED":
             stage = "COMPLETED"
         elif qc["stage"] == "READY":
-            stage = stage if stage == "P13" else "P12"
+            if stage == "P13" and not story["approved"]:
+                stage = "WAITING_APPROVAL"
+                preview = checked_file(q, sid, v, "normalized.txt").decode()
+            elif stage != "P13":
+                stage = "P12"
         else:
             stage = report.get("next", "CHECK")
-    cursor = digest(json.dumps([sid, stage, v, report.get("nonce"), story["cost"]["calls"]]))
+    cursor = digest(json.dumps([sid, stage, v, report.get("nonce"), story["cost"]["calls"], digest(preview or "")]))
     return dict(story_id=sid, title=story["title"], mode="LOCAL", simulation=False,
-                stage=stage, cursor=cursor, version=v, cost=story["cost"], quality=qc["stage"],
+                stage=stage, cursor=cursor, preview=preview, version=v, cost=story["cost"], quality=qc["stage"],
                 score=report.get("total"), chapters=len(story["chapters"]), model=DEFAULT_LOCAL_MODEL)
 
 
@@ -74,9 +79,34 @@ def record(q, sid, stage, executor, success):
           stage, inp, out, state, time(), round(seconds * 1000), retry)
 
 
+def require_approval(q, sid, version):
+    quality.gate(q, sid, version)
+    row = q("""SELECT a.id FROM stories s JOIN artifacts a ON s.approved_script_id=a.id
+               WHERE s.id=? AND s.script_version=? AND a.story_id=s.id AND a.version=?
+               AND a.kind='full_script.json'""", sid, version, version).first()
+    if not row:
+        raise Fault("approval_gate", "Chưa duyệt đúng phiên bản kịch bản.", 409)
+
+
+def approve(sid, cursor):
+    with transaction(True) as q:
+        current = status(q, sid)
+        if current["stage"] != "WAITING_APPROVAL" or current["cursor"] != cursor:
+            raise Fault("approval_gate", "Bản đọc thử đã thay đổi.", 409)
+        v = current["version"]
+        q("""UPDATE stories SET approved_script_id=(SELECT id FROM artifacts
+             WHERE story_id=? AND version=? AND kind='full_script.json')
+             WHERE id=? AND script_version=?""", sid, v, sid, v)
+        require_approval(q, sid, v)
+        return status(q, sid)
+
+
 def final_step(q, story, stage):
     sid, v = story["id"], story["version"]
-    quality.gate(q, sid, v)
+    if stage == "P13":
+        require_approval(q, sid, v)
+    else:
+        quality.gate(q, sid, v)
     chapters = story["chapters"]
     if [c["ordinal"] for c in chapters] != list(range(1, count(story["duration"]) + 1)):
         raise Fault("incomplete", "Thiếu chương.", 409)
@@ -127,7 +157,7 @@ def checked_file(q, sid, version, kind):
 def advance(sid, cursor):
     def guard(q):
         current = status(q, sid)
-        if current["cursor"] != cursor or current["stage"] in ("COMPLETED", "BLOCKED"):
+        if current["cursor"] != cursor or current["stage"] in ("COMPLETED", "BLOCKED", "WAITING_APPROVAL"):
             raise Fault("version", "Checkpoint hết hiệu lực.", 409)
         return current["stage"]
 

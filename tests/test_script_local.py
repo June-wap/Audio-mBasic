@@ -47,7 +47,16 @@ def test_mock_transport_local_story(monkeypatch):
         with pytest.raises(Fault):
             export(sid)
         old = state
-        state = local.advance(sid, state["cursor"])
+        if state["stage"] == "WAITING_APPROVAL":
+            assert state["preview"] and state["score"] >= 85
+            with pytest.raises(Fault):
+                local.advance(sid, state["cursor"])
+            with pytest.raises(Fault):
+                local.approve(sid, "0" * 64)
+            state = local.approve(sid, state["cursor"])
+            assert state["stage"] == "P13"
+        else:
+            state = local.advance(sid, state["cursor"])
         with pytest.raises(Fault):
             local.advance(sid, old["cursor"])
     assert state["stage"] == "COMPLETED" and state["score"] >= 85
@@ -58,7 +67,16 @@ def test_mock_transport_local_story(monkeypatch):
         assert len(meta["attempts"]) == 43 and meta["attempts"][1]["retry_index"] == 1
         assert all(r["elapsed_ms"] >= 0 for r in meta["attempts"])
         assert meta["cost"]["input_tokens"] == 43 * 24
-        assert len(archive.read("full_script.txt").decode().split()) == meta["units"]
+        text = archive.read("full_script.txt").decode()
+        assert len(text.split()) == meta["units"]
+        assert json.loads(archive.read("full_script.json"))["full_script"] == text
+        assert archive.testzip() is None
+        assert local.digest(text) == meta["sha256"]
+    with transaction(True) as q:
+        q("UPDATE stories SET approved_script_id=NULL WHERE id=?", sid)
+    with pytest.raises(Fault) as blocked:
+        export(sid)
+    assert blocked.value.code == "approval_gate"
 
 
 def test_corrupt_checkpoint_blocks_resume():

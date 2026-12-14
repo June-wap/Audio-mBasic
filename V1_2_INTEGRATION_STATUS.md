@@ -1,3 +1,12 @@
+## 14/12/2026 · Final CI & Owner Approval Gate
+
+- Đã kiểm tra SHA 077ff7cb330f5553d29105b7316cb1840474d616 với log 285 PASS. Bản 98595355eb20583efa4aae69578fb39beda70b84 chỉ sửa V1_2_INTEGRATION_STATUS.md và docs/{CHANGELOG,HANDOFF,PROJECT_STATUS,TEST_REPORT}.md.
+- Giữ lịch sử gốc local. Tạo 5 commit tương ứng với danh tính kỹ thuật, bảo toàn cây tệp, thứ tự và merge D. Các SHA cũ bên dưới là bằng chứng local. Bản công bố tương ứng 22915f20 và c8f86f8e.
+- Phát hiện thiếu phê duyệt riêng sau QC. Đã bổ sung duyệt bản chuẩn hóa với cursor và phiên bản, chặn P13 và tải ZIP khi thiếu duyệt. Kiểm thử 3 Story, 1 Playwright và npm run build PASS. Chờ CI Windows trên commit mới. Không sử dụng 285 PASS làm bằng chứng cho mã mới.
+- V12-033/034/035 giữ mức CLOSED_OFFLINE theo bộ test đã nêu. Chưa có đánh giá của người đọc. Phải dừng trước P13 tới khi Owner duyệt.
+
+---
+
 # Tích hợp V1.2 SCRIPT ONLY · 14/12/2026
 
 **VERIFIED_OFFLINE · Chưa nghiệm thu LIVE**. Nhánh riêng `codex/integration-v12-script-only`. Không merge main, không push, không gọi API trả phí, không tải model. [Phạm vi](docs/SCOPE_V1_2.md) · [Test](docs/TEST_REPORT.md).

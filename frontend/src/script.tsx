@@ -3,7 +3,7 @@ import {createRoot} from "react-dom/client";
 import {BookOpen, Download, Feather, Pause, Play, Plus} from "lucide-react";
 import "./script.css";
 
-type Story = {story_id:string; stage:string; title:string; chapters:number; score:number|null; cursor:string;
+type Story = {preview:string|null;version:number;story_id:string; stage:string; title:string; chapters:number; score:number|null; cursor:string;
   cost:{input_tokens:number;output_tokens:number;cost_microusd:number}};
 type Row = {id:string;title:string;status:string};
 let csrf = "";
@@ -37,7 +37,7 @@ function Studio(){
     const path="scripts/"+current.story_id;
     try {
       for(let n=0;n<64 && !stop.current;n++){
-        if(["BLOCKED","COMPLETED"].includes(current.stage))break;
+        if(["BLOCKED","COMPLETED","WAITING_APPROVAL"].includes(current.stage))break;
         current=await api(path+"/advance",{cursor:current.cursor});
         setStory(current);
       }
@@ -70,7 +70,12 @@ function Studio(){
         <p>{story.cost.input_tokens} token vào　·　{story.cost.output_tokens} token ra</p>
         {done ? <a href={"/api/v1/scripts/"+story.story_id+"/export"}><Download/> Tải kịch bản ZIP</a> :
         busy ? <button onClick={()=>stop.current=true}><Pause/> Dừng sau bước này</button> :
-        story.stage!=="BLOCKED" && <button onClick={()=>run(advance)}><Play/> {story.stage==="SELECTION"?"Bắt đầu viết":"Tiếp tục"}</button>}
+        story.stage==="WAITING_APPROVAL" ? <>
+          <h2>Đọc thử · Bản {story.version}</h2>
+          <p className="preview">{story.preview}</p>
+          <button onClick={()=>run(async()=>setStory(await api("scripts/"+story.story_id+"/approve",{cursor:story.cursor})))}>Duyệt bản {story.version} để xuất</button>
+        </> :
+        story.stage!=="BLOCKED" && <button onClick={()=>run(advance)}><Play/> {story.stage==="SELECTION"?"Bắt đầu viết":story.stage==="P13"?"Xuất kịch bản":"Tiếp tục"}</button>}
       </>}
       {error && <p role="alert">{error}</p>}
       <footer>QC tối thiểu 85/100 · Phí API $0 · Không chuyển sang dịch vụ trả phí</footer>

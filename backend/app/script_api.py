@@ -7,7 +7,7 @@ from pydantic import Field
 from .ai.contracts import Input, Fault
 from .core.gpu_coordinator import GPUBusyError, GPUUnloadError, GPUFencingError
 from .db import ROOT, transaction
-from .story import local, quality, catalog
+from .story import local, catalog
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 prefix = "/api/v1"
@@ -93,13 +93,18 @@ def advance(sid: str, data: Next):
     return local.advance(sid, data.cursor)
 
 
+@app.post(prefix + "/scripts/{sid}/approve")
+def approve(sid: str, data: Next):
+    return local.approve(sid, data.cursor)
+
+
 @app.get(prefix + "/scripts/{sid}/export")
 def export(sid: str):
     with transaction() as q:
         state = local.status(q, sid)
         if state["stage"] != "COMPLETED":
             raise Fault("quality", "Chưa hoàn tất kiểm duyệt và xuất.", 409)
-        quality.gate(q, sid, state["version"])
+        local.require_approval(q, sid, state["version"])
         return Response(local.checked_file(q, sid, state["version"], "script.zip"), media_type="application/zip",
                         headers={"Content-Disposition": 'attachment; filename="script.zip"'})
 

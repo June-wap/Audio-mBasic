@@ -14,7 +14,7 @@ Ngày 14/12/2026 · Nhánh `codex/integration-v12-script-only`. Phạm vi này t
 
 P01–P07 lập và viết 7 chương, cập nhật trạng thái. P08 kiểm chương. P09 kiểm toàn truyện. P10 sửa khi có chỉ định, tối đa hai vòng, kiểm lại sau sửa. P11 so trùng nội bộ. Lỗi cấu trúc, chương thiếu, văn bản cắt, lỗi high/critical, điểm P09 hoặc QC tính lại dưới 85 đều chặn xuất. Mỗi phản hồi bị cắt chỉ được thử thêm một lần. Mỗi lần chạy UI tối đa 64 bước, không tự chạy lại khi lỗi.
 
-P12 chuẩn hóa NFC, khoảng trắng cuối dòng và xuống dòng. P13 kiểm tra nguồn và checksum, ghi ZIP gồm full_script.txt, full_script.json và metadata.json. Bản nháp nội bộ phục vụ QC không phải bản xuất hoàn tất. Token, thời gian và lần thử lưu trong usage. Chỉ P13 thành công mới ghi COMPLETED.
+P12 chuẩn hóa NFC, khoảng trắng cuối dòng và xuống dòng. Sau P12, Owner đọc bản chuẩn hóa và duyệt phiên bản hiện hành. P13 kiểm tra phê duyệt, nguồn và checksum, ghi ZIP gồm full_script.txt, full_script.json và metadata.json. Bản nháp nội bộ phục vụ QC không phải bản xuất hoàn tất. Token, thời gian và lần thử lưu trong usage. Chỉ P13 thành công mới ghi COMPLETED.
 
 ## Ranh giới V1.1
 
