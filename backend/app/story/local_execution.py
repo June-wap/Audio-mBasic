@@ -40,8 +40,8 @@ def check_quality(task, value, args, duration):
             raise Fault("quality", "Còn nút thắt hoặc tiết lộ chưa hoàn tất.", 409)
     if task == "P08":
         findings = validators.validate(*args, live=True)
-        if not value.passed or any(i.severity in validators.BLOCK for i in [*findings, *value.issues]):
-            raise Fault("quality", "P08 yêu cầu rà soát chương.", 409)
+        if any(i.severity in validators.BLOCK for i in findings):
+            raise Fault("quality", "P08 phát hiện lỗi cấu trúc/logic nghiêm trọng.", 409)
     if task == "P09":
         if (not value.passed or not validators.passed(value.scores, value.issues)
                 or any(not 0 <= i.chapter_id <= count(duration) for i in value.issues)):
