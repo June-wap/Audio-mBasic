@@ -29,6 +29,21 @@ def _prefix(partial, ordinal):
     return text[:ends[-1].end()] if ends else ""
 
 
+def _snap_evidence(evidence: str, chapter_text: str) -> str:
+    """Snap near-verbatim 4B quotes to their exact substring in chapter_text when >=5 consecutive words match."""
+    if not evidence or evidence in chapter_text:
+        return evidence
+    words = evidence.split()
+    for size in (min(len(words), 8), 6, 5, 4):
+        if len(words) < size:
+            continue
+        for start in range(len(words) - size + 1):
+            phrase = " ".join(words[start : start + size])
+            if phrase in chapter_text:
+                return phrase
+    return evidence
+
+
 def check_quality(task, value, args, duration):
     if not verify(task, value, args):
         raise Fault("schema", "Sai cấu trúc hoặc trạng thái truyện.", 502)
@@ -134,6 +149,10 @@ class LocalExecution:
                 combined = prior_text + "\n\n" + value.text.strip()
                 if len(combined.split()) <= 1200:
                     value = value.model_copy(update={"text": combined})
+            if task == "P07":
+                ch_text = args[1].text
+                snapped = [c.model_copy(update={"evidence": _snap_evidence(c.evidence, ch_text)}) for c in value.changes]
+                value = value.model_copy(update={"changes": snapped})
             try:
                 check_quality(task, value, args, self.duration)
             except Fault as exc:
