@@ -167,13 +167,24 @@ def evaluate(story, previous, stage, data, prompts, executor):
             )
             report["revision"] = revision.model_dump()
     elif task == "P09":
+        raw_states = report["states"]
+        compact_states = [
+            {
+                "character_states": s.get("character_states", {}),
+                "timeline": s.get("timeline", []) if idx == len(raw_states) - 1 else s.get("timeline", [])[-1:],
+                "known_facts": s.get("known_facts", []) if idx == len(raw_states) - 1 else [],
+                "open_threads": s.get("open_threads", []),
+                "revealed": s.get("revealed", []) if idx == len(raw_states) - 1 else [],
+            }
+            for idx, s in enumerate(raw_states)
+        ]
         review = call(
             full_script_or_indexed_sections=[
                 dict(ordinal=c["ordinal"], text=c["text"]) for c in story["chapters"]
             ],
             bible=book.model_dump(),
             outline=outline.model_dump(),
-            states=report["states"],
+            states=compact_states,
         )
         for f in review.issues:
             if not 0 <= f.chapter_id <= len(outline.chapters):
