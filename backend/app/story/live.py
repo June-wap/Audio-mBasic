@@ -78,7 +78,7 @@ def create(data: Create, idempotency_key: str = Header(min_length=1, max_length=
 
 def status(q, sid, *, committing=False):
     story = storage.get_story(q, sid)
-    if story["simulation"] or story["status"] not in ("WAITING_APPROVAL", "COMPLETED"):
+    if story["mode"] != "LIVE" or story["status"] not in ("WAITING_APPROVAL", "COMPLETED"):
         raise Fault("mode", "Không có tác vụ LIVE đang chờ.", 409)
     version = story["version"]
     view = quality.view(q, sid, version)
@@ -117,47 +117,6 @@ def status(q, sid, *, committing=False):
 def inspect(sid: str):
     with transaction() as q:
         return status(q, sid)
-
-
-def save_step(q, task, output, parents):
-    aid = uuid4().hex
-    path = DATA / "workspace" / task["story_id"] / (aid + ".json")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    raw = json.dumps(output, ensure_ascii=False)
-    q.write_new(path, raw.encode())
-    q(
-        "INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?)",
-        aid,
-        task["story_id"],
-        task["stage"],
-        1,
-        str(path.relative_to(DATA)),
-        digest(raw),
-        json.dumps(parents),
-        time(),
-    )
-    job = task["job_id"]
-    index = task["unit_index"]
-    task["id"] = q(
-        """INSERT INTO steps(job_id,stage,unit_index,input_hash,status,attempts,output_artifact_id)
-               VALUES(?,?,?,?,'COMPLETED',1,?) RETURNING id""",
-        job,
-        task["stage"],
-        index,
-        digest(task["config_snapshot"] + str(parents)),
-        aid,
-    ).first()["id"]
-    storage.save(q, task, output, aid)
-    stages = pipeline.stages(json.loads(task["config_snapshot"])["duration"])
-    done = index + 1 == len(stages)
-    q(
-        "UPDATE jobs SET status=?,stage=?,progress=?,updated_at=? WHERE id=?",
-        "COMPLETED" if done else "WAITING_APPROVAL",
-        "EXPORT" if done else stages[index + 1],
-        100 * (index + 1) // len(stages),
-        time(),
-        job,
-    )
 
 
 @router.post("/{sid}/advance")
@@ -230,5 +189,5 @@ def advance(sid: str, request: Advance):
         if version:
             live_review.commit(q, story, stage, result)
         else:
-            save_step(q, task, result, parents)
+            storage.save_step(q, task, result, parents)
         return status(q, sid)

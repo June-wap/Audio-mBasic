@@ -5,8 +5,8 @@ Guarantees:
 2. Monotonic `fencing_token` to invalidate stale/zombied GPU holders.
 3. Automatic background heartbeat renewing `lease_until` while active.
 4. Stale lease recovery when a holder crashes or stops heartbeating.
-5. Strict unload verification: GPU is NEVER granted to a new slot (`llm_local` <-> `tts_f5`)
-   unless the previous slot's unload hook AND optional verification hook explicitly return `True`.
+5. Strict unload verification: GPU is NEVER granted to a recovered worker
+   unless the previous slot's unload hook AND verification hook explicitly return `True`.
 """
 
 from __future__ import annotations
@@ -23,8 +23,8 @@ from uuid import uuid4
 
 from ..db import DATA
 
-GPUSlot = Literal["llm_local", "tts_f5"]
-VALID_GPU_SLOTS: frozenset[str] = frozenset({"llm_local", "tts_f5"})
+GPUSlot = Literal["llm_local"]
+VALID_GPU_SLOTS: frozenset[str] = frozenset({"llm_local"})
 
 
 class GPUBusyError(RuntimeError):
@@ -65,6 +65,8 @@ class GPULease:
 def _default_gpu_lease_db() -> Path:
     env_path = os.getenv("ASF_GPU_LEASE_DB")
     if env_path:
+        if not Path(env_path).is_absolute():
+            raise ValueError("ASF_GPU_LEASE_DB must be absolute")
         return Path(env_path).resolve()
     return (DATA / "automation" / "gpu_lease.sqlite").resolve()
 
@@ -78,14 +80,12 @@ class GPUCoordinator:
         *,
         default_lease_ttl_s: float = 30.0,
         default_heartbeat_interval_s: float = 5.0,
-        require_unload_verification: bool = True,
         clock: Callable[[], float] | None = None,
     ) -> None:
         self.db_path = Path(db_path).resolve() if db_path is not None else _default_gpu_lease_db()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.default_lease_ttl_s = max(0.2, float(default_lease_ttl_s))
         self.default_heartbeat_interval_s = max(0.05, float(default_heartbeat_interval_s))
-        self.require_unload_verification = require_unload_verification
         self._clock = clock or time.time
         self._local_lock = threading.RLock()
         self._unload_hooks: dict[GPUSlot, Callable[[], bool]] = {}
@@ -366,9 +366,9 @@ class GPUCoordinator:
                 """,
                 (now, owner_id, int(fencing_token)),
             )
-            conn.execute("COMMIT")
             if cur.rowcount != 1:
                 raise GPUFencingError("GPU lease bị thu hồi trong lúc xác minh unload.")
+            conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
             raise
@@ -418,11 +418,11 @@ class GPUCoordinator:
                     lease_until = NULL,
                     heartbeat_at = NULL,
                     acquired_at = NULL,
-                    unload_verified = 1,
+                    unload_verified = CASE WHEN lease_until > ? THEN 1 ELSE 0 END,
                     updated_at = ?
                 WHERE id = 1 AND owner_id = ? AND fencing_token = ?
                 """,
-                (slot, now, owner_id, int(fencing_token)),
+                (slot, now, now, owner_id, int(fencing_token)),
             )
             changed = cur.rowcount == 1
             conn.execute("COMMIT")
@@ -437,12 +437,8 @@ class GPUCoordinator:
         with self._local_lock:
             hook = self._unload_hooks.get(prev_slot)
             verify_hook = self._verify_hooks.get(prev_slot)
-        if hook is None:
-            if self.require_unload_verification:
-                raise GPUUnloadError(
-                    f"Không thể cấp GPU: chưa đăng ký unload hook để xác minh giải phóng VRAM cho slot '{prev_slot}'."
-                )
-            return
+        if hook is None or verify_hook is None:
+            raise GPUUnloadError("Thiếu xác minh giải phóng VRAM.")
         try:
             ok = hook()
         except Exception as exc:
@@ -502,18 +498,10 @@ class GPUCoordinator:
                 )
             time.sleep(min(poll_interval_s, max(0.01, deadline - self._clock())))
 
-        if needs_unload and prev_slot is not None:
-            try:
-                self._run_and_verify_unload(prev_slot)
-                self._mark_unload_verified(owner, fencing_token)
-            except BaseException:
-                self._abort_failed_unload(owner, fencing_token, prev_slot)
-                raise
-
         stop_hb = threading.Event()
 
         def _heartbeat_loop() -> None:
-            while not stop_hb.wait(hb_interval):
+            while not stop_hb.wait(min(hb_interval, ttl / 3)):
                 if not self.renew(owner, fencing_token, ttl):
                     break
 
@@ -523,6 +511,16 @@ class GPUCoordinator:
             daemon=True,
         )
         hb_thread.start()
+
+        if needs_unload and prev_slot is not None:
+            try:
+                self._run_and_verify_unload(prev_slot)
+                self._mark_unload_verified(owner, fencing_token)
+            except BaseException:
+                stop_hb.set()
+                hb_thread.join(timeout=1)
+                self._abort_failed_unload(owner, fencing_token, prev_slot)
+                raise
 
         now = self._clock()
         lease = GPULease(
@@ -535,7 +533,9 @@ class GPUCoordinator:
             _coordinator=self,
         )
         try:
+            lease.assert_valid()
             yield lease
+            lease.assert_valid()
         finally:
             stop_hb.set()
             hb_thread.join(timeout=1.0)

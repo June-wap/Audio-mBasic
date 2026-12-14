@@ -44,8 +44,7 @@ def _child_hold_gpu(db_path_str: str, ready_q, release_ev) -> None:
         default_lease_ttl_s=2.0,
         default_heartbeat_interval_s=0.15,
     )
-    coord.register_unload_hook("llm_local", lambda: True)
-    coord.register_unload_hook("tts_f5", lambda: True)
+    coord.register_unload_hook("llm_local", lambda: True, verify_hook=lambda: True)
     with coord.acquire("llm_local", owner_id="child-proc-1") as lease:
         ready_q.put((lease.owner_id, lease.fencing_token))
         release_ev.wait(timeout=10.0)
@@ -54,9 +53,9 @@ def _child_hold_gpu(db_path_str: str, ready_q, release_ev) -> None:
 def _child_try_nonblocking(db_path_str: str, result_q) -> None:
     """Spawned child process that attempts non-blocking acquire while GPU is busy."""
     coord = GPUCoordinator(db_path=Path(db_path_str))
-    coord.register_unload_hook("llm_local", lambda: True)
+    coord.register_unload_hook("llm_local", lambda: True, verify_hook=lambda: True)
     try:
-        with coord.acquire("tts_f5", blocking=False, owner_id="child-proc-2"):
+        with coord.acquire("llm_local", blocking=False, owner_id="child-proc-2"):
             result_q.put("ACQUIRED")
     except GPUBusyError:
         result_q.put("BUSY")
@@ -196,36 +195,42 @@ def test_v12_008_gpu_unload_verification_blocks_grant_until_verified(tmp_path: P
         assert lease1.fencing_token == 1
         assert lease1.unload_verified is True
 
-    # 1. No unload hook registered -> MUST reject granting tts_f5
+    with sqlite3.connect(coord.db_path) as conn:
+        conn.execute("UPDATE gpu_leases SET unload_verified=0")
+    # 1. No unload hook registered -> MUST reject granting llm_local
     with pytest.raises(GPUUnloadError):
-        with coord.acquire("tts_f5"):
+        with coord.acquire("llm_local"):
             pass
     assert coord.active_slot is None
     assert coord.status()["last_slot"] == "llm_local"
     assert coord.status()["unload_verified"] is False
 
-    # 2. Unload hook returns False -> MUST reject granting tts_f5
+    # 2. Unload hook returns False -> MUST reject granting llm_local
     coord.register_unload_hook("llm_local", lambda: False)
     with pytest.raises(GPUUnloadError):
-        with coord.acquire("tts_f5"):
+        with coord.acquire("llm_local"):
             pass
     assert coord.active_slot is None
     assert coord.status()["unload_verified"] is False
 
+    coord.register_unload_hook("llm_local", lambda: True)
+    with pytest.raises(GPUUnloadError):
+        with coord.acquire("llm_local"):
+            pytest.fail()
     # 3. Unload hook returns True, but verify_hook returns False -> MUST reject
     coord.register_unload_hook("llm_local", lambda: True, verify_hook=lambda: False)
     with pytest.raises(GPUUnloadError):
-        with coord.acquire("tts_f5"):
+        with coord.acquire("llm_local"):
             pass
     assert coord.active_slot is None
 
     # 4. Both unload_hook and verify_hook return True -> GPU granted!
     coord.register_unload_hook("llm_local", lambda: True, verify_hook=lambda: True)
-    with coord.acquire("tts_f5") as lease2:
-        assert lease2.slot == "tts_f5"
+    with coord.acquire("llm_local") as lease2:
+        assert lease2.slot == "llm_local"
         assert lease2.unload_verified is True
         assert lease2.fencing_token > lease1.fencing_token
-        assert coord.active_slot == "tts_f5"
+        assert coord.active_slot == "llm_local"
 
 
 def test_v12_008_gpu_heartbeat_stale_recovery_and_fencing_invalidation(tmp_path: Path):
@@ -240,7 +245,7 @@ def test_v12_008_gpu_heartbeat_stale_recovery_and_fencing_invalidation(tmp_path:
         default_heartbeat_interval_s=60.0,  # manual renew test
         clock=fake_clock,
     )
-    coord.register_unload_hook("llm_local", lambda: True)
+    coord.register_unload_hook("llm_local", lambda: True, verify_hook=lambda: True)
 
     # Claim manually via low-level to simulate a crashed holder that stops renewing
     claimed, token1, _, _, _ = coord._try_claim_slot("llm_local", "crashed-worker", 10.0)
@@ -258,9 +263,9 @@ def test_v12_008_gpu_heartbeat_stale_recovery_and_fencing_invalidation(tmp_path:
     assert coord.verify_fencing("crashed-worker", token1) is False
     assert coord.renew("crashed-worker", token1) is False
 
-    # New worker acquires tts_f5 -> automatically recovers stale lease, bumps fencing token,
+    # New worker acquires llm_local -> automatically recovers stale lease, bumps fencing token,
     # and runs verified unload of crashed-worker's `llm_local`
-    with coord.acquire("tts_f5", owner_id="healthy-worker", lease_ttl_s=15.0) as lease2:
+    with coord.acquire("llm_local", owner_id="healthy-worker", lease_ttl_s=15.0) as lease2:
         assert lease2.fencing_token > token1
         assert lease2.verify() is True
         assert coord.status()["recovered_count"] == 1
@@ -346,14 +351,15 @@ def test_v12_010_migration_007_upgrade_and_schema_integrity(tmp_path: Path, monk
         finally:
             conn.close()
 
-        command.upgrade(cfg, "007")
+        command.upgrade(cfg, "head")
 
         conn = sqlite3.connect(str(db_path))
         try:
             assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
             rev = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-            assert rev == "007"
+            assert rev == "008"
+            assert {"elapsed_ms", "retry_index"} <= {r[1] for r in conn.execute("PRAGMA table_info(usage)")}
 
             prov_cols = {r[1] for r in conn.execute("PRAGMA table_info(providers)").fetchall()}
             assert {"base_url", "auth_mode"}.issubset(prov_cols)
@@ -410,6 +416,6 @@ def test_v12_010_shared_api_and_agent_isolation_uniqueness():
         r_diag = client.get("/api/v1/system/diagnostics")
         assert r_diag.status_code == 200
         diag = r_diag.json()
-        assert diag["database"]["schema_revision"] == "007"
+        assert diag["database"]["schema_revision"] == "008"
         assert "gpu_lease" in diag
         assert diag["v12_contract_version"] == "1.2.0"

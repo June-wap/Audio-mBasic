@@ -1,0 +1,76 @@
+"""MOCK transport only. Exercise the production LOCAL schemas and checkpoints."""
+import io
+import json
+import zipfile
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from backend.app.ai.contracts import Fault, Model
+from backend.app.ai.local_llm import LocalOpenAIProvider
+from backend.app.db import transaction, DATA
+from backend.app.story import local
+from backend.app.story.schemas import OUTPUT
+from backend.app.script_api import export
+from test_story_live import fixtures, wire_value
+from test_local_llm import verified_transport
+
+
+def test_mock_transport_local_story(monkeypatch):
+    assert Model(provider="local_llm", name="gemma3:4b", input_price=0, output_price=0)
+    key = uuid4().hex
+    state = local.create(key)
+    sid = state["story_id"]
+    assert local.create(key) == state
+    data = fixtures(sid)
+    calls = []
+
+    def handler(req):
+        assert req.url.path == "/v1/chat/completions"
+        body = json.loads(req.content)
+        assert body["model"] == "gemma3:4b" and body["response_format"]["type"] == "json_schema"
+        stage = state["stage"]
+        calls.append(stage)
+        spec = OUTPUT[stage[:3]].model_json_schema()
+        value = wire_value(data[stage], spec, spec.get("$defs", {}))
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": json.dumps(value, ensure_ascii=False)},
+                         "finish_reason": "length" if len(calls) == 1 else "stop"}],
+            "usage": {"prompt_tokens": 24, "completion_tokens": 11}})
+
+    monkeypatch.setattr(local, "provider", lambda: LocalOpenAIProvider(transport=verified_transport(handler)))
+    for _ in range(70):
+        if state["stage"] == "COMPLETED":
+            break
+        assert state["mode"] == "LOCAL" and not state["simulation"]
+        with pytest.raises(Fault):
+            export(sid)
+        old = state
+        state = local.advance(sid, state["cursor"])
+        with pytest.raises(Fault):
+            local.advance(sid, old["cursor"])
+    assert state["stage"] == "COMPLETED" and state["score"] >= 85
+    assert state["cost"]["cost_microusd"] == 0 and len(calls) == 43
+    with zipfile.ZipFile(io.BytesIO(export(sid).body)) as archive:
+        meta = json.loads(archive.read("metadata.json"))
+        assert meta["chapters"] == 7 and meta["mode"] == "LOCAL"
+        assert len(meta["attempts"]) == 43 and meta["attempts"][1]["retry_index"] == 1
+        assert all(r["elapsed_ms"] >= 0 for r in meta["attempts"])
+        assert meta["cost"]["input_tokens"] == 43 * 24
+        assert len(archive.read("full_script.txt").decode().split()) == meta["units"]
+
+
+def test_corrupt_checkpoint_blocks_resume():
+    state = local.create(uuid4().hex)
+    sid = state["story_id"]
+    state = local.advance(sid, state["cursor"])
+    with transaction() as q:
+        path = q("SELECT path FROM artifacts WHERE story_id=?", sid).first()["path"]
+    (DATA / path).write_bytes(b"broken")
+    with pytest.raises(Fault) as exc:
+        local.advance(sid, state["cursor"])
+    assert exc.value.code == "checkpoint"
+    with pytest.raises(Fault):
+        export(sid)
+

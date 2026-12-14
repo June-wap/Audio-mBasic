@@ -154,6 +154,8 @@ class Gateway:
             with transaction() as q:
                 fb_model = model(q, fallback)
             primary_mode = route.get("execution_mode") or infer_connection_mode(primary["provider"])
+            from .zero_billing_policy import assert_no_paid_fallback
+            assert_no_paid_fallback(primary["provider"], fb_model["provider"])
             fallback_mode = infer_connection_mode(fb_model["provider"])
             try:
                 validate_zero_surprise_billing(

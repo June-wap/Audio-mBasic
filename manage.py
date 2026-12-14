@@ -50,8 +50,7 @@ def start():
         msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         STOP.unlink(missing_ok=True)
         command.upgrade(Config("alembic.ini"), "head")
-        from backend.app.ai.gateway import recover_pending
-        recover_pending()
+        os.environ["ASF_DATA"] = str(DATA)
         children = []
         try:
             api = subprocess.Popen(
@@ -59,7 +58,7 @@ def start():
                     sys.executable,
                     "-m",
                     "uvicorn",
-                    "backend.app.api:app",
+                    "backend.app.script_api:app",
                     "--host",
                     "127.0.0.1",
                     "--port",
@@ -80,9 +79,7 @@ def start():
                     time.sleep(0.25)
                 else:
                     raise RuntimeError("API startup timeout")
-            children.append(
-                subprocess.Popen([sys.executable, "-m", "backend.app.worker"])
-            )
+
             print(address, flush=True)
             if os.getenv("ASF_BROWSER", "1") == "1":
                 webbrowser.open(address)

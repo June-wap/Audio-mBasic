@@ -4,8 +4,8 @@ Security & Hardware Invariants:
 - Strict loopback-only host enforcement (`127.0.0.1` or `localhost`); rejects all remote URLs.
 - Supports Structured Output via OpenAI-compatible `response_format: {type: "json_schema"}`.
 - Classifies timeout, OOM, model-unavailable, and connection faults cleanly without paid fallback.
-- Supports `unload_model()` (`keep_alive: 0` on Ollama) + optional `/api/ps` eviction verification
-  and `GPUCoordinator` lease integration so RTX 4050 6 GB VRAM is cleanly freed before Local F5-TTS.
+- Supports `unload_model()` (`keep_alive: 0` on Ollama) + mandatory `/api/ps` eviction verification
+  and `GPUCoordinator` lease integration for stale worker recovery.
 - Always $0 API cost (`cost_microusd = 0`).
 """
 
@@ -165,9 +165,9 @@ class LocalOpenAIProvider(BaseLLMProvider):
         self.gpu_acquire_timeout = gpu_acquire_timeout
         self._last_loaded_model: str | None = None
         if self.gpu_coordinator is not None:
-            self.gpu_coordinator.register_unload_hook("llm_local", self._unload_last_model)
+            self.gpu_coordinator.register_unload_hook("llm_local", self._unload_last_model, verify_hook=lambda: not self.loaded_models(strict=True))
 
-    def _unload_last_model(self) -> None:
+    def _unload_last_model(self) -> bool:
         names = {m.get("name") or m.get("model") for m in self.loaded_models(strict=True)}
         for name in names:
             if name not in LOCAL_DIGESTS or not self.unload_model(name, verify_evicted=True):
@@ -175,6 +175,7 @@ class LocalOpenAIProvider(BaseLLMProvider):
         if self.loaded_models(strict=True):
             raise Fault("local_busy", "GPU vẫn còn model.", 503)
         self._last_loaded_model = None
+        return True
 
     def _client(self, base_url: str, *, timeout: float | None = None) -> httpx.Client:
         return httpx.Client(
@@ -330,7 +331,9 @@ class LocalOpenAIProvider(BaseLLMProvider):
                 if not Draft202012Validator(request.output_schema).is_valid(obj):
                     raise ValueError
             except (ValueError, RecursionError):
-                raise Fault("schema", "JSON không khớp hợp đồng.", 502) from None
+                error = Fault("schema", "JSON không khớp hợp đồng.", 502)
+                error.inputs, error.outputs = inputs, outputs
+                raise error from None
         return Reply(text=text, inputs=inputs, outputs=outputs)
 
     def generate(self, name: str, request: Request) -> Reply:
@@ -343,7 +346,7 @@ class LocalOpenAIProvider(BaseLLMProvider):
         self,
         name: str,
         *,
-        verify_evicted: bool = False,
+        verify_evicted: bool = True,
         poll_timeout: float = 10.0,
     ) -> bool:
         """Request Ollama to evict the model from GPU VRAM immediately (`keep_alive: 0`)."""
@@ -357,7 +360,7 @@ class LocalOpenAIProvider(BaseLLMProvider):
             return False
 
         if not verify_evicted:
-            return True
+            return False
 
         deadline = time.monotonic() + poll_timeout
         while time.monotonic() < deadline:
@@ -376,7 +379,7 @@ class LocalOpenAIProvider(BaseLLMProvider):
         unloaded = self.unload_model(target, verify_evicted=True) if target else False
         status = self.health(timeout=5.0)
         return {
-            "recovered": bool(status["ok"]),
+            "recovered": unloaded and bool(status["ok"]),
             "unloaded": unloaded,
             "target_model": target,
             "health": status,

@@ -60,3 +60,14 @@ def clean(migrate):
 
     _api_mod._scheduler_runtime = None
     _gpu_mod._default_gpu_coordinator = None
+
+
+@pytest.fixture(scope="session")
+def legacy_ui():
+    """Build the archived UI only for V1.1 browser regression tests."""
+    import subprocess
+    from pathlib import Path
+    subprocess.run(["node", "node_modules/vite/bin/vite.js", "build", "--config", "legacy.config.ts"],
+                   cwd="frontend", check=True)
+    root = Path("frontend/.legacy/dist")
+    (root / "legacy.html").replace(root / "index.html")

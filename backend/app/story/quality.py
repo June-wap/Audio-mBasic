@@ -204,7 +204,7 @@ def gate(q, sid, version):
         or any(m["decision"] != "distinct" for m in report["matches"])
         or report["comparison"]["decision"] != "distinct"
         or (
-            story["mode"] == "LIVE"
+            story["mode"] in ("LIVE", "LOCAL")
             and not validators.passed(report["reviewer_scores"], issues)
         )
         or not report["passed"]

@@ -42,7 +42,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
                 text,
             )
         return dict(
-            mode="LIVE",
+            mode=story["mode"],
             simulation=False,
             version=story["version"],
             fingerprint=fp,
@@ -61,9 +61,9 @@ def evaluate(story, previous, stage, data, prompts, executor):
 
     def call(args=(), **inputs):
         source = prompts[task]
-        prompt = catalog.render(source["template"], inputs) + instructions(
-            task, story["duration"]
-        )
+        prompt = catalog.render(source["template"], inputs)
+        if executor.mode == "LIVE":
+            prompt += instructions(task, story["duration"])
         result, usage = executor.run(task, prompt, OUTPUT[task], args)
         report["calls"].append(
             dict(
@@ -93,6 +93,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
         )
         if task == "P08":
             check = call(
+                (ch, plan, book),
                 chapter=ch.model_dump(),
                 outline=plan.model_dump(),
                 fixed_bible=book.fixed.model_dump(),
@@ -283,6 +284,8 @@ def commit(q, story, stage, report):
             )
             if target:
                 report["next"] = f"P10-{target:02}"
+        if story["mode"] == "LOCAL" and not report["passed"] and report["next"] == "CHECK":
+            report["next"] = "BLOCKED"
     elif stage.startswith("P10-"):
         if rounds >= 2:
             raise Fault("limit", "Đã đủ hai vòng sửa.", 409)

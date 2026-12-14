@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import json
 import threading
+import sqlite3
 
 import httpx
 import pytest
 
 from backend.app.ai.contracts import Fault, Request
 from backend.app.ai.local_llm import LOCAL_DIGESTS, LocalOpenAIProvider, validate_loopback_url
-from backend.app.core.gpu_coordinator import GPUBusyError, GPUCoordinator
+from backend.app.core.gpu_coordinator import GPUBusyError, GPUCoordinator, GPUUnloadError
 from backend.app.story.schemas import OUTPUT as STORY_OUTPUT_SCHEMAS
 
 
@@ -219,7 +220,7 @@ def test_gpu_coordinator_lease_and_automatic_unload_handoff():
 
     # While LLM holds the GPU lease, F5-TTS non-blocking acquire must be rejected.
     with pytest.raises(GPUBusyError):
-        with coord.acquire("tts_f5", blocking=False):
+        with coord.acquire("llm_local", blocking=False):
             pass
 
     release.set()
@@ -227,10 +228,11 @@ def test_gpu_coordinator_lease_and_automatic_unload_handoff():
     assert result_box == ["ok"]
     assert coord.active_slot is None
 
-    # Switching to tts_f5 must invoke LocalOpenAIProvider's registered unload hook.
-    with coord.acquire("tts_f5"):
+    with sqlite3.connect(coord.db_path) as conn:
+        conn.execute("UPDATE gpu_leases SET unload_verified=0")
+    with coord.acquire("llm_local"):
         assert events == ["unload:qwen2.5:7b-instruct-q4_K_M:0"]
-        assert coord.active_slot == "tts_f5"
+        assert coord.active_slot == "llm_local"
 
 
 def test_local_mode_blocks_ollama_cloud_models():
@@ -376,9 +378,9 @@ def test_mock_seven_chapters_and_global_threshold():
 
 def _mock_gpu_worker(path, events):
     coord = GPUCoordinator(path)
-    coord.register_unload_hook("llm_local", lambda: events.put("unload"))
+    coord.register_unload_hook("llm_local", lambda: events.put("unload") is None, verify_hook=lambda: True)
     try:
-        with coord.acquire("tts_f5", blocking=False):
+        with coord.acquire("llm_local", blocking=False):
             events.put("tts")
     except GPUBusyError:
         events.put("busy")
@@ -403,8 +405,10 @@ def test_multiprocess_gpu_lease(tmp_path):
         assert events.get(timeout=3) == "busy"
     other = GPUCoordinator(path)
     LocalOpenAIProvider(transport=verified_transport(lambda req: httpx.Response(503)), gpu_coordinator=other)
-    with pytest.raises(Fault, match="VRAM"):
-        with other.acquire("tts_f5"):
+    with sqlite3.connect(path) as conn:
+        conn.execute("UPDATE gpu_leases SET unload_verified=0")
+    with pytest.raises(GPUUnloadError, match="VRAM"):
+        with other.acquire("llm_local"):
             pytest.fail("Missing VRAM proof")
     worker()
     assert [events.get(timeout=3), events.get(timeout=3)] == ["unload", "tts"]

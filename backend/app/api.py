@@ -631,5 +631,5 @@ def get_story_package(sid: str):
 
 
 app.mount(
-    "/", StaticFiles(directory=ROOT / "frontend/dist", html=True, check_dir=False)
+    "/", StaticFiles(directory=ROOT / "frontend/.legacy/dist", html=True, check_dir=False)
 )

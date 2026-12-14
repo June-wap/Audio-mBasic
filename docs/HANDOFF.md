@@ -1,3 +1,11 @@
+## SCRIPT ONLY · P1–P5 · 14/12/2026
+
+Launcher V1.2 chỉ chạy script_api. LOCAL qua LocalExecution, SQLite lease, migration 008, QC ≥85, P12/P13. Test local theo thứ tự: 28 provider/contract, 17 billing, 2 migration/shared API, 2 Story (MOCK transport), build và 1 Playwright PASS. Lần đầu 1 fixture thiếu /api/ps đã sửa. Chờ full regression và Windows CI.
+
+## V1.2 P0 · 14/12/2026
+
+Integration riêng từ f0cd762, snapshot C 8e6e461, merge D 70872c6. Hai xung đột registry và GPU đã xử lý. Chưa nghiệm thu. OAuth A chưa có commit riêng trong refs local.
+
 # Bàn giao Hotfix ASF-079 · Story LIVE Production Status (`integration/audio-only-v1.1`)
 
 - **Trạng thái ASF-079:** **DONE** (đã sửa, kiểm thử hồi quy, cập nhật OpenAPI `docs/openapi_v1.1.json`, build Frontend và push lên `integration/audio-only-v1.1`).

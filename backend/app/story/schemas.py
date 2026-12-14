@@ -159,7 +159,7 @@ class Script(Input):
 
 class Manifest(Input):
     simulation: bool
-    mode: Literal["MOCK", "LIVE"] = "MOCK"
+    mode: Literal["MOCK", "LIVE", "LOCAL"] = "MOCK"
     usage: list[dict] = Field(default_factory=list)
     story_id: str
     version: int

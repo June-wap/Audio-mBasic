@@ -193,6 +193,8 @@ def test_v12_poc2a_local_llm_loopback_json_schema_and_unload():
                     "usage": {"prompt_tokens": 20, "completion_tokens": 10},
                 },
             )
+        if req.url.path == "/api/ps":
+            return httpx.Response(200, json={"models": []})
         if req.url.path == "/api/generate":
             payload = json.loads(req.content)
             assert payload["keep_alive"] == 0
@@ -267,33 +269,12 @@ def test_v12_poc2b_local_piper_tts_offline_and_path_safety(tmp_path: Path):
 
 def test_v12_poc2c_gpu_coordinator_mutual_exclusion_and_vram_handoff(tmp_path: Path):
     coord = GPUCoordinator(db_path=tmp_path / "gpu_lease.sqlite")
-    events: list[str] = []
-
-    def unload_ollama() -> bool:
-        events.append("unload_ollama")
-        return True
-
-    def unload_f5() -> bool:
-        events.append("unload_f5")
-        return True
-
-    coord.register_unload_hook("llm_local", unload_ollama)
-    coord.register_unload_hook("tts_f5", unload_f5)
-
-    with coord.acquire("llm_local") as lease1:
-        assert lease1.slot == "llm_local"
-        assert lease1.fencing_token == 1
-        assert coord.active_slot == "llm_local"
+    with coord.acquire("llm_local") as first:
         with pytest.raises(GPUBusyError):
-            with coord.acquire("tts_f5", blocking=False):
-                pass
-
-    # Switching slot triggers verified unload hook of previous slot before granting GPU
-    with coord.acquire("tts_f5") as lease2:
-        assert events == ["unload_ollama"]
-        assert lease2.fencing_token == 2
-        assert coord.active_slot == "tts_f5"
-
-    with coord.acquire("llm_local") as lease3:
-        assert events == ["unload_ollama", "unload_f5"]
-        assert lease3.fencing_token == 3
+            with coord.acquire("llm_local", blocking=False):
+                pytest.fail()
+    with coord.acquire("llm_local") as second:
+        assert second.fencing_token > first.fencing_token
+    with pytest.raises(ValueError):
+        with coord.acquire("tts_f5"):
+            pytest.fail()

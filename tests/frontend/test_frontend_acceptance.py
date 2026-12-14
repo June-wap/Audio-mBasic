@@ -1,4 +1,5 @@
 import os
+import sys
 import socket
 import subprocess
 import time
@@ -8,11 +9,11 @@ import httpx
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
-SCREENSHOT_DIR = Path("D:/ASF-Worktrees/runtime/agent-e/screenshots")
+SCREENSHOT_DIR = Path("test-results/legacy/screenshots")
 
 
 @pytest.fixture(scope="module")
-def studio_server(tmp_path_factory):
+def studio_server(legacy_ui,tmp_path_factory):
     data_dir = tmp_path_factory.mktemp("asf_fe_acceptance")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -24,7 +25,7 @@ def studio_server(tmp_path_factory):
         ASF_DATA=str(data_dir),
     )
     url = f"http://127.0.0.1:{port}"
-    proc = subprocess.Popen(["cmd.exe", "/c", "START.bat"], env=env)
+    proc = subprocess.Popen([sys.executable, "tests/legacy_launcher.py"], env=env)
     try:
         with httpx.Client(trust_env=False) as client:
             for _ in range(90):
@@ -39,7 +40,7 @@ def studio_server(tmp_path_factory):
                 raise AssertionError("LocalWeb server did not start in time")
         yield url
     finally:
-        subprocess.run(["cmd.exe", "/c", "STOP.bat"], env=env, check=True)
+        subprocess.run([sys.executable, "manage.py", "stop"], env=env, check=True)
         assert proc.wait(timeout=15) == 0
 
 

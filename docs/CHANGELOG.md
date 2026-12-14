@@ -1,3 +1,11 @@
+## SCRIPT ONLY · P1–P5 · 14/12/2026
+
+Launcher V1.2 chỉ chạy script_api. LOCAL qua LocalExecution, SQLite lease, migration 008, QC ≥85, P12/P13. Test local theo thứ tự: 28 provider/contract, 17 billing, 2 migration/shared API, 2 Story (MOCK transport), build và 1 Playwright PASS. Lần đầu 1 fixture thiếu /api/ps đã sửa. Chờ full regression và Windows CI.
+
+## V1.2 P0 · 14/12/2026
+
+Integration riêng từ f0cd762, snapshot C 8e6e461, merge D 70872c6. Hai xung đột registry và GPU đã xử lý. Chưa nghiệm thu. OAuth A chưa có commit riêng trong refs local.
+
 # 14/12/2026
 ## V1.2 Architecture & Integration Baseline · V12-004, V12-008, V12-010 (`integration/account-local-v1.2`)
 Tạo `backend/app/core/execution_contract.py` tách độc lập `ConnectionMode` (`MOCK|LOCAL|ACCOUNT|API`) khỏi `DataMode` (`MOCK|LIVE`) và thực thi `ZERO-SURPRISE-BILLING` trong `ai/registry.py` và `ai/gateway.py` (`V12-004`); cập nhật `tts/contracts.py` và `tts/local_piper.py`. Nâng cấp `backend/app/core/gpu_coordinator.py` thành SQLite WAL lease đa tiến trình có heartbeat, stale lease recovery, monotonic fencing token và strict unload verification (`V12-008`). Tạo migration `007_account_local_modes.py` (tái sử dụng `providers.base_url` từ `001_core.py`, thêm `auth_mode`, `execution_mode`, `account_sessions` không lưu token), bổ sung Shared API `/api/v1/system/execution-contract` & `/api/v1/system/gpu-lease`, chuẩn hóa ma trận cô lập Agent A–E và bảng finding V1.2 (`V12-010`). Xác minh **241/241 tests PASS** (230 V1.1 + 11 V1.2) và `npm run build` PASS (`2.91s`). Báo cáo tại `V1_2_INTEGRATION_STATUS.md`.

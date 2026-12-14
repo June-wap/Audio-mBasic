@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import sys
 import shutil
 import socket
 import sqlite3
@@ -307,7 +308,7 @@ def test_asf073_scheduler_real_start_bat_lifespan_and_restart_dedup(tmp_path):
     env = dict(os.environ, ASF_PORT=port, ASF_DATA=str(data_dir), ASF_BROWSER="0")
 
     def start_srv():
-        proc = subprocess.Popen(["cmd.exe", "/c", "START.bat"], env=env)
+        proc = subprocess.Popen([sys.executable, "tests/legacy_launcher.py"], env=env)
         with httpx.Client(trust_env=False) as c:
             for _ in range(90):
                 assert proc.poll() is None, "START.bat exited prematurely"
@@ -320,7 +321,7 @@ def test_asf073_scheduler_real_start_bat_lifespan_and_restart_dedup(tmp_path):
         raise AssertionError("Server did not start")
 
     def stop_srv(proc):
-        subprocess.run(["cmd.exe", "/c", "STOP.bat"], env=env, check=True)
+        subprocess.run([sys.executable, "manage.py", "stop"], env=env, check=True)
         assert proc.wait(timeout=15) == 0
 
     proc1 = start_srv()

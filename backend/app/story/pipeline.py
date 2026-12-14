@@ -37,7 +37,7 @@ def accounting(q, sid):
 
 
 def manifest(story, version, script, prompts, usage):
-    mode = "LIVE" if any(u["provider"] != "mock" for u in usage) else "MOCK"
+    mode = "LOCAL" if usage and all(u["provider"] == "local_llm" for u in usage) else "LIVE" if any(u["provider"] != "mock" for u in usage) else "MOCK"
     return Manifest(
         simulation=mode == "MOCK",
         mode=mode,
@@ -57,7 +57,7 @@ def execute(task, records, executor: Execution | None = None):
     executor = executor or MockExecution()
     args = ()
     cfg = json.loads(task["config_snapshot"])
-    if (cfg["engine"] == "story_live") != (executor.mode == "LIVE"):
+    if cfg["engine"] != "story_" + executor.mode.lower():
         raise ValueError("Chế độ thực thi không khớp.")
     stage = task["stage"]
     name, _, num = stage.partition("-")

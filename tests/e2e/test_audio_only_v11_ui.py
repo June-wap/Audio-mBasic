@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import socket
 import subprocess
 import time
@@ -13,7 +14,7 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @pytest.fixture
-def server_8003(tmp_path):
+def server_8003(legacy_ui,tmp_path):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
@@ -26,11 +27,11 @@ def server_8003(tmp_path):
         ASF_BROWSER="0",
     )
     url = f"http://127.0.0.1:{port}"
-    proc = subprocess.Popen(["cmd.exe", "/c", "START.bat"], env=env)
+    proc = subprocess.Popen([sys.executable, "tests/legacy_launcher.py"], env=env)
     try:
         with httpx.Client(trust_env=False) as client:
             for _ in range(100):
-                assert proc.poll() is None, "START.bat exited unexpectedly"
+                assert proc.poll() is None, "V1.1 test launcher exited unexpectedly"
                 try:
                     if client.get(url).is_success:
                         break
@@ -41,7 +42,7 @@ def server_8003(tmp_path):
                 raise AssertionError(f"Server did not start on {url}")
         yield url
     finally:
-        subprocess.run(["cmd.exe", "/c", "STOP.bat"], env=env, check=False)
+        subprocess.run([sys.executable, "manage.py", "stop"], env=env, check=False)
         try:
             proc.wait(timeout=15)
         except subprocess.TimeoutExpired:

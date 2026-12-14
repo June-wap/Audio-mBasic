@@ -1,4 +1,5 @@
 import os
+import sys
 import re
 import socket
 import subprocess
@@ -10,13 +11,13 @@ from playwright.sync_api import sync_playwright, expect
 
 
 @pytest.fixture
-def server():
+def server(legacy_ui,):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
     env = dict(os.environ, ASF_PORT=port, ASF_BROWSER="0")
     url = "http://127.0.0.1:" + port
-    proc = subprocess.Popen(["cmd.exe", "/c", "START.bat"], env=env)
+    proc = subprocess.Popen([sys.executable, "tests/legacy_launcher.py"], env=env)
     try:
         with httpx.Client(trust_env=False) as client:
             for _ in range(80):
@@ -31,7 +32,7 @@ def server():
                 raise AssertionError("API did not start")
         yield url
     finally:
-        subprocess.run(["cmd.exe", "/c", "STOP.bat"], env=env, check=True)
+        subprocess.run([sys.executable, "manage.py", "stop"], env=env, check=True)
         assert proc.wait(timeout=15) == 0
 
 

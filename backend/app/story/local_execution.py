@@ -88,6 +88,9 @@ class LocalExecution:
                 if task == "P06":
                     prefix = _prefix(exc.partial, args[0].chapter_outline.ordinal)
                 continue
+            except Exception as exc:
+                self.attempts.append((task, retry, getattr(exc, "inputs", None), getattr(exc, "outputs", None), time.monotonic()-start, "error"))
+                raise
             self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "stop"))
             if not reply.complete:
                 raise Fault("incomplete", "Phản hồi chưa hoàn tất.", 502)
