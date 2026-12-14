@@ -240,7 +240,7 @@ class LocalExecution:
                     outputs += reply.outputs
                     if task in ("P06", "P10"):
                         wc = len(value.text.split())
-                        if task == "P06" and wc < 800:
+                        if task in ("P06", "P10") and wc < 800:
                             sent = _last_sentence(value.text, 780)
                             if sent:
                                 prior_text = sent
