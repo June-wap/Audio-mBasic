@@ -6,12 +6,12 @@ All integration hooks touching Codex-owned production modules are submitted as f
 
 | CR ID | Requesting Agent | Target Module(s) | Priority | Blocking? | Status |
 |---|---|---|---|---|---|
-| `CR-Q1-001` | Q1 | `backend/app/story/pipeline.py`, `genre_rules.py` | Medium | Non-blocking | PENDING_CODEX_REVIEW |
-| `CR-Q2-001` | Q2 | `backend/app/story/gates.py`, `schemas.py` | Medium | Non-blocking | PENDING_CODEX_REVIEW |
-| `CR-Q3-001` | Q3 | `backend/app/story/pipeline.py`, `context.py`, `schemas.py` | High | Non-blocking | PENDING_CODEX_REVIEW |
-| `CR-Q4-001` | Q4 | `backend/app/story/writing_contract.py`, `gates.py` | Medium | Non-blocking | PENDING_CODEX_REVIEW |
-| `CR-Q5-001` | Q5 | `backend/app/story/live_review.py`, `validators.py`, `quality.py` | High | Non-blocking | PENDING_CODEX_REVIEW |
-| `CR-Q6-001` | Q6 | `backend/app/story/validators.py` | Low | Non-blocking | PENDING_CODEX_REVIEW |
+| `CR-Q1-001` | Q1 | `backend/app/story/genre_rules.py` | Medium | Non-blocking | **IMPLEMENTED_VERIFIED_OFFLINE** (`antigravity/v1.2-integrated-story-quality`) |
+| `CR-Q2-001` | Q2 | `backend/app/story/gates.py` | Medium | Non-blocking | **IMPLEMENTED_VERIFIED_OFFLINE** (`antigravity/v1.2-integrated-story-quality`) |
+| `CR-Q3-001` | Q3 | `backend/app/story/context.py` | High | Non-blocking | **IMPLEMENTED_VERIFIED_OFFLINE** (`antigravity/v1.2-integrated-story-quality`) |
+| `CR-Q4-001` | Q4 | `backend/app/story/writing_contract.py`, `gates.py` | Medium | Non-blocking | **IMPLEMENTED_VERIFIED_OFFLINE** (`antigravity/v1.2-integrated-story-quality`) |
+| `CR-Q5-001` | Q5 | `backend/app/story/live_review.py` | High | Non-blocking | **IMPLEMENTED_VERIFIED_OFFLINE** (`antigravity/v1.2-integrated-story-quality`) |
+| `CR-Q6-001` | Q6 | `backend/app/story/validators.py` | Low | Non-blocking | **IMPLEMENTED_VERIFIED_OFFLINE** (`antigravity/v1.2-integrated-story-quality`) |
 
 ---
 

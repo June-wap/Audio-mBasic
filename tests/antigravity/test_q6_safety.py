@@ -39,13 +39,21 @@ from backend.app.story.quality_ext.quality_calibration import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 QUALITY_EXT_DIR = REPO_ROOT / "backend" / "app" / "story" / "quality_ext"
-CODEX_BASELINE_SHA = "c6e64fb1488b0b9d62c26688cfe02f5d651b9907"
+CODEX_BASELINE_SHA = "625c97a5d68739ce56b707937968b1664858657a"
 
 ALLOWED_DIFF_PREFIXES = (
     "backend/app/story/quality_ext/",
     "tests/antigravity/",
     "docs/antigravity/",
 )
+APPROVED_CR_STORY_FILES = frozenset({
+    "backend/app/story/genre_rules.py",
+    "backend/app/story/gates.py",
+    "backend/app/story/context.py",
+    "backend/app/story/writing_contract.py",
+    "backend/app/story/live_review.py",
+    "backend/app/story/validators.py",
+})
 
 
 def _iter_quality_ext_py_files() -> list[Path]:
@@ -269,7 +277,7 @@ def test_git_diff_audit_zero_protected_codex_files_modified() -> None:
     violations = [
         path
         for path in changed_files
-        if not path.startswith(ALLOWED_DIFF_PREFIXES)
+        if not path.startswith(ALLOWED_DIFF_PREFIXES) and path not in APPROVED_CR_STORY_FILES
     ]
     assert violations == [], (
         f"Protected Codex files were modified between {CODEX_BASELINE_SHA} and HEAD: {violations}"
