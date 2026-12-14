@@ -1,0 +1,150 @@
+{
+  "version": "1.2.0",
+  "precedence_order": [
+    "mandatory_deterministic",
+    "mandatory_semantic",
+    "advisory"
+  ],
+  "hard_conflicts": [
+    {
+      "pair": ["Trọng sinh", "Xuyên không"],
+      "reason": "Trùng cơ chế xuất phát điểm trục thời gian và thân phận (quay lại đời mình vs sang thế giới/thời đại khác).",
+      "resolution": "Chọn một thể loại gốc duy nhất; không gộp cả hai trong cùng một truyện."
+    },
+    {
+      "pair": ["Trọng sinh", "Xuyên sách"],
+      "reason": "Xung đột nguồn tri thức tương lai (ký ức đời trước thực tế vs nội dung nguyên tác hư cấu).",
+      "resolution": "Chọn Trọng sinh hoặc Xuyên sách làm khung gốc duy nhất."
+    },
+    {
+      "pair": ["Xuyên không", "Xuyên sách"],
+      "reason": "Chồng chéo cơ chế dịch chuyển thế giới và ranh giới giữa lịch sử/dị giới với kịch bản nguyên tác.",
+      "resolution": "Chốt rõ một cơ chế dịch chuyển duy nhất."
+    },
+    {
+      "pair": ["Linh dị/quy tắc", "Đọc tâm"],
+      "reason": "Đọc tâm không giới hạn phá vỡ cấu trúc suy luận giấu thông tin và nỗi bất an cốt lõi của Linh dị/quy tắc.",
+      "resolution": "Chặn cứng theo chuẩn Codex hiện hành; nếu mở khóa trong phiên bản tương lai phải áp dụng điều kiện giới hạn nghiêm ngặt."
+    },
+    {
+      "pair": ["Đô thị", "Tu tiên"],
+      "reason": "Khác biệt quy mô sức mạnh và luật nhân quả xã hội dễ phá vỡ logic đời thường của Đô thị.",
+      "resolution": "Chặn cứng theo chuẩn Codex hiện hành; nếu mở khóa trong phiên bản tương lai phải thiết lập ranh giới tầng thế giới."
+    }
+  ],
+  "conditional_rules": [
+    {
+      "id": "COND_LD_DT",
+      "pair": ["Linh dị/quy tắc", "Đọc tâm"],
+      "status": "blocked_by_codex_unless_cr_approved",
+      "condition": "Nếu tương lai được phép ghép, đọc tâm chỉ tác dụng lên người sống trong phạm vi ngắn, hoàn toàn vô hiệu với thực thể linh dị và không tiết lộ trực tiếp lời giải quy tắc.",
+      "required_rule_ids": ["GD_LD_01", "GD_LD_03", "TR_DT_01", "TR_DT_03"]
+    },
+    {
+      "id": "COND_DT_TT",
+      "pair": ["Đô thị", "Tu tiên"],
+      "status": "blocked_by_codex_unless_cr_approved",
+      "condition": "Nếu tương lai được phép ghép, bắt buộc thiết lập quy tắc phân tầng ẩn thế - phàm giới và chi phí phá luật trước xã hội hiện đại.",
+      "required_rule_ids": ["GD_DT_01", "GD_TT_01", "GD_TT_02"]
+    },
+    {
+      "id": "COND_TS_BT",
+      "pair": ["Trọng sinh", "Báo thù"],
+      "status": "active",
+      "condition": "Báo thù sau trọng sinh phải tôn trọng giới hạn chân trời tri thức đời trước, chứng minh bằng chứng ở hiện tại và chấp nhận cái giá tâm lý.",
+      "required_rule_ids": ["GD_TS_01", "GD_TS_04", "TR_BT_01", "TR_BT_02"]
+    },
+    {
+      "id": "COND_MT_TT",
+      "pair": ["Mạt thế", "Tích trữ"],
+      "status": "active",
+      "condition": "Kết hợp Mạt thế và Tích trữ bắt buộc khóa sổ cái bảo toàn vật tư, sức chứa kho, hạn bảo quản và bài toán bảo mật kho hàng.",
+      "required_rule_ids": ["GD_MT_01", "TR_TT_01", "TR_TT_02", "TR_TT_03"]
+    },
+    {
+      "id": "COND_XS_NP",
+      "pair": ["Xuyên sách", "Nữ phụ thức tỉnh"],
+      "status": "active",
+      "condition": "Khi nữ phụ tách khỏi nguyên tác, bắt buộc tính lại phản ứng dây chuyền của tuyến chính và tách bạch góc nhìn thiên lệch của sách.",
+      "required_rule_ids": ["GD_XS_01", "TR_NP_01", "TR_NP_02", "TR_NP_03"]
+    },
+    {
+      "id": "COND_NT_TH",
+      "pair": ["Ngôn tình", "Truy thê hỏa táng tràng"],
+      "status": "active",
+      "condition": "Tôn trọng tuyệt đối ranh giới và quyền từ chối tái hợp; mọi bước hàn gắn đều cần hành động trả giá có rủi ro thực sự.",
+      "required_rule_ids": ["GD_NT_01", "TR_TH_01", "TR_TH_02", "TR_TH_03"]
+    },
+    {
+      "id": "COND_TS_SP",
+      "pair": ["Trọng sinh", "Thay đổi số phận"],
+      "status": "active",
+      "condition": "Sau mỗi lần bẻ nhánh số phận, độ tin cậy của ký ức đời trước phải suy giảm và phát sinh hiệu ứng cánh bướm có giá.",
+      "required_rule_ids": ["GD_TS_02", "TR_SP_01", "TR_SP_02", "TR_SP_03"]
+    },
+    {
+      "id": "COND_HT_GH",
+      "pair": ["Hệ thống", "Giả heo ăn thịt hổ"],
+      "status": "active",
+      "condition": "Giấu thực lực khi có hệ thống phải khớp sổ cái điểm số và gieo dấu năng lực rò rỉ hợp lý trước cao trào.",
+      "required_rule_ids": ["GD_HT_01", "TR_GH_01", "TR_GH_02", "TR_GH_03"]
+    },
+    {
+      "id": "COND_LD_MT",
+      "pair": ["Linh dị/quy tắc", "Mạt thế"],
+      "status": "active",
+      "condition": "Áp dụng song song sổ cái quy tắc bất biến và định luật bảo toàn vật tư; thảm họa môi trường không tự ý xóa bỏ điều kiện kích hoạt cấm kỵ.",
+      "required_rule_ids": ["GD_LD_01", "GD_MT_01", "GD_MT_02"]
+    }
+  ],
+  "synergies": [
+    {
+      "pair": ["Trọng sinh", "Báo thù"],
+      "strength": "high",
+      "guidance": "Tận dụng độ vênh giữa ký ức đời trước đang sai lệch dần và kế hoạch phản công dùng đòn bẩy hiện tại.",
+      "recommended_rule_ids": ["GD_TS_02", "TR_BT_02", "TR_BT_03"]
+    },
+    {
+      "pair": ["Mạt thế", "Tích trữ"],
+      "strength": "high",
+      "guidance": "Biến bài toán sức chứa, bảo mật kho và đánh đổi vật tư thành xương sống kịch tính sinh tồn.",
+      "recommended_rule_ids": ["GD_MT_01", "TR_TT_01", "TR_TT_05"]
+    },
+    {
+      "pair": ["Xuyên sách", "Nữ phụ thức tỉnh"],
+      "strength": "high",
+      "guidance": "Khai thác phản ứng dây chuyền khi nữ phụ rút khỏi vai nền và giành quyền tự chủ ngoài kịch bản.",
+      "recommended_rule_ids": ["GD_XS_01", "TR_NP_02", "TR_NP_03"]
+    },
+    {
+      "pair": ["Đô thị", "Thiên kim thật giả"],
+      "strength": "medium",
+      "guidance": "Neo tranh chấp gia tộc vào hợp đồng, sự nghiệp và lợi ích thực tế của từng thành viên thay vì đấu khẩu suông.",
+      "recommended_rule_ids": ["GD_DT_01", "TR_TK_02", "TR_TK_03"]
+    },
+    {
+      "pair": ["Ngôn tình", "Truy thê hỏa táng tràng"],
+      "strength": "high",
+      "guidance": "Dựng tiến trình cảm xúc rõ rệt từ tổn thương tích tụ sang ranh giới tự tôn và quyết định kết cục bình đẳng.",
+      "recommended_rule_ids": ["GD_NT_01", "TR_TH_02", "TR_TH_03"]
+    },
+    {
+      "pair": ["Hệ thống", "Giả heo ăn thịt hổ"],
+      "strength": "medium",
+      "guidance": "Dùng vỏ bọc yếu thế để tích lũy tài nguyên hệ thống kín đáo và lật thế cờ đúng điểm nút cao trào.",
+      "recommended_rule_ids": ["GD_HT_01", "TR_GH_02", "TR_GH_03"]
+    },
+    {
+      "pair": ["Trọng sinh", "Thay đổi số phận"],
+      "strength": "high",
+      "guidance": "Đẩy mạnh hiệu ứng cánh bướm để nhân vật phải đối mặt biến số mới vượt ngoài trí nhớ đời trước.",
+      "recommended_rule_ids": ["GD_TS_02", "TR_SP_02", "TR_SP_03"]
+    },
+    {
+      "pair": ["Linh dị/quy tắc", "Giả heo ăn thịt hổ"],
+      "strength": "medium",
+      "guidance": "Nhân vật giấu khả năng quan sát sắc bén để thử luật kín đáo trước khi dùng tổ hợp manh mối phá thế bí.",
+      "recommended_rule_ids": ["GD_LD_03", "GD_LD_04", "TR_GH_02"]
+    }
+  ]
+}
