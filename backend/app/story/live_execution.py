@@ -104,7 +104,9 @@ def unpack(value, node, defs):
     return value
 
 
-def instructions(task, duration):
+def instructions(task, duration, *, script=True):
+    from .writing_contract import DIRECTIONS
+
     return (
         "\n"
         + {
@@ -117,6 +119,7 @@ def instructions(task, duration):
             + ". chapter_id là số chương hoặc 0 cho toàn truyện.",
             "P10": "Giữ nguyên ordinal chương cần sửa. Trường text BẮT BUỘC dài khoảng 1000 từ tiếng Việt (tối thiểu 850 từ, khoảng 4500 ký tự), sửa triệt để các lỗi đã nêu, KHÔNG viết ngắn dưới 800 từ.",
         }.get(task, "")
+        + (DIRECTIONS.get(task, "") if script else "")
         + "\nƯu tiên schema đính kèm. Biểu diễn từ điển động bằng danh sách key/value duy nhất."
     )
 

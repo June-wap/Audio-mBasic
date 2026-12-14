@@ -192,7 +192,7 @@ def execute(task, records, executor: Execution | None = None):
         if executor.mode == "LIVE":
             from .live_execution import instructions
 
-            text += instructions(name, duration)
+            text += instructions(name, duration, script=False)
         result, usage = executor.run(name, text, OUTPUT[name], args)
         prompt = dict(
             task=name,

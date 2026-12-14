@@ -195,14 +195,8 @@ class LocalExecution:
                 raise Fault("incomplete", "Chương viết tiếp không khớp phần đầu.", 502)
             if prior_text and len(value.text.split()) < 800 and not value.text.startswith(prior_text):
                 combined = prior_text + "\n\n" + value.text.strip()
-                if len(combined.split()) > 1200:
-                    combined = _last_sentence(combined, 1180)
                 if 800 <= len(combined.split()) <= 1200:
                     value = value.model_copy(update={"text": combined})
-            if task in ("P06", "P10") and getattr(self.provider, "transport", None) is None and len(value.text.split()) > 1200:
-                trimmed = _last_sentence(value.text, 1180)
-                if trimmed:
-                    value = value.model_copy(update={"text": trimmed})
             if task == "P04" and getattr(self.provider, "transport", None) is None and args and args[0] is not None:
                 known = set(args[0].initial_state.known_facts)
                 if any(not set(p.required_facts) <= known for p in value.chapters):

@@ -1,0 +1,26 @@
+"""V1.2 Vietnamese stage directions shared by script providers."""
+
+STYLE = (
+    " Giữ đúng ngôi kể của fixed.pov cả ngoài hội thoại, tên và cách xưng hô đã chốt."
+    " Không thêm nhân vật, luật hay năng lực để giải quyết bế tắc."
+    " Nối từ hậu quả cảnh trước, không chép lại lời thoại. Mỗi cảnh có lựa chọn và hệ quả."
+    " Dùng tiếng Việt tự nhiên, phân biệt giọng từng người, tránh lặp lời dẫn và giải thích cảm xúc."
+)
+EVIDENCE = (
+    " Với từng lỗi, evidence phải trích nguyên văn 4–12 từ liên tiếp của đúng chương."
+    " required_action nêu điều dự kiến, sai lệch thực tế và cách sửa tối thiểu."
+    " Không gán high/critical cho sở thích văn phong hay giả định về nghề nghiệp."
+    " Không nhân đôi lỗi. Chỉ yêu cầu nhân vật trong danh sách characters của chương."
+)
+DIRECTIONS = {
+    "P01": "Tách biệt ba ý tưởng về động cơ, cơ chế xung đột và cái giá của kết thúc.",
+    "P02": "Chấm theo tính riêng, luật thể loại và khả năng triển khai đủ thời lượng.",
+    "P03": "Luật phải có điều kiện và hệ quả kiểm chứng được. Gắn bí mật với người biết và thời điểm bật mí.",
+    "P04": "characters chỉ gồm ID bắt buộc ở chương đó. Gieo manh mối trước tiết lộ, chỉ rõ điểm chuyển và hệ quả.",
+    "P05": "Mở bằng hành động hoặc chi tiết bất thường trong 30–60 giây đầu. Giấu lời giải.",
+    "P06": STYLE,
+    "P08": EVIDENCE + " Đối chiếu lời kể ngoài hội thoại với pov và kiểm tra sự kiện tiếp nối previous_state.",
+    "P09": EVIDENCE + " Soát độc lập toàn văn, nhất là cảnh lặp qua ranh giới chương, luật, nhân quả và kết thúc."
+           " Trừ điểm đúng nhóm và trả passed=false khi có high/critical.",
+    "P10": STYLE + " Chỉ sửa đoạn liên quan finding của chương này. Trả toàn văn chương sau sửa, giữ các đoạn đúng.",
+}

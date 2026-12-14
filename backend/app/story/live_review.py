@@ -27,8 +27,37 @@ def issue(i, kind, severity, description, evidence, action):
     return rules.finding(i, kind, severity, description, evidence, action).model_dump()
 
 
+def reusable_prefix(chapters, data, end):
+    # local.advance verifies the complete pinned checkpoint chain before evaluate.
+    return len(chapters) >= end and all(
+        c["ordinal"] == n and c["version"] == 1 and c["text"] == data[f"P06-{n:02}"].text
+        for n, c in enumerate(chapters[:end], 1)
+    )
+
+
+def library_decision(matches):
+    priority = {"distinct": 0, "review": 1, "reject": 2}
+    decision = max((m["decision"] for m in matches), key=priority.__getitem__, default="distinct")
+    return OUTPUT["P11"](
+        decision=decision,
+        similarities=sorted({r for m in matches for r in m["reasons"]}),
+        differences=[],
+        reason="Đối chiếu SHA256, n-gram, SimHash và cốt truyện trong kho nội bộ.",
+    )
+
+
+def rewrite_target(issues):
+    priority = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+    local = [f for f in issues if f["chapter_id"]]
+    if not local:
+        return None
+    return min(local, key=lambda f: (priority[f["severity"]], f["chapter_id"]))["chapter_id"]
+
+
 def evaluate(story, previous, stage, data, prompts, executor):
     text = "\n\n".join(c["text"] for c in story["chapters"])
+    script = story["mode"] in ("LOCAL", "ACCOUNT", "HYBRID")
+    preset = script and bool(getattr(executor, "config", {}).get("preset"))
     book = data["P03"]
     outline = data["P04"]
     if stage == "CHECK":
@@ -60,10 +89,19 @@ def evaluate(story, previous, stage, data, prompts, executor):
     task, _, number = stage.partition("-")
 
     def call(args=(), **inputs):
+        if preset and task in ("P07", "P08") and reusable_prefix(story["chapters"], data, int(number)):
+            cached = data[stage]
+            if task == "P07":
+                from .live_execution import verify
+
+                if not verify(task, cached, args):
+                    raise Fault("checkpoint", "Bộ nhớ không khớp chương.", 409)
+            report.setdefault("reused", []).append(stage)
+            return cached
         source = prompts[task]
         prompt = catalog.render(source["template"], inputs)
         if executor.mode == "LIVE":
-            prompt += instructions(task, story["duration"])
+            prompt += instructions(task, story["duration"], script=False)
         result, usage = executor.run(task, prompt, OUTPUT[task], args)
         report["calls"].append(
             dict(
@@ -140,7 +178,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
                     )
                 )
             issues.extend(
-                x.model_dump() for x in rules.validate(ch, plan, book, live=True)
+                x.model_dump() for x in rules.validate(ch, plan, book, live=True, script=script)
             )
             report["next"] = "P07-" + number
         elif task == "P07":
@@ -157,7 +195,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
             if not local or report["passed"]:
                 raise Fault("rewrite", "Không có lỗi cần sửa.", 409)
             revision = call(
-                chapter=item,
+                chapter=dict(item, outline=plan.model_dump()) if script else item,
                 issues=local,
                 bible=book.model_dump(),
                 previous_state=prior.model_dump(),
@@ -165,6 +203,8 @@ def evaluate(story, previous, stage, data, prompts, executor):
                 if i < len(outline.chapters)
                 else {},
             )
+            if script and not 800 <= len(revision.text.split()) <= 1200:
+                raise Fault("incomplete", "Bản sửa ngoài khoảng độ dài.", 409)
             report["revision"] = revision.model_dump()
     elif task == "P09":
         raw_states = report["states"]
@@ -222,12 +262,15 @@ def evaluate(story, previous, stage, data, prompts, executor):
                     "Hoàn tất lời giải.",
                 )
             )
-        report.update(
-            next="P11", coverage=review.coverage, reviewer_scores=review.scores
-        )
+        scores = review.scores
+        if script:
+            report["raw_reviewer_scores"] = scores
+            ceiling = rules.scoring([Finding.model_validate(f) for f in issues])
+            scores = {k: min(v, ceiling[k]) for k, v in scores.items()}
+        report.update(next="P11", coverage=review.coverage, reviewer_scores=scores)
     elif task == "P11":
         matches = report["matches"]
-        comparison = call(
+        comparison = library_decision(matches) if preset else call(
             candidate_fingerprint=dict(
                 report["fingerprint"],
                 features=similarity.plot(story["bible"]),
@@ -265,7 +308,8 @@ def evaluate(story, previous, stage, data, prompts, executor):
             total=sum(scores.values()),
             limits=rules.LIMITS,
             threshold=rules.THRESHOLD,
-            passed=valid and rules.passed(scores, findings),
+            passed=valid and rules.passed(scores, findings)
+            and (not script or rules.passed(report["reviewer_scores"], findings)),
             state_valid=valid,
             next="CHECK",
         )
@@ -290,7 +334,7 @@ def commit(q, story, stage, report):
                 sid,
             )
         if not report["passed"] and rounds < 2:
-            target = next(
+            target = rewrite_target(report["issues"]) if story["mode"] != "LIVE" else next(
                 (f["chapter_id"] for f in report["issues"] if f["chapter_id"]), None
             )
             if target:
