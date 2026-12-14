@@ -1,4 +1,6 @@
 """One owner authorization for one script. Credentials never enter story snapshots."""
+import hmac
+import re
 import json
 from threading import RLock
 from time import time
@@ -32,12 +34,29 @@ class Settings(Input):
     request_cap: int = Field(gt=0, le=500, strict=True)
 
 
+def signature(profile, key):
+    raw = json.dumps(profile, sort_keys=True).encode()
+    return hmac.digest(key.encode(), raw, "sha256").hex()
+
+
 def read():
     if not path.exists():
         raise Fault("not_configured", "Chưa cấu hình Gemini.", 409)
     try:
-        return json.loads(path.read_text(encoding="utf8"))
-    except (OSError, ValueError):
+        data = json.loads(path.read_text(encoding="utf8"))
+        if not isinstance(data, dict) or not re.fullmatch("[a-f0-9]{32}", data["id"]):
+            raise ValueError
+        if data["credential_ref"] != "AIStoryFactory/gemini-free/" + data["id"]:
+            raise ValueError
+        proof = data.pop("signature")
+        if not hmac.compare_digest(proof, signature(data, vault.get(data["credential_ref"]))):
+            raise ValueError
+        Settings.model_validate({k:v for k,v in data.items() if k not in
+                                {"id","credential_ref","verified_at","expires_at"}}, strict=True)
+        if data["expires_at"] != data["verified_at"] + 86400:
+            raise ValueError
+        return data
+    except (OSError, ValueError, KeyError, TypeError):
         raise Fault("free_tier_unverified", "Không đọc được xác minh Gemini.", 409) from None
 
 
@@ -65,6 +84,7 @@ def save(settings):
                 raise Fault("invalid_key", "Định dạng khóa không hợp lệ.")
             vault.put(ref, key)
         try:
+            profile["signature"] = signature(profile, key or vault.get(ref))
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(profile), encoding="utf8")
             tmp.replace(path)

@@ -13,6 +13,7 @@ export interface StoryCost {
 }
 
 export interface Story {
+  strategy?: Strategy;
   queue_state?:string;
   preset?:string;
   production_mode?:string;
@@ -60,6 +61,10 @@ export interface QueueItem {
     | "QUEUED"
     | "RUNNING"
     | "PAUSED"
+    | "WAITING_QUOTA"
+    | "WAITING_GEMINI_REWRITE"
+    | "WAITING_REVIEW"
+    | "IDLE"
     | "WAITING_RETRY"
     | "WAITING_APPROVAL"
     | "COMPLETED"

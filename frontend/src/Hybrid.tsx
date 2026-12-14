@@ -175,7 +175,7 @@ export function Evidence({story}: {story:Story}) {
   </div>;
 }
 
-type Report = {bible:unknown;contract:unknown;reports:unknown;chapters:unknown;review_schema:unknown};
+type Report = {metrics:unknown;rewrites:unknown;bible:unknown;contract:unknown;reports:unknown;chapters:unknown;review_schema:unknown};
 export function Quality({story,api,run,busy,update}:Helpers & {story:Story;update:(v:Story)=>void}) {
   const [report,setReport] = useState<Report>();
   const [review,setReview] = useState("");
@@ -185,14 +185,14 @@ export function Quality({story,api,run,busy,update}:Helpers & {story:Story;updat
     let active = true;
     api<Report>(path+"/report").then(r=>{if(active)setReport(r)}).catch(()=>{if(active)setFailed(true)});
     return ()=>{active=false};
-  },[path,api]);
+  },[path,api,story.cursor]);
   return <div className="hy-details">
     <h3>Vi phạm theo chương</h3>
     {story.issues?.map((issue,i)=><details key={i}><summary>Chương {issue.chapter_id} · {issue.severity} · {issue.rule_id || issue.type} · {issue.description}</summary>
       <p>{issue.evidence}</p><strong>{issue.required_action}</strong></details>)}
     {failed && <p role="alert">Không tải được báo cáo.</p>}
     {report && ([
-      ["Hợp đồng đã chốt",report.contract],["Báo cáo trước và sau khi sửa",report.reports],["Hồ sơ thế giới",report.bible],["Nội dung từng chương",report.chapters],["Cấu trúc đánh giá P09",report.review_schema]
+      ["Thống kê theo bước và model",report.metrics],["Hợp đồng đã chốt",report.contract],["Hồ sơ truyện",report.bible],["Lịch sử sửa chương",report.rewrites],["Báo cáo trước và sau khi sửa",report.reports],["Nội dung từng chương",report.chapters],["Cấu trúc đánh giá P09",report.review_schema]
     ] as const).map(([title,value])=><details key={title}><summary>{title}</summary><pre>{json(value)}</pre></details>)}
     {story.stage==="P09" && story.preset==="GPT_MANUAL_GEMINI_FREE" && <>
       <label>Nhập đánh giá ChatGPT P09<textarea rows={5} value={review} onChange={e=>setReview(e.target.value)}/></label>

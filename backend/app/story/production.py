@@ -7,7 +7,7 @@ from pydantic import Field
 from ..ai import free_profile
 from ..ai.contracts import Input, Fault
 from ..db import transaction
-from . import live_execution, route, storage
+from . import live_execution, route, storage, quality
 from .schemas import Ideas, Ranking, Bible, Outline, Hooks, GlobalCheck
 
 
@@ -56,7 +56,9 @@ class Start(Selection):
         if not self.preset:
             if self.manual_plan or self.tropes and not self.genres or self.disabled and not self.genres:
                 raise Fault("config", "Thiếu cấu hình hợp đồng sáng tác.")
-            return {"writing_contract": self.contract()} if self.genres else {}
+            if self.genres:
+                return {"writing_contract": self.contract()}
+            return {}
         if self.mode != "HYBRID" or self.duration != 30 or self.account_tasks:
             raise Fault("config", "Chỉ mở thử nghiệm Hybrid một truyện 30 phút.", 409)
         if self.preset == "GPT_GEMINI_FREE" and not route.account_ready():
@@ -81,6 +83,30 @@ def report(sid):
             raise Fault("mode", "Chỉ hỗ trợ SCRIPT ONLY.", 409)
         records = [json.loads(r["report"]) for r in q(
             "SELECT report FROM quality_reports WHERE story_id=? ORDER BY version", sid)]
+        stages = [dict(r) for r in q("""SELECT substr(task,1,3) stage,provider,model,
+            count(*) attempts, count(input_tokens) measured,
+            sum(input_tokens) input_tokens,sum(output_tokens) output_tokens,
+            sum(elapsed_ms) elapsed_ms,sum(cost_microusd) cost_microusd,
+            sum(CASE WHEN retry_index>0 THEN 1 ELSE 0 END) retries
+            FROM usage WHERE story_id=? GROUP BY 1,2,3 ORDER BY 1,2,3""", sid)]
+        current = quality.view(q, sid, story["version"])
+        latest = current["report"] or {}
+        units = sum(len(c["text"].split()) for c in story["chapters"])
+        eligible = False
+        if story["approved"]:
+            try:
+                quality.gate(q, sid, story["version"])
+                eligible = story["status"] == "COMPLETED"
+            except Fault:
+                pass
+        metrics = dict(
+            stage_usage=stages, units=units, estimated_minutes=round(units / 230, 2),
+            strategy="SEMI_AUTO" if cfg.get("manual_plan") else cfg.get("strategy"),
+            chapters=len(story["chapters"]), total=latest.get("total"),
+            blocking=sum(i["severity"] in ("high", "critical") for i in latest.get("issues", [])),
+            rewrites=len(current["history"]), approved=story["approved"], export_eligible=eligible,
+            provider_invoice="UNKNOWN", actual_quota="UNKNOWN", **story["cost"])
         return dict(contract=cfg.get("writing_contract"), reports=records, chapters=story["chapters"],
+                    metrics=metrics, rewrites=current["history"],
                     bible=story["bible"], review_schema=GlobalCheck.model_json_schema())
 

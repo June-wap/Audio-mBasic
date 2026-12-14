@@ -40,6 +40,14 @@ def backup():
 
             if sha256((target / path).read_bytes()).hexdigest() != digest:
                 raise RuntimeError("Backup checksum mismatch")
+    # Preserve the rate window separately. A backup must not grant LIVE access.
+    for name in ("gemini-quota.sqlite", "script_account.sqlite"):
+        ledger = DATA / "database" / name
+        if ledger.is_file():
+            with sqlite3.connect(ledger) as src, sqlite3.connect(target / name) as dest:
+                src.backup(dest)
+                if dest.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                    raise RuntimeError("Ledger backup integrity check failed")
     print("Backup OK", target)
 
 

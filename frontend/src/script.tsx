@@ -236,6 +236,22 @@ function Studio() {
     setEditorDirty(false);
   }, [story?.story_id, story?.version, story?.preview]);
 
+  // Refresh local checkpoint state only. Never probe a provider for quota.
+  useEffect(() => {
+    if (busy || !story?.preset || !["RUNNING","QUEUED","WAITING_QUOTA","WAITING_GEMINI_REWRITE"].includes(story.queue_state || "")) return;
+    let active = true;
+    const sid = story.story_id;
+    const id = window.setInterval(async () => {
+      try {
+        const next = await api<Story>("scripts/" + sid);
+        if (active) setStory(next);
+      } catch {
+        if (active) setError("Chưa cập nhật được tiến độ. Kiểm tra kết nối máy cục bộ.");
+      }
+    }, 5000);
+    return () => { active = false; window.clearInterval(id); };
+  }, [busy, story?.story_id, story?.preset, story?.queue_state]);
+
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -320,7 +336,9 @@ function Studio() {
     try {
       for (let n = 0; n < 64 && !stopRef.current; n++) {
         if (["BLOCKED", "COMPLETED", "WAITING_APPROVAL"].includes(current.stage)) break;
-        if (["WAITING_QUOTA","WAITING_REVIEW","WAITING_GEMINI_REWRITE","RUNNING","PAUSED","CANCELLED"].includes(current.queue_state || "")) break;
+        if (["WAITING_REVIEW","RUNNING","PAUSED","CANCELLED"].includes(current.queue_state || "")) break;
+        if (["WAITING_QUOTA","WAITING_GEMINI_REWRITE"].includes(current.queue_state || "") &&
+            (current.strategy !== "manual" || (current.run_at || 0) * 1000 > Date.now())) break;
         if (current.stage==="P09" && current.preset==="GPT_MANUAL_GEMINI_FREE") break;
         current = await api<Story>(path + "/advance", {
           body: { cursor: current.cursor },
@@ -893,7 +911,9 @@ function Studio() {
                       ) : (
                         story.stage==="P09" && story.preset==="GPT_MANUAL_GEMINI_FREE" ?
                         <button onClick={()=>setStoryTab("quality")}>Nhập đánh giá P09</button> :
-                        story.preset && ["RUNNING","QUEUED","WAITING_QUOTA","WAITING_GEMINI_REWRITE","WAITING_REVIEW","PAUSED","CANCELLED"].includes(story.queue_state || "") ?
+                        story.preset && (["RUNNING","QUEUED","WAITING_REVIEW","PAUSED","CANCELLED"].includes(story.queue_state || "") ||
+                          (["WAITING_QUOTA","WAITING_GEMINI_REWRITE"].includes(story.queue_state || "") &&
+                          (story.strategy !== "manual" || (story.run_at || 0)*1000 > Date.now()))) ?
                         <button onClick={()=>setTab("queue")}>Xem hàng đợi</button> :
                         story.stage !== "BLOCKED" && (
                           <button onClick={() => run(advancePipeline)}>

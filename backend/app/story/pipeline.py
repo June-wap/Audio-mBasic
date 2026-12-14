@@ -204,10 +204,14 @@ def execute(task, records, executor: Execution | None = None):
 
             text += instructions(name, duration, script=False)
         result, usage = executor.run(name, text, OUTPUT[name], args)
+        if (cfg.get("writing_contract") or cfg.get("preset")) and name in ("P02", "P03", "P04", "P05"):
+            # Validate the candidate before freezing this step, so failed plans
+            # can be corrected without replaying earlier accepted stages.
+            preflight({**data, name: result}, duration, partial=True)
         prompt = dict(
             task=name,
             version=source["version"],
-            sha256=hashlib.sha256(text.encode()).hexdigest(),
+            sha256=getattr(executor, "prompt_hash", hashlib.sha256(text.encode()).hexdigest()),
         )
     output = dict(
         simulation=executor.mode == "MOCK",

@@ -285,11 +285,13 @@ def build_b14_from_story(
     attempts = [
         dict(row)
         for row in q(
-            """SELECT task,retry_index,input_tokens,output_tokens,elapsed_ms,status
+            """SELECT provider,model,task,retry_index,input_tokens,output_tokens,elapsed_ms,status,created_at,cost_microusd
                FROM usage WHERE story_id=? ORDER BY id""",
             story["id"],
         )
     ]
+    if story["mode"] in ("HYBRID", "ACCOUNT"):
+        model = ", ".join(sorted({r["model"] for r in attempts if r["model"]}))
     return build_b14_package(
         story=story,
         outline=outline,

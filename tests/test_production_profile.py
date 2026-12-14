@@ -127,3 +127,37 @@ def test_manual_plan_and_mock_gemini(client):
     with transaction() as q:
         assert KEY not in q("SELECT config_snapshot FROM jobs WHERE story_id=?", sid).first()["config_snapshot"]
 
+
+def test_tampered_profile_cannot_retarget_vault(client):
+    assert client.post("system/gemini", json=config()).is_success
+    original = profile.path.read_text()
+    for change in ({"credential_ref":"unrelated"}, {"request_cap":499}, {"project":"other"}):
+        profile.path.write_text(json.dumps(dict(json.loads(original), **change)))
+        assert client.get("system/gemini").json()["status"] == "FREE_TIER_UNVERIFIED"
+        assert client.delete("system/gemini").status_code == 409
+        assert len(profile.vault.items) == 1
+
+
+def test_duplicate_and_unanchored_evidence():
+    from backend.app.story import evidence, gates, genre_rules
+    contract = genre_rules.build_contract(["Linh dị/quy tắc"], [], 30)
+    item = dict(chapter_id=1,type="logic",severity="high",evidence="cánh cửa biến mất",
+                required_action="LD03 Đối chiếu quy luật")
+    assert evidence.rule_id(item, contract) == "LD03"
+    assert evidence.distinct([item, dict(item,severity="medium")], contract) == [item]
+    assert len(evidence.distinct([item, dict(item,chapter_id=2)], contract)) == 2
+    seed = local.create(uuid4().hex)
+    data = {k:OUTPUT[k[:3]].model_validate(v) for k,v in fixtures(seed["story_id"]).items()}
+    issues, blocked = gates.chapter(data, "01", dict(passed=True,issues=[item]), contract)
+    assert blocked and any(f.get("unverified") for f in issues)
+
+
+def test_same_story_inflight(monkeypatch):
+    def entered(sid, cursor, owner):
+        with pytest.raises(Fault) as busy:
+            local.advance(sid, cursor)
+        assert busy.value.code == "busy"
+        return "MOCK"
+    monkeypatch.setattr(local, "_advance", entered)
+    assert local.advance("mock-id", "cursor") == "MOCK"
+    assert local.advance("mock-id", "cursor") == "MOCK"

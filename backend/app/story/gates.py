@@ -2,13 +2,16 @@
 import re
 
 from ..ai.contracts import Fault
-from . import validators
+from . import validators, evidence
 from .context import count
 from .live_execution import verify
 from .similarity import canonical
 
 
-def preflight(data, duration):
+def preflight(data, duration, *, partial=False):
+    if not partial and not all(f"P{i:02}" in data for i in range(1, 6)):
+        raise Fault("preflight", "Thiếu bước trong kế hoạch P01–P05.", 409)
+
     def require(condition, code):
         if not condition:
             raise Fault("preflight", f"Chưa thể viết chương. Kiểm tra {code}.", 409)
@@ -16,16 +19,22 @@ def preflight(data, duration):
     def filled(values):
         return bool(values) and all(v.strip() for v in values)
 
-    ideas, rank, book, outline, hooks = (data[f"P{i:02}"] for i in range(1, 6))
+    ideas, rank = data["P01"], data["P02"]
     require(verify("P01", ideas, ()) and verify("P02", rank, (ideas,)), "P02 / lựa chọn ý tưởng")
     idea = next(i for i in ideas.ideas if i.id == rank.recommended_id)
     require(filled(list(idea.model_dump().values())), "P01 / động cơ, xung đột, bước ngoặt, kết")
+    if "P03" not in data:
+        return
+    book = data["P03"]
     require(verify("P03", book, ()), "P03 / trạng thái ban đầu")
     require(filled([book.fixed.setting, book.fixed.timeline_constraints, *book.fixed.world_rules]),
             "P03 / thế giới và thời gian")
     require(all(filled(list(c.model_dump().values())) for c in book.fixed.characters),
             "P03 / định danh, mục tiêu và động cơ")
     require(filled(book.planned_reveals), "P03 / kế hoạch hé lộ")
+    if "P04" not in data:
+        return
+    outline = data["P04"]
     require(verify("P04", outline, (book, idea, duration)), "P04 / số chương, thứ tự, nhân vật")
     chapters = outline.chapters
     require(all(p.characters and filled([p.goal, p.transition, *p.events]) for p in chapters),
@@ -37,11 +46,14 @@ def preflight(data, duration):
             or any(filled(p.thread_updates) for p in chapters)), "P04 / kế hoạch khép nút thắt")
     require(abs(sum(p.target_units for p in chapters) - duration * 230) <= duration * 23,
             "P04 / độ dài lệch quá 10%")
+    if "P05" not in data:
+        return
+    hooks = data["P05"]
     require(all(1 <= h.outline_reference <= count(duration) and filled([h.text, h.question])
                 for h in hooks.hooks), "P05 / hook và chương tham chiếu")
 
 
-def chapter(data, number, check):
+def chapter(data, number, check, contract=None):
     """Collect both anchored and unresolved findings. Neither may silently pass."""
     i = int(number)
     ch = data["P06-" + number]
@@ -53,13 +65,18 @@ def chapter(data, number, check):
                         "Cần xác minh tiếng Việt hoặc chương trùng.", ch.text[:90],
                         "Đối chiếu ngôn ngữ và các chương trước.").model_dump())
         check = dict(check, passed=False)
+    if match := re.search(r"(?m)^\s*(?:#{1,6} |```|\[(?:AI|SFX|TTS)\])[^\n]*", ch.text):
+        findings.append(dict(chapter_id=i, type="audio_prose", severity="high",
+                             evidence=match[0].strip()[:120], required_action="A02 Bỏ chỉ dẫn kỹ thuật và Markdown."))
     for f in check["issues"]:
-        findings.append(dict(f, chapter_id=i))
+        unresolved = f["severity"] in validators.BLOCK and not evidence.anchored(f["evidence"], ch.text)
+        findings.append(dict(f, chapter_id=i, unverified=unresolved))
     if not check["passed"] and not any(f["severity"] in validators.BLOCK for f in findings):
         findings.append(dict(chapter_id=i, severity="medium", type="logic",
                              evidence=check["reason"], required_action="Xác minh lý do P08 chưa đạt."))
+    findings = evidence.distinct(findings, contract or {})
     for n, f in enumerate(findings):
-        f.update(id=f"{i}-{n}", rule_id=f["type"], preserve="Hồ sơ, dàn ý và phần không có lỗi",
+        f.update(id=f"{i}-{n}", rule_id=evidence.rule_id(f, contract or {}), preserve="Hồ sơ, dàn ý và phần không có lỗi",
                  dependencies=[p.ordinal for p in data["P04"].chapters[i:]])
     blocked = not check["passed"] or any(f["severity"] in validators.BLOCK for f in findings)
     return findings, blocked

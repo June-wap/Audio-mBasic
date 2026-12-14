@@ -5,6 +5,7 @@ import unicodedata
 import zipfile
 from hashlib import sha256
 from time import time
+from threading import Lock
 from uuid import uuid4
 
 from .. import queue
@@ -124,10 +125,13 @@ def status(q, sid):
         extra["rewrite_history"] = qc["history"]
     if cfg.get("writing_contract"):
         extra["writing_contract"] = cfg["writing_contract"]
+    issues = report.get("issues", [])
+    if cfg.get("writing_contract"):
+        issues = [evidence.instruction(i, cfg["writing_contract"], count(story["duration"])) for i in issues]
     return dict(story_id=sid, title=story["title"], mode=story["mode"], simulation=False,
                 duration=story["duration"], target_chapters=count(story["duration"]), genre=story["genre"],
                 strategy=control["strategy"], queue_state=control["state"], error=control["error"],
-                run_at=control["run_at"], progress=story["progress"], issues=report.get("issues", []),
+                run_at=control["run_at"], progress=story["progress"], issues=issues,
                 stage=stage, cursor=cursor, preview=preview, version=v, cost=story["cost"], quality=qc["stage"],
                 score=report.get("total"), chapters=len(story["chapters"]), **extra)
 
@@ -225,7 +229,25 @@ def checked_file(q, sid, version, kind):
     raise Fault("checksum", "Thiếu tệp hoặc checksum sai.", 409)
 
 
+# The local server runs a single process. Keep submissions for the same story
+# out of the provider while a worker or another UI tab is advancing it.
+_active = set()
+_active_lock = Lock()
+
+
 def advance(sid, cursor, *, owner=None):
+    with _active_lock:
+        if sid in _active:
+            raise Fault("busy", "Đang xử lý truyện này.", 409)
+        _active.add(sid)
+    try:
+        return _advance(sid, cursor, owner=owner)
+    finally:
+        with _active_lock:
+            _active.remove(sid)
+
+
+def _advance(sid, cursor, *, owner=None):
     def guard(q):
         from ..script_queue import check_owner
         check_owner(q, sid, owner)
@@ -271,7 +293,7 @@ def advance(sid, cursor, *, owner=None):
         with transaction(True) as q:
             guard(q)
             if gated and not v and stage.startswith("P08-"):
-                issues, executor.needs_rewrite = gates.chapter(pipeline.unpack(records), stage[4:], result["data"])
+                issues, executor.needs_rewrite = gates.chapter(pipeline.unpack(records), stage[4:], result["data"], pinned.get("writing_contract"))
             record(q, sid, stage, executor, True)
             if pinned.get("preset") and owner is None:
                 q("""UPDATE script_queue SET state=CASE WHEN strategy='manual' THEN 'IDLE' ELSE 'QUEUED' END,
@@ -318,7 +340,8 @@ def advance(sid, cursor, *, owner=None):
 def reject_draft(q, story, number, issues):
     sid = story["id"]
     rounds = len(quality.view(q, sid, 0)["history"])
-    stage = "P10-" + number if rounds < 2 else "BLOCKED"
+    unresolved = any(i.get("unverified") for i in issues)
+    stage = "P10-" + number if rounds < 2 and not unresolved else "BLOCKED"
     report = dict(chapter=int(number), issues=issues, nonce=uuid4().hex)
     q("INSERT OR REPLACE INTO quality_reports VALUES(?,?,?,?)", sid, 0, json.dumps(report), time())
     q("INSERT OR REPLACE INTO quality_runs VALUES(?,?,?,0,?)", sid, 0, "NEEDS_REVIEW", rounds)

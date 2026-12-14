@@ -3,7 +3,7 @@
 import json
 from time import time
 from uuid import uuid4
-from . import catalog, validators as rules, similarity, storage
+from . import evidence, catalog, validators as rules, similarity, storage
 from .schemas import Finding, State, OUTPUT
 from .live_execution import instructions
 from ..db import transaction
@@ -58,6 +58,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
     text = "\n\n".join(c["text"] for c in story["chapters"])
     script = story["mode"] in ("LOCAL", "ACCOUNT", "HYBRID")
     preset = script and bool(getattr(executor, "config", {}).get("preset"))
+    contract = getattr(executor, "config", {}).get("writing_contract") or {}
     book = data["P03"]
     outline = data["P04"]
     if stage == "CHECK":
@@ -107,7 +108,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
             dict(
                 task=task,
                 version=source["version"],
-                sha256=similarity.digest(prompt),
+                sha256=getattr(executor, "prompt_hash", similarity.digest(prompt)),
                 **usage,
             )
         )
@@ -196,7 +197,7 @@ def evaluate(story, previous, stage, data, prompts, executor):
                 raise Fault("rewrite", "Không có lỗi cần sửa.", 409)
             revision = call(
                 chapter=dict(item, outline=plan.model_dump()) if script else item,
-                issues=local,
+                issues=[evidence.instruction(f, contract, len(outline.chapters)) for f in local] if contract else local,
                 bible=book.model_dump(),
                 previous_state=prior.model_dump(),
                 next_chapter_constraints=outline.chapters[i].model_dump()
@@ -226,9 +227,15 @@ def evaluate(story, previous, stage, data, prompts, executor):
             outline=outline.model_dump(),
             states=compact_states,
         )
+        if contract and not review.coverage.strip():
+            raise Fault("review", "Chưa xác định phạm vi kiểm duyệt.", 409)
         for f in review.issues:
             if not 0 <= f.chapter_id <= len(outline.chapters):
                 raise Fault("schema", "Vị trí lỗi không hợp lệ.", 502)
+            if contract and f.severity in rules.BLOCK:
+                source = story["chapters"][f.chapter_id-1]["text"] if f.chapter_id else text
+                if not evidence.anchored(f.evidence, source):
+                    report.setdefault("unverified", []).append(f.model_dump())
             issues.append(
                 issue(
                     f.chapter_id,
@@ -239,7 +246,10 @@ def evaluate(story, previous, stage, data, prompts, executor):
                     f.required_action,
                 )
             )
-        if not review.passed or not rules.passed(review.scores, review.issues):
+        if contract:
+            issues[:] = evidence.distinct(issues, contract)
+        if (not review.passed or not rules.passed(review.scores, review.issues)) and not (
+                contract and any(f.severity in rules.BLOCK for f in review.issues)):
             issues.append(
                 issue(
                     0,
@@ -333,7 +343,7 @@ def commit(q, story, stage, report):
                 json.dumps(report["states"][-1]),
                 sid,
             )
-        if not report["passed"] and rounds < 2:
+        if not report["passed"] and rounds < 2 and not report.get("unverified"):
             target = rewrite_target(report["issues"]) if story["mode"] != "LIVE" else next(
                 (f["chapter_id"] for f in report["issues"] if f["chapter_id"]), None
             )

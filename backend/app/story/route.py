@@ -1,5 +1,6 @@
 """Pin a provider for each story task. Never consult API key routes."""
 from contextvars import ContextVar
+from hashlib import sha256
 from functools import lru_cache
 
 from ..ai.contracts import Fault
@@ -49,6 +50,7 @@ class ScriptExecution:
         if self.config.get("writing_contract"):
             from .genre_rules import render_contract
             prompt += "\n" + render_contract(self.config["writing_contract"], task, args)
+        self.prompt_hash = sha256(prompt.encode()).hexdigest()
         if self.config.get("preset"):
             from ..ai.hybrid import run
             return run(self, task, prompt, contract, args)
@@ -89,6 +91,8 @@ class ManualExecution:
         from .live_execution import verify
         data = manual_review.get() if task == "P09" else self.cfg["manual_plan"][task]
         value = contract.model_validate(data, strict=True)
+        if task == "P09" and not value.coverage.strip():
+            raise Fault("review", "Cần mô tả phạm vi kiểm duyệt.", 422)
         if not verify(task, value, args):
             raise Fault("schema", "Dữ liệu nhập không khớp kế hoạch.", 409)
         return value, dict(provider="manual", model="import", request_id="manual",
