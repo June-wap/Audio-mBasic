@@ -79,7 +79,7 @@ def test_asf072_production_business_modes_manual_semi_auto():
     assert st_auto["runs"][0]["simulation"] is True
     assert st_auto["runs"][0]["status"] == "COMPLETED"
 
-    # 2. Manual mode: completes EXPORT and stops at NEEDS_QUALITY_CHECK (UNCHECKED, not approved, no audio)
+    # 2. Manual mode (distinct from semi!): pauses automatically after P04 (Outline) waiting for user Resume
     r_manual = client.post(
         "/api/v1/story-batches",
         headers={**headers, "Idempotency-Key": "asf072-manual-1"},
@@ -88,12 +88,23 @@ def test_asf072_production_business_modes_manual_semi_auto():
     assert r_manual.status_code == 202
     sid_manual = r_manual.json()["story_ids"][0]
     _drain_worker()
-    st_manual = client.get(f"/api/v1/stories/{sid_manual}/audio").json()
-    assert st_manual["production_status"] == "NEEDS_QUALITY_CHECK"
-    assert st_manual["approved_script_id"] is None
-    assert st_manual["runs"] == []
+    st_manual_paused = client.get(f"/api/v1/stories/{sid_manual}/audio").json()
+    dt_manual_paused = client.get(f"/api/v1/stories/{sid_manual}").json()
+    assert st_manual_paused["production_status"] == "PAUSED"
+    assert dt_manual_paused["version"] == 0
+    assert st_manual_paused["approved_script_id"] is None
 
-    # 3. Semi mode: completes EXPORT and stops before approval gate
+    # User explicitly resumes manual job -> finishes EXPORT and stops at NEEDS_QUALITY_CHECK
+    res_resume = client.post(f"/api/v1/jobs/{dt_manual_paused['job_id']}/resume", headers=headers)
+    assert res_resume.status_code == 200
+    _drain_worker()
+    st_manual_done = client.get(f"/api/v1/stories/{sid_manual}/audio").json()
+    assert st_manual_done["production_status"] == "NEEDS_QUALITY_CHECK"
+    assert st_manual_done["approved_script_id"] is None
+    assert st_manual_done["runs"] == []
+
+    # 3. Semi mode (distinct from manual!): runs continuously through P01..EXPORT without pausing at P04,
+    #    then stops at human quality/approval gate (no auto-approve, no auto-audio)
     r_semi = client.post(
         "/api/v1/story-batches",
         headers={**headers, "Idempotency-Key": "asf072-semi-1"},
@@ -103,8 +114,11 @@ def test_asf072_production_business_modes_manual_semi_auto():
     sid_semi = r_semi.json()["story_ids"][0]
     _drain_worker()
     st_semi = client.get(f"/api/v1/stories/{sid_semi}/audio").json()
+    dt_semi = client.get(f"/api/v1/stories/{sid_semi}").json()
     assert st_semi["production_status"] == "NEEDS_QUALITY_CHECK"
+    assert dt_semi["version"] == 1
     assert st_semi["approved_script_id"] is None
+    assert st_semi["runs"] == []
 
     # 4. Auto mode MUST NOT bypass Quality Gate when duplicate/similarity blocks approval
     r_auto_dup = client.post(

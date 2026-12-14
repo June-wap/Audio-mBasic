@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { apiRequest } from "../services/apiClient";
 import {
   BookOpen,
   CheckCircle2,
@@ -49,6 +50,47 @@ export function DashboardPage({
   onOpenMockBatch: () => void;
   onSelectJob: (jobId: string) => void;
 }) {
+  const [diag, setDiag] = useState<{
+    database?: { status: string; journal_mode: string };
+    ffmpeg?: { available: boolean; ffprobe_available: boolean };
+    scheduler?: { running: boolean };
+  } | null>(null);
+  const [nextSchedule, setNextSchedule] = useState<{
+    activeCount: number;
+    nextRunAt: number | null;
+    nextName: string | null;
+  }>({ activeCount: 0, nextRunAt: null, nextName: null });
+
+  useEffect(() => {
+    if (!backendReady) return;
+    let cancelled = false;
+    Promise.all([
+      apiRequest<{
+        database?: { status: string; journal_mode: string };
+        ffmpeg?: { available: boolean; ffprobe_available: boolean };
+        scheduler?: { running: boolean };
+      }>("/system/diagnostics").catch(() => null),
+      apiRequest<{
+        schedules: { name: string; status: string; next_run_at: number | null }[];
+      }>("/automation/schedules").catch(() => ({ schedules: [] })),
+    ]).then(([d, s]) => {
+      if (cancelled) return;
+      if (d) setDiag(d);
+      const active = (s?.schedules || []).filter((x) => x.status === "ACTIVE");
+      const sorted = active
+        .filter((x) => x.next_run_at)
+        .sort((a, b) => (a.next_run_at || 0) - (b.next_run_at || 0));
+      setNextSchedule({
+        activeCount: active.length,
+        nextRunAt: sorted[0]?.next_run_at || null,
+        nextName: sorted[0]?.name || null,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [backendReady]);
+
   const startOfToday = useMemo(() => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
@@ -235,19 +277,23 @@ export function DashboardPage({
         <div className="asf-card asf-card-pad">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-[var(--text-muted)]">
-              TÌNH TRẠNG WORKER
+              TÌNH TRẠNG WORKER &amp; HỆ THỐNG
             </span>
             <Activity className="w-4 h-4 text-[var(--accent)]" />
           </div>
-          <div className="flex items-center gap-2 mt-1">
+          <div className="flex items-center gap-2 flex-wrap mt-1">
             <StatusBadge
               status={backendReady ? "COMPLETED" : "WAITING_RETRY"}
-              label={backendReady ? "API sẵn sàng" : "Mất kết nối"}
+              label={backendReady ? "API & Worker sẵn sàng" : "Mất kết nối"}
             />
+            {diag?.ffmpeg?.available && (
+              <StatusBadge status="COMPLETED" label="FFmpeg/FFprobe OK" />
+            )}
           </div>
           <p className="text-xs text-[var(--text-muted)] mt-2 mb-0">
-            Heartbeat chi tiết của Worker chưa có endpoint riêng (FE-GAP-002). Trạng thái hàng đợi
-            vẫn cập nhật realtime theo từng job.
+            SQLite: <strong>{diag?.database?.status?.toUpperCase() || "—"}</strong> (
+            {diag?.database?.journal_mode?.toUpperCase() || "WAL"}) · Scheduler runtime:{" "}
+            <strong>{diag?.scheduler?.running ? "Đang chạy" : "Tĩnh"}</strong>.
           </p>
         </div>
 
@@ -258,16 +304,20 @@ export function DashboardPage({
             </span>
             <CalendarClock className="w-4 h-4 text-[var(--accent)]" />
           </div>
-          <div className="text-sm font-semibold">Chưa khả dụng (BLOCKED_BY_API)</div>
+          <div className="text-sm font-semibold">
+            {nextSchedule.nextRunAt
+              ? `${nextSchedule.nextName} · ${formatDateTime(nextSchedule.nextRunAt)}`
+              : `${nextSchedule.activeCount} lịch đang hoạt động`}
+          </div>
           <p className="text-xs text-[var(--text-muted)] mt-1 mb-0">
-            Router lập lịch tự động (Agent D) chưa được mount vào Backend V1.1 (FE-GAP-001).
+            Kết nối trực tiếp <code>/api/v1/automation/schedules</code> (Asia/Ho_Chi_Minh).
           </p>
           <button
             type="button"
             className="btn btn-outline btn-sm mt-3"
             onClick={() => onNavigate("scheduler")}
           >
-            Xem trạng thái Lịch tự động
+            Quản lý Lịch tự động
           </button>
         </div>
       </div>

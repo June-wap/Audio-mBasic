@@ -34,25 +34,19 @@ export function SystemLogsPage({
   async function loadRecentJobEvents() {
     setLoading(true);
     try {
-      const recentJobs = jobs.slice(0, 10);
-      const chunks = await Promise.all(
-        recentJobs.map(async (j) => {
-          try {
-            const rows = await apiRequest<JobEvent[]>(`/jobs/${j.id}/history`);
-            return rows.map((r) => ({ ...r, job_id: j.id }));
-          } catch {
-            return [];
-          }
-        }),
+      const res = await apiRequest<{ logs: JobEvent[]; sanitized: boolean }>(
+        "/system/logs?limit=100",
       );
-      setJobEvents(chunks.flat());
+      setJobEvents(Array.isArray(res.logs) ? res.logs : []);
+    } catch {
+      setJobEvents([]);
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    if (jobs.length) void loadRecentJobEvents();
+    void loadRecentJobEvents();
   }, [jobs.length]);
 
   const logs = useMemo<UnifiedLogRow[]>(() => {
@@ -231,7 +225,7 @@ export function SystemLogsPage({
       <div className="text-xs text-[var(--text-muted)] mt-3 flex items-center gap-1.5">
         <ScrollText className="w-3.5 h-3.5" />
         <span>
-          Hiển thị tối đa 100 sự kiện gần nhất từ dữ liệu thực tế Backend (FE-GAP-008).
+          Nguồn dữ liệu trực tiếp từ <code>/api/v1/system/logs</code> (đã sanitize ở Backend).
         </span>
       </div>
     </div>

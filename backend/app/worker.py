@@ -16,20 +16,34 @@ WORKER = uuid4().hex
 
 
 def _post_export_mode_hook(task):
-    """ASF-072: Enforce business mode behavior after EXPORT completes.
-    - manual: stop after EXPORT (user triggers QC, approval, audio explicitly).
-    - semi: stop at human approval gate (default backwards-compatible behavior).
-    - auto (MOCK-only): run Quality Gate (<=2 rewrites), require full 11-point gate()
-      before setting approved_script_id, then enqueue MOCK audio only (never LIVE).
+    """ASF-072 / ASF-081: Enforce distinct business mode behaviors during pipeline execution.
+    - manual: pauses automatically after P04 (Story Bible & Outline) so the user explicitly
+              reviews and resumes chapter writing; after EXPORT stops at NEEDS_QUALITY_CHECK.
+    - semi: runs continuously through P01..P08..EXPORT and stops at human quality/approval gate
+            (no auto-approve, no auto-audio; preserves exact Phase 3/4 usage & state contracts).
+    - auto (MOCK-only): runs P01..EXPORT -> Quality Gate (<=2 rewrites, full 11-point gate())
+            -> Approval -> MOCK audio only (never bypasses Quality Gate, never calls LIVE).
     """
-    if task.get("stage") != "EXPORT":
-        return
     try:
         cfg = json.loads(task.get("config_snapshot") or "{}")
     except ValueError:
         return
-    if cfg.get("engine") != "story_mock" or cfg.get("mode") != "auto":
+    if cfg.get("engine") != "story_mock":
         return
+    mode = cfg.get("mode", "semi")
+    stage = task.get("stage")
+
+    # Manual mode: pause after P04 (Outline) so user actively drives the next production phase
+    if mode == "manual" and stage == "P04":
+        try:
+            queue.control(task["job_id"], "pause")
+        except Exception:
+            pass
+        return
+
+    if stage != "EXPORT" or mode != "auto":
+        return
+
     sid = task.get("story_id")
     if not sid:
         return
@@ -38,6 +52,8 @@ def _post_export_mode_hook(task):
     if not srow or not srow["script_version"]:
         return
     version = int(srow["script_version"])
+
+    # Auto mode (MOCK-only):
     # 1. Run Quality Engine with bounded rewrite policy (never lowers threshold)
     quality.run(sid, version, True)
     with transaction() as q:
