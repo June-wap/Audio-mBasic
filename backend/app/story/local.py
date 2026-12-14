@@ -19,7 +19,7 @@ from .similarity import digest
 
 
 def provider():
-    return LocalOpenAIProvider(gpu_coordinator=get_gpu_coordinator(), timeout=300)
+    return LocalOpenAIProvider(gpu_coordinator=get_gpu_coordinator(), timeout=300, num_ctx=12288)
 
 
 def create(key, genre="Tự động", **settings):
