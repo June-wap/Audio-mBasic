@@ -133,7 +133,9 @@ class LocalExecution:
                     outputs += reply.outputs
                     if task in ("P06", "P10"):
                         wc = len(value.text.split())
-                        schema_hint = f"Lần trước trường text có {wc} từ (yêu cầu 850–1150 từ tiếng Việt, kết thúc bằng dấu câu). Hãy viết đầy đủ chi tiết, lời thoại và cảnh để đạt đúng độ dài."
+                        if task == "P06" and wc < 800 and re.search(r'[.!?…][”’"]?\s*$', value.text):
+                            prefix = value.text.strip()
+                        schema_hint = f"Lần trước trường text mới có {wc} từ (yêu cầu 850–1150 từ tiếng Việt, kết thúc bằng dấu câu). Hãy viết tiếp/bổ sung đầy đủ chi tiết, lời thoại và cảnh để đạt đủ 850–1150 từ."
                     else:
                         schema_hint = "Lần trước sai ràng buộc trạng thái (kiểm tra ID nhân vật, world_rules giống hệt, timeline/revealed đúng quy tắc)."
                     continue
