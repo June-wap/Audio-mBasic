@@ -125,3 +125,6 @@ Mở README.md để chạy bản đã cài. API và worker của phiên test đ
 Đã xác minh luồng mô phỏng bằng Edge và pytest. Một cảnh báo TestClient còn tồn tại. Nếu thay đổi giao diện, build lại trước khi chạy test. Đã kiểm tra phục hồi DB thử vào thư mục mới.
 
 Đọc AI_GATEWAY.md và LIVE_SMOKE.md nếu Project Owner quyết định thử LIVE riêng. Không nhập khóa vào chat hoặc CI. Phase 2 đã đạt 51 bài offline.
+
+### V12-011 · Agent D · 14/12/2026
+Đã đối chiếu SHA-256 của 7 tệp PoC trong agent-d-v12. Bản thô ở .runtime/V12-011-D (ngoài Git). Bản lưu script .py.txt chỉ dùng để đối chiếu, chưa có kiểm tra Cloud. JSON trong docs/benchmarks/local_llm chỉ giữ số liệu và mã tác vụ. Pytest Local LLM trước sửa đạt 5/5 MOCK. Agent C cần đối chiếu local_llm.py với d8b28d6 trước tích hợp. Không thay đổi thư mục chung.

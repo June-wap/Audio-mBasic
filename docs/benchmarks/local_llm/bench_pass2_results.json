@@ -1,0 +1,148 @@
+{
+  "timestamp": "2026-12-14 09:00:48",
+  "models": {
+    "gemma3:4b": {
+      "model": "gemma3:4b",
+      "json_schemas": [
+        {
+          "task": "P01",
+          "passed": true,
+          "error": null,
+          "elapsed_s": 29.685,
+          "inputs": 46,
+          "outputs": 1008,
+          "complete": true,
+          "eff_tok_s": 33.96
+        },
+        {
+          "task": "P03",
+          "passed": true,
+          "error": null,
+          "elapsed_s": 22.496,
+          "inputs": 61,
+          "outputs": 966,
+          "complete": true,
+          "eff_tok_s": 42.94
+        },
+        {
+          "task": "P06",
+          "passed": true,
+          "error": null,
+          "elapsed_s": 15.109,
+          "inputs": 68,
+          "outputs": 722,
+          "complete": true,
+          "eff_tok_s": 47.79
+        },
+        {
+          "task": "P07",
+          "passed": true,
+          "error": null,
+          "elapsed_s": 16.002,
+          "inputs": 57,
+          "outputs": 569,
+          "complete": true,
+          "eff_tok_s": 35.56
+        }
+      ],
+      "story_consistency": {
+        "ok": true,
+        "steps": {
+          "P03": {
+            "ok": true,
+            "elapsed_s": 21.251,
+            "inputs": 151,
+            "outputs": 879,
+            "complete": true,
+            "eff_tok_s": 41.36
+          },
+          "P06_ch1": {
+            "ok": true,
+            "elapsed_s": 24.358,
+            "inputs": 749,
+            "outputs": 1182,
+            "complete": true,
+            "eff_tok_s": 48.53,
+            "word_count": 435
+          },
+          "P07": {
+            "ok": true,
+            "elapsed_s": 26.048,
+            "inputs": 662,
+            "outputs": 1252,
+            "complete": true,
+            "eff_tok_s": 48.07
+          },
+          "P06_ch2": {
+            "ok": true,
+            "elapsed_s": 13.873,
+            "inputs": 514,
+            "outputs": 666,
+            "complete": true,
+            "eff_tok_s": 48.01,
+            "word_count": 371
+          }
+        },
+        "consistency_checks": {
+          "minh_an_present": true,
+          "ong_toan_present": true,
+          "sony_recorder_kept": true,
+          "fear_of_heights_kept": true,
+          "iron_box_kept": true,
+          "left_leg_limp_kept": true,
+          "no_phone_signal_respected": true
+        }
+      }
+    },
+    "qwen2.5:7b-instruct-q4_K_M": {
+      "model": "qwen2.5:7b-instruct-q4_K_M",
+      "json_schemas": [
+        {
+          "task": "P01",
+          "passed": false
+        },
+        {
+          "task": "P03",
+          "passed": false
+        },
+        {
+          "task": "P06",
+          "passed": false
+        },
+        {
+          "task": "P07",
+          "passed": true,
+          "error": null,
+          "elapsed_s": 34.171,
+          "inputs": 77,
+          "outputs": 770,
+          "complete": true,
+          "eff_tok_s": 22.53
+        }
+      ],
+      "story_consistency": {
+        "ok": false,
+        "steps": {
+          "P03": {
+            "ok": true,
+            "elapsed_s": 32.144,
+            "inputs": 173,
+            "outputs": 735,
+            "complete": true,
+            "eff_tok_s": 22.87
+          },
+          "P06_ch1": {
+            "ok": true,
+            "elapsed_s": 28.738,
+            "inputs": 608,
+            "outputs": 647,
+            "complete": true,
+            "eff_tok_s": 22.51,
+            "word_count": 21
+          }
+        }
+      }
+    }
+  },
+  "source_sha256": "d41b7300a0110d040d524c72e50facd514f6f99640d1f439c73e20a551cd8a29"
+}

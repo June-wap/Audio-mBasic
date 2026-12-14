@@ -33,3 +33,6 @@ Thêm backend/app/ai, nối API và launcher, cập nhật pyproject.toml, uv.lo
 Phase 0 tạo Git, .gitignore, AGENTS.md và docs gồm nguồn, quyết định, báo cáo máy, kế hoạch, tiến độ, kiểm thử và bàn giao. Không sửa tài liệu gốc.
 
 Phase 1 thêm backend/app (API, DB, mock, queue, worker), backend/migrations, alembic.ini, pyproject.toml và uv.lock. Thêm frontend React/TypeScript, Tailwind, cấu hình build và package-lock.json. Thêm tests, manage.py, INSTALL/START/STOP/BACKUP.bat, .env.example, README và cập nhật docs. Đã chạy build, 14 test đạt. Xem TEST_REPORT.md.
+
+### V12-011 · Agent D · 14/12/2026
+Đã đối chiếu SHA-256 của 7 tệp PoC trong agent-d-v12. Bản thô ở .runtime/V12-011-D (ngoài Git). Bản lưu script .py.txt chỉ dùng để đối chiếu, chưa có kiểm tra Cloud. JSON trong docs/benchmarks/local_llm chỉ giữ số liệu và mã tác vụ. Pytest Local LLM trước sửa đạt 5/5 MOCK. Agent C cần đối chiếu local_llm.py với d8b28d6 trước tích hợp. Không thay đổi thư mục chung.
