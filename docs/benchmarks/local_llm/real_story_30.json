@@ -3,10 +3,7 @@
   "server": "http://127.0.0.1:11434",
   "model": "gemma3:4b",
   "live_generation_started": false,
-  "checked_at": "2026-12-14T04:10:04.483722+00:00",
+  "checked_at": "2026-12-14T04:28:41.897832+00:00",
   "target_minutes": 30,
-  "cloud_disabled": false,
-  "loaded_count": 0,
-  "verified_digest": "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
-  "reason": "local_cloud"
+  "reason": "unverified_server"
 }
