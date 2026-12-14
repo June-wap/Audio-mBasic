@@ -30,17 +30,30 @@ def _prefix(partial, ordinal):
 
 
 def _snap_evidence(evidence: str, chapter_text: str) -> str:
-    """Snap near-verbatim 4B quotes to their exact substring in chapter_text when >=5 consecutive words match."""
+    """Snap near-verbatim 4B quotes to their exact substring in chapter_text when >=3 consecutive words match."""
     if not evidence or evidence in chapter_text:
         return evidence
     words = evidence.split()
-    for size in (min(len(words), 8), 6, 5, 4):
+    for size in (min(len(words), 8), 6, 5, 4, 3):
         if len(words) < size:
             continue
         for start in range(len(words) - size + 1):
             phrase = " ".join(words[start : start + size])
             if phrase in chapter_text:
                 return phrase
+    # Match ignoring quote/ellipsis/punctuation differences and return the exact slice from chapter_text
+    ch_tokens = [(m.group(0), m.start(), m.end()) for m in re.finditer(r"[^\s.,;:!?\"'“”‘’…()\-—]+", chapter_text)]
+    ev_words = [w for w in re.findall(r"[^\s.,;:!?\"'“”‘’…()\-—]+", evidence)]
+    ch_lower = [t[0].lower() for t in ch_tokens]
+    ev_lower = [w.lower() for w in ev_words]
+    for size in (min(len(ev_lower), 6), 5, 4, 3):
+        if len(ev_lower) < size:
+            continue
+        for start in range(len(ev_lower) - size + 1):
+            sub = ev_lower[start : start + size]
+            for i in range(len(ch_lower) - size + 1):
+                if ch_lower[i : i + size] == sub:
+                    return chapter_text[ch_tokens[i][1] : ch_tokens[i + size - 1][2]]
     return evidence
 
 
