@@ -1,7 +1,5 @@
-# V1.2 SCOPE-002 · Audit 63d78e2
-- DONE_VERIFIED · SHA 077ff7cb tương đương 22915f2, 9859535 tương đương c8f86f8 theo tree. 285/285 chỉ cho bản cũ. 63d78e2 bổ sung duyệt Owner, đã push. P01–P13, lease và billing đã kiểm thử offline.
-- DONE_REPORTED · A báo 32/32 và PoC LIVE trong worktree chưa commit. Chưa có branch bàn giao A.
-- PARTIAL · Account, gói xuất, UI, lịch chạy và hàng đợi riêng script.
-- BLOCKED · Cloud trên máy chủ mặc định. Chưa nghiệm thu 30 phút. Quota ACCOUNT chưa được duyệt.
-- NOT_STARTED · Gate 45/60 phút, batch thực và Owner acceptance.
-- OUT_OF_SCOPE · Mọi phương tiện nghe nhìn và nhà cung cấp liên quan. Baseline V1.1 giữ nguyên 18e57d4.
+# V1.2 SCOPE-002 · Audit sau Wave 2 (HEAD tích hợp `76a976e`, QA `6f69af4`)
+- DONE_VERIFIED_OFFLINE · Tích hợp 5 Subagent (`d75aada`, `e5a28e8`, `8e914b2`, `f1dc518`, `6f69af4`). Full regression single-pass **351/351 PASSED** (`893.43s`), `npm run build` **PASSED** (`2.04s`), Playwright `test_script_only.py` **PASSED**. Đóng offline `V12-033`, `V12-034`, `V12-035`, `V12-E01` (gói xuất B14), `V12-E02` (`script_queue`, `009_script_queue`, `script_api.py`, `script.tsx`).
+- BLOCKED_NEEDS_OWNER_ACTION · Ollama tại `127.0.0.1:11434` hiện offline (`unverified_server`), cần Owner bật với `OLLAMA_NO_CLOUD=1` để xác minh `cloud.disabled=true` trước khi chạy truyện thật 30 phút (`--run-one`). Tài khoản ChatGPT OAuth đang khóa `LIVE_INFERENCE_ENABLED = False`, cần Owner đăng nhập và duyệt hạn mức trong gói nếu muốn chạy LIVE Account. Chưa push `codex/integration-v12-script-only` lên GitHub để chạy Windows CI.
+- NOT_STARTED · Gate 2 (truyện thật 30/45/60 phút + Owner đọc duyệt), Gate 3 (batch thật 5/10/20 + đo năng suất), Gate 4 (clean Windows `INSTALL.bat`, Windows CI trên SHA cuối, Owner acceptance).
+- OUT_OF_SCOPE · Mọi phương tiện nghe nhìn (TTS, Piper, F5-TTS, Audio, Subtitle, Video, ElevenLabs, Vbee). Baseline V1.1 giữ nguyên `18e57d4`.

@@ -1,3 +1,14 @@
+## 14/12/2026 · Wave 2 Integration & Independent QA (`76a976e` / `6f69af4`)
+
+- Đã điều phối và tích hợp 5 Subagent (`A: d75aada`, `B: e5a28e8`, `C: 8e914b2`, `D: f1dc518`, `E: 6f69af4`) trên `codex/integration-v12-script-only`.
+- Đóng offline `V12-E01` (gói xuất B14 đầy đủ trong `script_export.py` + `local.py`) và `V12-E02` (`script_queue.py`, `009_script_queue.py`, `route.py`, `script_api.py`, `script.tsx`).
+- **Single-pass full regression:** **351 passed, 0 failed, 0 skipped** (`893.43s`, `1` `StarletteDeprecationWarning`).
+- **Frontend build (`npm --prefix frontend run build`):** **PASSED** (`2.04s`, 0 errors).
+- **Gate 1 (Integration):** `VERIFIED_OFFLINE` (chờ Owner duyệt push để chạy Windows CI).
+- **Gate 2 (Real Story):** `BLOCKED_NEEDS_OWNER_ACTION` (Ollama `127.0.0.1:11434` đang offline, cần Owner bật với `OLLAMA_NO_CLOUD=1`).
+
+---
+
 ## 14/12/2026 · Final CI & Owner Approval Gate
 
 - Đã kiểm tra SHA 077ff7cb330f5553d29105b7316cb1840474d616 với log 285 PASS. Bản 98595355eb20583efa4aae69578fb39beda70b84 chỉ sửa V1_2_INTEGRATION_STATUS.md và docs/{CHANGELOG,HANDOFF,PROJECT_STATUS,TEST_REPORT}.md.
