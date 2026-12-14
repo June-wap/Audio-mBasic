@@ -79,6 +79,7 @@ class LocalExecution:
                 ord_prop["enum"] = [args[0].chapter_outline.ordinal]
         prompt += instructions(task, self.duration)
         prefix = ""
+        prior_text = ""
         schema_hint = ""
         inputs = outputs = 0
         for retry, limit in enumerate((4096, 8192)):
@@ -124,6 +125,10 @@ class LocalExecution:
             if prefix and not value.text.startswith(prefix):
                 self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))
                 raise Fault("incomplete", "Chương viết tiếp không khớp phần đầu.", 502)
+            if prior_text and len(value.text.split()) < 800 and not value.text.startswith(prior_text):
+                combined = prior_text + "\n\n" + value.text.strip()
+                if len(combined.split()) <= 1200:
+                    value = value.model_copy(update={"text": combined})
             try:
                 check_quality(task, value, args, self.duration)
             except Fault as exc:
@@ -134,8 +139,11 @@ class LocalExecution:
                     if task in ("P06", "P10"):
                         wc = len(value.text.split())
                         if task == "P06" and wc < 800 and re.search(r'[.!?…][”’"]?\s*$', value.text):
-                            prefix = value.text.strip()
-                        schema_hint = f"Lần trước trường text mới có {wc} từ (yêu cầu 850–1150 từ tiếng Việt, kết thúc bằng dấu câu). Hãy viết tiếp/bổ sung đầy đủ chi tiết, lời thoại và cảnh để đạt đủ 850–1150 từ."
+                            prior_text = value.text.strip()
+                            need = max(450, 950 - wc)
+                            schema_hint = f"Phần mở đầu đã có {wc} từ. Hãy viết TIẾP phần còn lại của chương (thêm khoảng {need} từ, nhiều lời thoại và chi tiết hành động, kết thúc bằng dấu câu, KHÔNG lặp lại phần đầu)."
+                        else:
+                            schema_hint = f"Lần trước trường text mới có {wc} từ (yêu cầu 850–1150 từ tiếng Việt, kết thúc bằng dấu câu). Hãy viết đầy đủ chi tiết, lời thoại và cảnh để đạt đủ 850–1150 từ."
                     else:
                         schema_hint = "Lần trước sai ràng buộc trạng thái (kiểm tra ID nhân vật, world_rules giống hệt, timeline/revealed đúng quy tắc)."
                     continue
