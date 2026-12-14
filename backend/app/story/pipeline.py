@@ -176,7 +176,7 @@ def execute(task, records, executor: Execution | None = None):
             args = (chapter, plan, book)
             if gated:
                 from .gates import mechanical_findings
-                violations = list(mechanical_findings(chapter.text, data["P04"], book, i))
+                violations = list(mechanical_findings(chapter.text, data["P04"], book, i, state))
                 if violations:
                     result = OUTPUT["P08"](issues=violations, passed=False,
                                            reason="Kiểm tra cơ học trước khi gọi reviewer.")
@@ -217,9 +217,9 @@ def execute(task, records, executor: Execution | None = None):
         text = render(source["template"], inputs)
         if gated and name == "P06":
             from .gates import draft_constraints
-            constraints = draft_constraints(data["P04"], int(num), plan.target_units)
+            constraints = draft_constraints(data["P04"], int(num))
             text += ("\nforbidden_future_events: chưa cho các sự kiện sau xảy ra ở chương này. "
-                     "Có thể nhắc luật hoặc dự báo. Phân bổ khoảng bốn nhịp để hoàn thành đủ chương "
+                     "Có thể nhắc luật hoặc dự báo. Chia nhịp theo các sự kiện của chương để đạt độ dài "
                      "mà không mượn sự kiện chương sau.\n" + json.dumps(constraints, ensure_ascii=False))
         if executor.mode == "LIVE":
             from .live_execution import instructions

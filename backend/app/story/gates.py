@@ -71,50 +71,44 @@ def preflight(data, duration, *, partial=False, quality_ext_inputs=None):
             raise Fault("preflight", f"Chưa thể viết chương. Kiểm tra Q2 ({first.rule_id}): {first.actual_behavior or first.root_cause}", 409)
 
 
-BELL = r"(?:hồi(?: chuông)?|chuông)\s+(?:thứ\s+)?"
-BELL_ORDINALS = {"một": 1, "nhất": 1, "hai": 2, "ba": 3}
+def draft_constraints(outline, ordinal):
+    return dict(forbidden_future_events=[
+        {"chapter": plan.ordinal, "events": [*plan.events, plan.transition]}
+        for plan in outline.chapters[ordinal:ordinal + 2]
+    ])
 
 
-def draft_constraints(outline, ordinal, target):
-    upcoming = outline.chapters[ordinal:ordinal+2]
-    forbidden_future_events = [
-        {"chapter": plan.ordinal, "events": plan.events + [plan.transition]} for plan in upcoming
-    ]
-    return dict(forbidden_future_events=forbidden_future_events,
-                beats=[f"Nhịp {n + 1}: khoảng {target // 4} đơn vị"
-                       for n in range(4)])
+def mechanical_findings(text, outline, book, ordinal, prior=None):
+    """Compare unquoted, declarative sentences to uniquely scheduled plan events."""
+    def event_sentences(value):
+        return [sentence.strip() for sentence in re.split(r"(?<=[.!?])\s+|\n+", value)
+                if sentence.strip()]
 
+    def assertion(sentence):
+        if (not sentence.endswith(".") or any(char in sentence for char in '"“”«»')
+                or re.match(r"^(nếu|giả sử|ước gì|có lẽ|có thể|dự kiến|khi)\b", sentence, re.I)):
+            return ""
+        normalized = canonical(sentence)
+        return normalized if len(normalized.split()) >= 5 else ""
 
-def mechanical_findings(text, outline, book, ordinal):
-    """Only block explicit assertions with a matching, unambiguous plan constraint."""
-    due = {}
+    scheduled = {}
     for plan in outline.chapters:
         for event in [*plan.events, plan.transition]:
-            match = re.match(BELL + r"(một|nhất|hai|ba)\s+(?:đã\s+)?(?:khóa|vang|kêu)", event, re.I)
-            if match:
-                due.setdefault(BELL_ORDINALS[match[1].lower()], set()).add(plan.ordinal)
-    for match in re.finditer(
-        r"(?:^|[.!?]\s+|\n)\s*(" + BELL
-        + r"(một|nhất|hai|ba)\s+(?:đã|vừa)\s+(?:đến|kêu|vang|tắt|xong|bắt đầu|khóa)\b)",
-        text, re.I,
-    ):
-        tail = re.split(r"[.!?\n]", text[match.end():], maxsplit=1)
-        sentence = text[match.end():match.end()+len(tail[0])+1]
-        if sentence.endswith("?"):
-            continue
-        scheduled = due.get(BELL_ORDINALS[match[2].lower()], set())
-        if len(scheduled) == 1 and ordinal < next(iter(scheduled)):
-            yield dict(type="timeline", severity="high", evidence=match[1],
-                       required_action=f"U06 Giữ hồi chuông này ở chương {next(iter(scheduled))}.")
-    # Avoid guessing from capitalized words alone. Require an explicit new-person introduction.
-    known = {canonical(person.name) for person in book.fixed.characters}
-    for match in re.finditer(
-        r"\b(?:người (?:đàn ông|phụ nữ|trực)|nhân viên|bảo vệ) tên "
-        r"([A-ZÀ-Ỹ][a-zà-ỹ]+(?: [A-ZÀ-Ỹ][a-zà-ỹ]+){1,3})", text,
-    ):
-        if canonical(match[1]) not in known:
-            yield dict(type="character", severity="high", evidence=match[0],
-                       required_action="C01 Giữ nhân vật có tên trong Bible.")
+            for sentence in event_sentences(event):
+                key = assertion(sentence)
+                if key:
+                    scheduled.setdefault(key, set()).add(plan.ordinal)
+    known = (*book.initial_state.known_facts, *(prior.known_facts if prior else ()),
+             *(prior.timeline if prior else ()))
+    established = {assertion(sentence) for fact in known for sentence in event_sentences(fact)}
+    narration = re.sub(r'“[^”]*(?:”|$)|«[^»]*(?:»|$)|"[^"]*(?:"|$)', "\n", text)
+    narration = re.sub(r"(?m)^\s*[-–—][^\n]*", "", narration)
+    for sentence in event_sentences(narration):
+        key = assertion(sentence)
+        chapters = scheduled.get(key, set())
+        if key not in established and len(chapters) == 1 and ordinal < min(chapters):
+            yield dict(type="timeline", severity="high", evidence=sentence,
+                       required_action=f"U06 Sự kiện này có lịch tại P04 chương {min(chapters)}.")
 
 
 def chapter(data, number, check, contract=None):

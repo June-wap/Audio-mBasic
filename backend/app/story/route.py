@@ -55,6 +55,10 @@ class ScriptExecution:
             prompt += "\nplanned_reveals (kế hoạch toàn truyện): " + json.dumps(
                 args[2].planned_reveals, ensure_ascii=False
             )
+            if getattr(self, "patch_recheck", None):
+                prompt += ("\nRà lại điều cần sửa và các chi tiết cần giữ. "
+                           "Nếu lỗi mục tiêu còn tồn tại, nêu lại bằng chứng và mốc.\n"
+                           + json.dumps(self.patch_recheck, ensure_ascii=False))
         self.prompt_hash = sha256(prompt.encode()).hexdigest()
         if self.config.get("preset"):
             from ..ai.hybrid import run

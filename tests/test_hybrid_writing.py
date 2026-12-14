@@ -82,21 +82,22 @@ def test_near_copy_does_not_block_a_targeted_edit():
     words[50] = "MOCK-repaired"
     assert not rewrite_echo(original, " ".join(words), issues)
 
-def test_local_retest_chronology_and_named_person():
-    from pathlib import Path
+def test_mechanical_chronology_reuses_planned_assertions_without_story_names():
     from backend.app.story import gates
-    from backend.app.story.production import ManualPlan
 
-    plan = ManualPlan.model_validate_json(Path("docs/benchmarks/hybrid_manual_30m_plan.json").read_bytes())
-    assert [i["type"] for i in gates.mechanical_findings(
-        "Hồi chuông thứ hai vừa vang. Mai thấy một nhân viên tên Lý Hùng.",
-        plan.P04, plan.P03, 1)] == ["timeline", "character"]
+    late = "Đội thợ tháo cánh cổng thành."
+    outline = NS(chapters=[NS(ordinal=1, events=["Đội thợ đến quảng trường."], transition=""),
+                           NS(ordinal=2, events=[late], transition="")])
+    book = NS(initial_state=NS(known_facts=[]))
+    assert [i["type"] for i in gates.mechanical_findings(late, outline, book, 1)] == ["timeline"]
+    assert not list(gates.mechanical_findings(late, outline, book, 2))
+    assert not list(gates.mechanical_findings("“Tôi chỉ kể lại. " + late + "”", outline, book, 1))
+    assert not list(gates.mechanical_findings("— " + late, outline, book, 1))
     assert not list(gates.mechanical_findings(
-        "“Hồi hai sắp đến,” Mai nói. Hồi chuông thứ hai vừa vang.",
-        plan.P04, plan.P03, 2))
+        "Nếu đội thợ tháo cánh cổng thành.", outline, book, 1))
     assert not list(gates.mechanical_findings(
-        "Nếu hồi hai đã vang, Mai sẽ biết. “Hồi hai đã kêu chưa?”",
-        plan.P04, plan.P03, 1))
+        late, outline, book, 1, prior=NS(known_facts=[], timeline=[late])))
+    assert "beats" not in gates.draft_constraints(outline, 1)
 
 
 def test_local_span_patch_preserves_other_paragraphs():
