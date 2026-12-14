@@ -1,3 +1,7 @@
+## 14/12/2026 · Hybrid LIVE readiness
+
+Đã kiểm tra mốc local và origin 58c3535, Windows CI 49300228142 đạt. Wave readiness chuẩn bị một truyện 30 phút và kiểm tra hồ sơ trước khi duyệt. GPT LIVE vẫn khóa. Gemini chưa cấu hình trong worktree tích hợp. BLOCKED_NEEDS_OWNER_ACTION. Tra cứu HYBRID_LIVE_READINESS.md.
+
 ## 14/12/2026 · V1.2 Hybrid và Antigravity
 
 Mốc V1.2 SCRIPT ONLY f84a90e sau merge 99e8afd tại 04d1254. Đã tích hợp preset, quota, Smart Fallback, hợp đồng quy tắc và giao diện. Owner cho phép push riêng nhánh tích hợp và chạy Windows CI sau khi local đạt. Chưa duyệt Hybrid LIVE, batch, merge main hoặc phát hành. Trạng thái BLOCKED_NEEDS_OWNER_ACTION cho benchmark. Không nâng phần trăm từ số test. V1.1 giữ nguyên phạm vi đã chốt.

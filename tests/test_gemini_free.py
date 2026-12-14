@@ -52,7 +52,7 @@ def setup(tmp_path):
     provider = GeminiFreeProvider(vault=FakeVault(), ref="test-ref", verification=ver,
                                   quota=quota, transport=httpx.MockTransport(handler))
     execution = GeminiFreeExecution(provider=provider, story_id="story", model=MODEL,
-                                    duration=30, request_cap=1)
+                                    duration=30, request_cap=2)
     return execution, calls, response
 
 
@@ -72,6 +72,7 @@ def test_fail_closed_before_discovery(setup, changes):
 
 def test_mock_free_and_cap(setup):
     ex, calls, _ = setup
+    ex.request_cap = 1
     assert ex.provider.models() == [MODEL]
     value, meta = ex.run("P05", "MOCK", Hooks)
     assert len(value.hooks) == 3 and meta["mode"] == "MOCK" and meta["simulation"]
@@ -151,3 +152,11 @@ def test_daily_exhaustion(setup):
     assert err.value.code == "quota" and err.value.delay >= 3600
     assert ex.provider.quota.snapshot()["cooldown_until"] > time.time()
     assert calls == ["GET", "POST"]
+
+
+def test_discovery_and_drafting_share_story_cap(setup):
+    ex, calls, _ = setup
+    ex.request_cap = 1
+    with pytest.raises(Fault) as err:
+        ex.run("P05", "MOCK", Hooks)
+    assert err.value.code == "request_cap" and calls == ["GET"]

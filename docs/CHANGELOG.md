@@ -1,3 +1,7 @@
+## 14/12/2026 · Hybrid LIVE readiness
+
+Thêm thông tin duyệt một truyện trên giao diện. Checkpoint lưu mức trần request được duyệt. Request discovery và lượt thử lại tính vào cap. Bổ sung gói kế hoạch 7 chương, kiểm tra chín finding nghiêm trọng và hướng dẫn đo benchmark.
+
 ## 14/12/2026 · V1.2 Hybrid và Antigravity
 
 Wave 3B đọc lại 47 finding và 122 lần thử, gồm 121 lần có token. Wave 3C–3D bổ sung Gemini Free, Windows Vault, quota bền vững, GPT thủ công, fallback, hàng đợi bản nháp, kiểm tra kế hoạch trước P06 và giao diện. Tích hợp 173 quy tắc nền cùng 71 mở rộng, chỉ dẫn ghim theo truyện, chẩn đoán P09, QA độc lập và kiểm thử không phát sinh phí. Mốc mã f84a90e. Chưa mở Wave 3E.

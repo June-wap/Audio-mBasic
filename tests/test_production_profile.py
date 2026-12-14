@@ -103,6 +103,10 @@ def test_manual_plan_and_mock_gemini(client):
     remote.simulation = True
     payload = dict(mode="HYBRID", genre="Trọng sinh", genres=["Trọng sinh"],
                    preset="GPT_MANUAL_GEMINI_FREE", manual_plan=plan)
+    assert client.post("scripts", json=payload).status_code == 409
+    expiry = profile.read()["expires_at"]
+    assert client.post("scripts", json=dict(payload, approved_profile_expiry=expiry - 1)).status_code == 409
+    payload["approved_profile_expiry"] = expiry
     result = client.post("scripts", json=payload)
     assert result.is_success, result.text
     state = result.json()

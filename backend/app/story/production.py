@@ -51,6 +51,7 @@ class Start(Selection):
     preset: Literal["GPT_GEMINI_FREE", "GPT_MANUAL_GEMINI_FREE", "GEMINI_FREE_ONLY"] | None = None
     production_mode: Literal["SMART_HYBRID", "QUALITY_FIRST", "CONTINUOUS_PRODUCTION"] = "SMART_HYBRID"
     manual_plan: ManualPlan | None = None
+    approved_profile_expiry: float | None = None
 
     def settings(self):
         if not self.preset:
@@ -70,8 +71,11 @@ class Start(Selection):
         with free_profile.lock:
             p = free_profile.read()
             free_profile.provider(p)
+            if self.approved_profile_expiry != p["expires_at"]:
+                raise Fault("approval", "Cần duyệt riêng hồ sơ Gemini hiện tại cho truyện này.", 409)
         return dict(hybrid=dict(preset=self.preset, production_mode=self.production_mode,
                                 profile_id=p["id"], gemini_model=p["model"],
+                                gemini_request_cap=p["request_cap"],
                                 manual_plan=plan, writing_contract=contract))
 
 

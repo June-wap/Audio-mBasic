@@ -1,3 +1,7 @@
+## 14/12/2026 · Hybrid LIVE readiness
+
+Dùng HYBRID_LIVE_READINESS.md cùng docs/benchmarks/HYBRID_MANUAL_30M_PLAN.md. Nhập gói P01–P05 cục bộ, kiểm tra đúng project/model Free Tier và xác nhận riêng cho một truyện. Giữ V12-038 BLOCKED_AT_QC. Chi tiết bằng chứng trong GOM_VONG_SINH_EVIDENCE_RECHECK.md. V12-039 đã đạt trên mốc 58c3535. V12-040 BLOCKED_ACCOUNT_AUTHORIZATION.
+
 ## 14/12/2026 · V1.2 Hybrid và Antigravity
 
 Dùng nhánh codex/integration-v12-script-only. Xem CODEX_ANTIGRAVITY_COORDINATION.md, STORY_WRITING_CONTRACT.md, GENRE_RULE_BENCHMARK_REPORT.md và TEST_REPORT.md. Mã f84a90e bao gồm merge 04d1254. Không lấy lại các commit Antigravity đã tích hợp. Quyền push và CI chỉ cho nhánh tích hợp khi kiểm tra đạt. Chưa có quyền Hybrid LIVE. Không yêu cầu khóa qua chat, không ghi khóa trong Git hoặc báo cáo. Chờ Owner duyệt mẫu rồi mới thử thật.

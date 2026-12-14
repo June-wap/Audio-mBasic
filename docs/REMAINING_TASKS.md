@@ -1,3 +1,7 @@
+## 14/12/2026 · Hybrid LIVE readiness
+
+Owner xác nhận project, model, billing, hạn mức và quyền chia sẻ trước khi duyệt riêng benchmark. P09 cần người xem và nhập review. P13 cần Owner duyệt bản đủ điều kiện. Chờ kết quả LIVE và nghiệm thu RC.
+
 ## 14/12/2026 · V1.2 Hybrid và Antigravity
 
 V12-038 vẫn BLOCKED_AT_QC. V12-039 cần CI đúng SHA mới. V12-040 BLOCKED_ACCOUNT_AUTHORIZATION. Chờ xác minh project và model Free Tier hợp lệ, xác nhận dữ liệu, hạn mức, Owner duyệt riêng mẫu 30 phút và nghiệm thu. Đối chiếu phục hồi ledger trên máy sạch, quyền cấp lại cho checkpoint khi thay khóa và kiểm thử cài mới trước RC. Không bắt đầu batch.

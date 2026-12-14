@@ -6,6 +6,7 @@ type Run = (action: () => Promise<void>) => Promise<void>;
 type Helpers = {api: Api; run: Run; busy: boolean};
 export type Gemini = {
   status: string; model?: string; project?: string; evidence?: string; expires_at?: number; request_cap?: number;
+  billing?: string; limits?: {rpm:number; tpm:number; rpd:number};
   quota: {actual: string; remaining_rpm?: number; remaining_tpm?: number; remaining_rpd?: number; cooldown_until?: number; day_retry_at?: number};
 };
 export type Catalog = {genres: string[]; tropes: string[]; rules: Rule[]};
@@ -28,7 +29,7 @@ export function GeminiStatus({info}: {info?: Gemini}) {
     <strong>Gemini Free · {info?.status ?? "UNKNOWN"}</strong>
     {info?.project && <p>{info.project} · {info.model} · {info.evidence} · Xác nhận đến {time(info.expires_at)}</p>}
     <p>Quota thực tế {q?.actual ?? "UNKNOWN"} · Còn lại ước tính {q?.remaining_rpm ?? "—"} RPM / {q?.remaining_tpm ?? "—"} TPM / {q?.remaining_rpd ?? "—"} RPD</p>
-    {info?.request_cap && <p>Giới hạn {info.request_cap} lượt sinh nội dung cho truyện · Chờ đến {time(Math.max(q?.cooldown_until || 0, q?.remaining_rpd === 0 ? q.day_retry_at || 0 : 0))}</p>}
+    {info?.request_cap && <p>Giới hạn {info.request_cap} request Gemini, gồm kiểm tra model và lần thử lại · Chờ đến {time(Math.max(q?.cooldown_until || 0, q?.remaining_rpd === 0 ? q.day_retry_at || 0 : 0))}</p>}
   </div>;
 }
 

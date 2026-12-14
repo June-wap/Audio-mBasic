@@ -99,7 +99,7 @@ class GeminiQuota:
                 raise Fault("context", "Dự trù vượt TPM đã đặt.", 409)
             if cap is not None:
                 used = db.execute("""SELECT COUNT(*) FROM gemini_free_usage
-                    WHERE project=? AND story=? AND stage!='models'""",
+                    WHERE project=? AND story=?""",
                                   (self.project, story)).fetchone()[0]
                 if used >= cap:
                     raise Fault("request_cap", "Hết lượt đã duyệt cho truyện.", 409)
@@ -235,18 +235,18 @@ class GeminiFreeProvider:
             raise Fault("invalid_key", "Khóa không hợp lệ.", 403)
         return _CheckedGemini(self, key, story, cap, stage, hold)
 
-    def models(self):
+    def models(self, *, story='', cap=None):
         model = self.verification.model
         self.check(model)
         self._discovered = None
-        if model in discover(self._remote("", None, "models", 0)):
+        if model in discover(self._remote(story, cap, "models", 0)):
             self._discovered = self.verification
             return [model]
         return []
 
     def generate(self, name, request, *, story="", cap=None):
         self.check(name)
-        if self._discovered != self.verification and not self.models():
+        if self._discovered != self.verification and not self.models(story=story, cap=cap):
             raise Fault("model_unavailable", "Model không được cấp cho project.", 409)
         hold = len(request.prompt.encode()) + len(json.dumps(request.output_schema)) + request.max_tokens
         remote = self._remote(story, cap, request.task, hold)

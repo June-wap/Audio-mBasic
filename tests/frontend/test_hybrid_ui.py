@@ -27,7 +27,7 @@ def test_hybrid_ui_mock():
                 assert req.headers["x-csrf"] == "mock"
                 saved.append(req.post_data_json)
             return route.fulfill(json=dict(status="FREE_TIER_VERIFIED" if saved else "NOT_CONFIGURED",
-                                           quota={"actual":"UNKNOWN"}))
+                                           expires_at=1700000000 if saved else None, quota={"actual":"UNKNOWN"}))
         if endpoint == "system/contract":
             assert req.post_data_json["disabled"] == ["A02"]
             return route.fulfill(json=dict(versions={"MOCK":"1"}))
@@ -70,7 +70,7 @@ def test_hybrid_ui_mock():
         page.get_by_label("A02",exact=False).uncheck()
         page.get_by_text("Kiểm tra tổ hợp và xem hợp đồng").click()
         expect(page.get_by_text("Hợp đồng ·",exact=False)).to_be_visible()
-        page.get_by_text("Tạo truyện dùng quota đã duyệt").click()
+        page.get_by_text("Duyệt quota và tạo một truyện").click()
         expect(page.locator("article")).to_contain_text("WAITING_QUOTA")
         assert created[0]["preset"] == "GEMINI_FREE_ONLY"
         assert "api_key" not in created[0]

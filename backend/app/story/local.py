@@ -54,7 +54,7 @@ def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="ma
                   account_model=account_model)
     if hybrid:
         writing_contract = hybrid.get("writing_contract")
-        for k in ("preset", "production_mode", "profile_id", "gemini_model", "manual_plan"):
+        for k in ("preset", "production_mode", "profile_id", "gemini_model", "gemini_request_cap", "manual_plan"):
             config[k] = hybrid.get(k)
     if writing_contract:
         config["writing_contract"] = writing_contract

@@ -133,7 +133,9 @@ def status():
             if quota["cooldown_until"] or not quota["remaining_rpd"]:
                 state = "WAITING_QUOTA"
             return dict(status=state, model=p["model"], project=p["project"], evidence=p["evidence"],
-                        expires_at=p["expires_at"], request_cap=p["request_cap"], quota=quota)
+                        expires_at=p["expires_at"], request_cap=p["request_cap"], quota=quota,
+                        limits={k: p[k] for k in ("rpm", "tpm", "rpd")},
+                        billing="OWNER_ATTESTED_DISABLED")
         except Fault as exc:
             return dict(status=exc.code.upper(), quota={"actual":"UNKNOWN"})
 
@@ -143,5 +145,8 @@ def executor(sid, cfg):
         p = read()
         if p["id"] != cfg["profile_id"] or p["model"] != cfg["gemini_model"]:
             raise Fault("free_tier_unverified", "Ủy quyền không khớp checkpoint.", 409)
+        if not cfg.get("gemini_request_cap"):
+            raise Fault("approval", "Checkpoint chưa có mức trần được duyệt. Cần tạo lượt mới.", 409)
         return GeminiFreeExecution(provider=provider(p), model=p["model"], story_id=sid,
-                                   duration=cfg["duration"], request_cap=p["request_cap"])
+                                   duration=cfg["duration"],
+                                   request_cap=min(p["request_cap"], cfg["gemini_request_cap"]))

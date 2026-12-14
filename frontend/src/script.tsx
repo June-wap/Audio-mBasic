@@ -284,7 +284,7 @@ function Studio() {
           strategy,
           mode: local ? "LOCAL" : "HYBRID",
           ...(choices.genres.length || !local ? choices : {}),
-          ...(!local && {preset,production_mode:production,manual_plan:preset==="GPT_MANUAL_GEMINI_FREE"?parseJson(plan):null}),
+          ...(!local && {preset,production_mode:production,approved_profile_expiry:gemini?.expires_at,manual_plan:preset==="GPT_MANUAL_GEMINI_FREE"?parseJson(plan):null}),
         },
         key: crypto.randomUUID(),
       });
@@ -722,6 +722,15 @@ function Studio() {
             {catalog ? <Rules key={duration} {...{catalog,api,run,busy,choices,duration}} onChange={setChoices}/> : <p>Chưa tải được quy tắc. Hãy làm mới.</p>}
             {preset!=="LOCAL" && <>
               <GeminiStatus info={gemini}/>
+              <div className="hy-info" aria-label="Điều kiện duyệt benchmark">
+                <p>{preset === "GPT_MANUAL_GEMINI_FREE" ? "SEMI_AUTO · ChatGPT thủ công cho P01–P05 và P09" : preset} · {production}. Một truyện 30 phút.</p>
+                <p>Billing {gemini?.billing === "OWNER_ATTESTED_DISABLED" ? "do Owner xác nhận đã tắt" : "chưa xác minh"}.
+                  Hạn mức cấu hình {gemini?.limits ? `${gemini.limits.rpm} RPM / ${gemini.limits.tpm} TPM / ${gemini.limits.rpd} RPD` : "UNKNOWN"}.
+                  Tổng token dự kiến UNKNOWN.</p>
+                <p>Google có thể dùng nội dung Free Tier để cải thiện sản phẩm. Dừng nếu hết số lượt, xác minh hết hạn hoặc quyền và model không còn hợp lệ.</p>
+                <p>{production === "QUALITY_FIRST" ? "Chờ quota nếu hết hạn mức." : "Chỉ dùng Gemma Local ở P06–P08 sau lỗi quota."}
+                  {" "}Tối đa hai vòng sửa. ZIP dưới data/workspace/&lt;story_id&gt; chỉ sau QC ≥85, hết High/Critical và Owner duyệt bản xuất.</p>
+              </div>
               {!choices.genres.length && <p>Chọn ít nhất một thể loại để chốt hợp đồng sáng tác.</p>}
               {duration!==30 && <p>Chỉ mở thử nghiệm 30 phút.</p>}
               {preset==="GPT_GEMINI_FREE" && !account.live_enabled && <p className="banner banner-warn">BLOCKED_ACCOUNT_AUTHORIZATION · Chưa xác minh quyền GPT. Có thể nhập hồ sơ ChatGPT thủ công.</p>}
@@ -729,9 +738,9 @@ function Studio() {
               {!canUseGemini && <button className="btn-secondary" onClick={()=>setTab("config")}>Xác minh Gemini</button>}
             </>}
             <div className="row-actions">
-              {preset!=="LOCAL" && <button disabled={busy || !catalog || !canUseGemini || !choices.genres.length || duration!==30 ||
+              {preset!=="LOCAL" && <button disabled={busy || !catalog || !canUseGemini || !gemini?.expires_at || !choices.genres.length || duration!==30 ||
                 (preset==="GPT_GEMINI_FREE" && !account.live_enabled) || (preset==="GPT_MANUAL_GEMINI_FREE" && !plan)}
-                onClick={()=>handleCreateSingle(false)}>Tạo truyện dùng quota đã duyệt</button>}
+                onClick={()=>handleCreateSingle(false)}>Duyệt quota và tạo một truyện</button>}
               <button className={preset==="LOCAL"?"":"btn-secondary"} disabled={busy || (!choices.genres.length && (choices.tropes.length>0 || choices.disabled.length>0)) || !genres.length || (preset==="GPT_MANUAL_GEMINI_FREE" && !!plan)}
                 onClick={()=>handleCreateSingle(true)}><Plus size={16}/> Tạo bản nháp kịch bản · Local Offline</button>
             </div>
