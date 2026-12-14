@@ -17,7 +17,7 @@ import httpx
 import pytest
 
 from backend.app.ai.contracts import Fault, Request
-from backend.app.ai.local_llm import LocalOpenAIProvider, validate_loopback_url
+from backend.app.ai.local_llm import LOCAL_DIGESTS, LocalOpenAIProvider, validate_loopback_url
 from backend.app.ai.oauth_openai import (
     ChatGPTOAuthProvider,
     OPENAI_SIWC_SCOPE,
@@ -178,8 +178,11 @@ def test_v12_poc2a_local_llm_loopback_json_schema_and_unload():
     unloaded = []
 
     def handler(req: httpx.Request) -> httpx.Response:
-        if req.url.path == "/v1/models":
-            return httpx.Response(200, json={"data": [{"id": "qwen2.5:7b-instruct-q4_K_M"}]})
+        if req.url.path == "/api/status":
+            return httpx.Response(200, json={"cloud": {"disabled": True}})
+        if req.url.path == "/api/tags":
+            name = "qwen2.5:7b-instruct-q4_K_M"
+            return httpx.Response(200, json={"models": [{"name": name, "digest": LOCAL_DIGESTS[name]}]})
         if req.url.path == "/v1/chat/completions":
             payload = json.loads(req.content)
             assert payload["response_format"]["type"] == "json_schema"

@@ -14,9 +14,21 @@ import httpx
 import pytest
 
 from backend.app.ai.contracts import Fault, Request
-from backend.app.ai.local_llm import LocalOpenAIProvider, validate_loopback_url
+from backend.app.ai.local_llm import LOCAL_DIGESTS, LocalOpenAIProvider, validate_loopback_url
 from backend.app.core.gpu_coordinator import GPUBusyError, GPUCoordinator
 from backend.app.story.schemas import OUTPUT as STORY_OUTPUT_SCHEMAS
+
+
+def verified_transport(handler):
+    def wrapped(req):
+        if req.url.path == "/api/status":
+            return httpx.Response(200, json={"cloud": {"disabled": True}})
+        if req.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [
+                {"name": name, "digest": digest} for name, digest in LOCAL_DIGESTS.items()
+            ]})
+        return handler(req)
+    return httpx.MockTransport(wrapped)
 
 
 def test_loopback_enforcement_rejects_non_local_endpoints():
@@ -41,7 +53,7 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
     def timeout_handler(_req: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("timed out")
 
-    prov = LocalOpenAIProvider(transport=httpx.MockTransport(timeout_handler), timeout=2.0)
+    prov = LocalOpenAIProvider(transport=verified_transport(timeout_handler), timeout=2.0)
     with pytest.raises(Fault) as exc:
         prov.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P01", prompt="Hi", max_tokens=64))
     assert exc.value.code == "timeout"
@@ -62,11 +74,11 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
 
     # 3. Model unavailable (404)
     def missing_handler(_req: httpx.Request) -> httpx.Response:
-        return httpx.Response(404, json={"error": {"message": "model 'qwen2.5:99b' not found"}})
+        return httpx.Response(404, json={"error": {"message": "model 'gemma3:4b' not found"}})
 
-    prov_missing = LocalOpenAIProvider(transport=httpx.MockTransport(missing_handler))
+    prov_missing = LocalOpenAIProvider(transport=verified_transport(missing_handler))
     with pytest.raises(Fault) as exc:
-        prov_missing.generate("qwen2.5:99b", Request(task="P01", prompt="Hi", max_tokens=64))
+        prov_missing.generate("gemma3:4b", Request(task="P01", prompt="Hi", max_tokens=64))
     assert exc.value.code == "model_unavailable"
     assert exc.value.status == 404
 
@@ -77,9 +89,9 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
             json={"error": "model requires more system memory (9.4 GiB) than is available (3.1 GiB)"},
         )
 
-    prov_oom = LocalOpenAIProvider(transport=httpx.MockTransport(oom_handler))
+    prov_oom = LocalOpenAIProvider(transport=verified_transport(oom_handler))
     with pytest.raises(Fault) as exc:
-        prov_oom.generate("qwen2.5:14b-instruct-q4_K_M", Request(task="P06", prompt="Hi", max_tokens=64))
+        prov_oom.generate("gemma3:4b", Request(task="P06", prompt="Hi", max_tokens=64))
     assert exc.value.code == "local_oom"
     assert exc.value.status == 507
 
@@ -87,7 +99,7 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
     def busy_handler(_req: httpx.Request) -> httpx.Response:
         return httpx.Response(503, json={"error": "server busy loading model"})
 
-    prov_busy = LocalOpenAIProvider(transport=httpx.MockTransport(busy_handler))
+    prov_busy = LocalOpenAIProvider(transport=verified_transport(busy_handler))
     with pytest.raises(Fault) as exc:
         prov_busy.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P06", prompt="Hi", max_tokens=64))
     assert exc.value.code == "local_busy"
@@ -98,7 +110,7 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
     def bad_json_handler(_req: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"not-json")
 
-    prov_bad = LocalOpenAIProvider(transport=httpx.MockTransport(bad_json_handler))
+    prov_bad = LocalOpenAIProvider(transport=verified_transport(bad_json_handler))
     with pytest.raises(Fault) as exc:
         prov_bad.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P01", prompt="Hi", max_tokens=64))
     assert exc.value.code == "invalid_response"
@@ -144,7 +156,7 @@ def test_json_schema_forwarding_and_unload_verify_and_recover():
             )
         return httpx.Response(404)
 
-    prov = LocalOpenAIProvider(transport=httpx.MockTransport(handler), num_ctx=4096)
+    prov = LocalOpenAIProvider(transport=verified_transport(handler), num_ctx=4096)
     schema = STORY_OUTPUT_SCHEMAS["P06"].model_json_schema()
     reply = prov.generate(
         "qwen2.5:7b-instruct-q4_K_M",
@@ -187,7 +199,7 @@ def test_gpu_coordinator_lease_and_automatic_unload_handoff():
         return httpx.Response(404)
 
     prov = LocalOpenAIProvider(
-        transport=httpx.MockTransport(handler),
+        transport=verified_transport(handler),
         gpu_coordinator=coord,
     )
 
@@ -227,10 +239,43 @@ def test_local_mode_blocks_ollama_cloud_models():
             )
         return httpx.Response(404)
 
-    prov = LocalOpenAIProvider(transport=httpx.MockTransport(handler))
-    assert prov.models() == ["gemma3:4b"]
+    prov = LocalOpenAIProvider(transport=verified_transport(handler))
+    assert prov.models() == list(LOCAL_DIGESTS)
     with pytest.raises(Fault) as exc:
         prov.generate("glm-5.3-flash:cloud", Request(task="P01", prompt="Hi", max_tokens=32))
     assert exc.value.code == "local_endpoint"
     assert exc.value.status == 400
 
+@pytest.mark.parametrize("disabled", [False, None, 1, "true"])
+def test_cloud_proof_required_before_prompt_or_unload(disabled):
+    def handler(req):
+        assert req.url.path == "/api/status"
+        return httpx.Response(200, json={"cloud": {"disabled": disabled}})
+
+    provider = LocalOpenAIProvider(transport=httpx.MockTransport(handler))
+    with pytest.raises(Fault, match="Cloud"):
+        provider.generate("gemma3:4b", Request(task="P01", prompt="MOCK"))
+    with pytest.raises(Fault, match="Cloud"):
+        provider.unload_model("gemma3:4b")
+
+
+def test_digest_remote_metadata_and_recheck():
+    tag = {"name": "gemma3:4b", "digest": LOCAL_DIGESTS["gemma3:4b"]}
+
+    def handler(req):
+        assert req.method == "GET"
+        if req.url.path == "/api/status":
+            return httpx.Response(200, json={"cloud": {"disabled": True}})
+        return httpx.Response(200, json={"models": [tag]})
+
+    provider = LocalOpenAIProvider(transport=httpx.MockTransport(handler))
+    assert provider.models() == ["gemma3:4b"]
+    tag["remote_host"] = "remote"
+    assert not provider.models()
+    del tag["remote_host"]
+    tag["digest"] = "0" * 64
+    for name in ("gemma3:4b", "alias", "gemma3:4b-cloud"):
+        with pytest.raises(Fault):
+            provider.generate(name, Request(task="P01", prompt="MOCK"))
+    with pytest.raises(Fault):
+        LocalOpenAIProvider(base_url="http://127.0.0.1:1234/v1")

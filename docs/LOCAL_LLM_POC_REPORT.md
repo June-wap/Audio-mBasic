@@ -144,3 +144,8 @@ Kiểm thử thực tế trên `RTX 4050 6 GB` bằng `LocalOpenAIProvider(..., 
 1. **Chọn `gemma3:4b` làm model mặc định PoC cho RTX 4050 6 GB** (thay vì `qwen2.5:7b-instruct-q4_K_M`).
 2. **Thử nghiệm thêm model trung gian (nếu được phê duyệt sau):** Ví dụ `qwen3:4b` (tắt thinking) hoặc `gemma3:4b` bản Q6_K/Q8_0 (nếu vừa ≤ 4.0 GiB WDDM) để cải thiện độ chặt ngôn từ và khắc phục lỗi hụt câu cuối.
 3. **Chưa tuyên bố đạt 20 truyện/ngày** cho đến khi tích hợp hoàn chỉnh và chạy benchmark toàn tuyến 1 truyện 30 phút + 5 truyện liên tiếp (Local LLM + Quality Gate + Local Piper/F5-TTS + FFmpeg).
+## 9. Cập nhật 14/12/2026 · V12-011 và P1
+
+Chọn gemma3:4b mặc định cho RTX 4050 6 GB. Qwen 2.5 7B là tùy chọn. Không tải model. Theo [Ollama FAQ](https://docs.ollama.com/faq), đặt OLLAMA_NO_CLOUD=1 cho tiến trình serve hoặc disable_ollama_cloud=true trong ~/.ollama/server.json rồi khởi động lại. Lọc hậu tố trong PoC cũ không đủ. Cổng mặc định khi đo báo Cloud chưa tắt, provider từ chối gửi prompt. Chỉ dùng cùng máy chủ loopback, kiểm tra /api/status và digest đã ghim từ hai bản cài được duyệt trong /api/tags mỗi lần sinh hoặc unload. Máy chủ thiếu bằng chứng bị chặn, kể cả llama.cpp chưa có cơ chế xác minh tương ứng.
+
+Ollama 0.40.22 chạy riêng với Cloud tắt bằng env và HTTP(S) proxy trỏ cổng đóng. Hai lượt Gemma hoàn tất và xác nhận unload. Lượt 1 mất 7,38 s (23/5 token), không khớp câu mong đợi. Lượt 2 đổi chỉ dẫn lặp nguyên văn, 7,23 s (29/3), khớp Xin chào. Chưa cách ly mạng ở cấp hệ điều hành. Máy chủ mặc định không bị sửa. Dữ liệu PoC rút gọn ở benchmarks/local_llm, bản gốc lưu riêng ngoài Git.
