@@ -358,7 +358,8 @@ def test_v12_010_migration_007_upgrade_and_schema_integrity(tmp_path: Path, monk
             assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
             rev = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
-            assert rev == "008"
+            assert rev == "009"
+            assert conn.execute("SELECT COUNT(*) FROM script_queue").fetchone()[0] == 0
             assert {"elapsed_ms", "retry_index"} <= {r[1] for r in conn.execute("PRAGMA table_info(usage)")}
 
             prov_cols = {r[1] for r in conn.execute("PRAGMA table_info(providers)").fetchall()}
@@ -416,6 +417,6 @@ def test_v12_010_shared_api_and_agent_isolation_uniqueness():
         r_diag = client.get("/api/v1/system/diagnostics")
         assert r_diag.status_code == 200
         diag = r_diag.json()
-        assert diag["database"]["schema_revision"] == "008"
+        assert diag["database"]["schema_revision"] == "009"
         assert "gpu_lease" in diag
         assert diag["v12_contract_version"] == "1.2.0"

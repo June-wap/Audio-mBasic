@@ -76,7 +76,7 @@ def save(q, task, output, aid):
 def get_story(q, sid):
     row = q(
         """SELECT s.*,j.status,j.stage,j.progress,j.id job_id,j.config_snapshot,j.error FROM stories s
-             JOIN jobs j ON j.story_id=s.id WHERE s.id=? AND json_extract(j.config_snapshot,'$.engine') IN ('story_mock','story_live','story_local')""",
+             JOIN jobs j ON j.story_id=s.id WHERE s.id=? AND json_extract(j.config_snapshot,'$.engine') IN ('story_mock','story_live','story_local','story_account','story_hybrid')""",
         sid,
     ).first()
     if not row:
@@ -107,9 +107,7 @@ def get_story(q, sid):
         ],
         cost=cost(q, sid),
         simulation=json.loads(row["config_snapshot"])["engine"] == "story_mock",
-        mode="MOCK"
-        if json.loads(row["config_snapshot"])["engine"] == "story_mock"
-        else "LOCAL" if json.loads(row["config_snapshot"])["engine"] == "story_local" else "LIVE",
+        mode=json.loads(row["config_snapshot"])["engine"].removeprefix("story_").upper(),
     )
 
 
@@ -241,7 +239,7 @@ def save_step(q, task, output, parents):
     save(q, task, output, aid)
     stages = pipeline.stages(json.loads(task["config_snapshot"])["duration"])
     done = index + 1 == len(stages)
-    local = output["mode"] == "LOCAL"
+    local = output["mode"] in ("LOCAL", "ACCOUNT", "HYBRID")
     draft = done and local
     q(
         "UPDATE jobs SET status=?,stage=?,progress=?,updated_at=? WHERE id=?",

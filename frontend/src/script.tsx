@@ -445,7 +445,7 @@ function Studio() {
           <Feather size={24} />
           <div>
             <strong>AI Story Factory · V1.2 SCRIPT ONLY</strong>
-            <span className="subtitle">Xưởng kịch bản chữ thuần túy · Không Audio/Video</span>
+            <span className="subtitle">Xưởng kịch bản chữ thuần túy · Chế độ văn bản</span>
           </div>
         </div>
 

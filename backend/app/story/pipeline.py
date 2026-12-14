@@ -38,8 +38,13 @@ def accounting(q, sid):
 
 def manifest(story, version, script, prompts, usage):
     mode = "LIVE" if any(u["provider"] != "mock" for u in usage) else "MOCK"
-    if usage and all(u["provider"] == "local_llm" for u in usage):
+    sources = {u["provider"] for u in usage}
+    if sources == {"local_llm"}:
         mode = "LOCAL"
+    elif sources == {"openai_account"}:
+        mode = "ACCOUNT"
+    elif sources == {"openai_account", "local_llm"}:
+        mode = "HYBRID"
     return Manifest(
         simulation=mode == "MOCK",
         mode=mode,

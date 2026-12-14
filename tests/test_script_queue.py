@@ -15,7 +15,14 @@ def _clean_queue():
         q("DELETE FROM script_queue")
 
 
+def _seed_stories(*sids: str):
+    with transaction(True) as q:
+        for sid in sids:
+            q("INSERT OR IGNORE INTO stories(id, title, genre_json) VALUES(?, ?, '{}')", sid, sid)
+
+
 def test_enqueue_and_deduplication():
+    _seed_stories("story-1")
     first = script_queue.enqueue("story-1", strategy="semi", run_at=100.0, now=100.0)
     assert first["story_id"] == "story-1"
     assert first["state"] == "QUEUED"
@@ -29,6 +36,7 @@ def test_enqueue_and_deduplication():
 
 
 def test_enqueue_batch_staggered():
+    _seed_stories("b-1", "b-2", "b-3", "b-4", "b-5")
     items = script_queue.enqueue_batch(
         ["b-1", "b-2", "b-3", "b-4", "b-5"],
         strategy="auto",
@@ -40,6 +48,7 @@ def test_enqueue_batch_staggered():
 
 
 def test_claim_heartbeat_check_owner_and_release():
+    _seed_stories("story-own")
     now = time()
     script_queue.enqueue("story-own", strategy="auto", run_at=now - 5.0, now=now - 5.0)
     # Before claim: manual owner=None is allowed, worker owner is rejected
@@ -74,6 +83,7 @@ def test_claim_heartbeat_check_owner_and_release():
 
 
 def test_crash_recovery_via_claim_and_recover_stale():
+    _seed_stories("story-crash-1", "story-crash-2")
     script_queue.enqueue("story-crash-1", strategy="semi", run_at=1.0, now=1.0)
     c1 = script_queue.claim("worker-dead", now=10.0, lease_ttl=5.0)
     assert c1["owner"] == "worker-dead"
@@ -97,6 +107,7 @@ def test_crash_recovery_via_claim_and_recover_stale():
 
 
 def test_pause_resume_cancel_retry_controls():
+    _seed_stories("story-ctrl")
     script_queue.enqueue("story-ctrl", strategy="manual", run_at=1.0, now=1.0)
 
     paused = script_queue.control("story-ctrl", "pause", now=2.0)

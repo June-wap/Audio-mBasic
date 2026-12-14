@@ -1,13 +1,17 @@
 """Production entrypoint for V1.2. Deliberately mounts only script operations."""
 import secrets
+from time import time
+from typing import Literal, Optional
 from fastapi import FastAPI, Request, Response, Header
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
+from . import script_queue
 from .ai.contracts import Input, Fault
+from .ai.local_llm import DEFAULT_LOCAL_MODEL
 from .core.gpu_coordinator import GPUBusyError, GPUUnloadError, GPUFencingError
-from .db import ROOT, transaction
-from .story import local, catalog
+from .db import DATA, ROOT, transaction
+from .story import local, catalog, route
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 prefix = "/api/v1"
@@ -56,36 +60,176 @@ async def guard(request: Request, call_next):
     return response
 
 
+def _safe_account_status():
+    try:
+        info = route.account_manager().get_status()
+        status_val = info.get("status", "DISCONNECTED")
+        account_id = info.get("account_id")
+        email = info.get("email")
+        quota_reset_at = info.get("quota_reset_at")
+    except Exception:
+        status_val, account_id, email, quota_reset_at = "DISCONNECTED", None, None, None
+    return dict(
+        provider="openai_account",
+        auth_mode="oauth_pkce",
+        status=status_val,
+        account_id=account_id,
+        email=email,
+        quota_reset_at=quota_reset_at,
+        local_only=True,
+        model=DEFAULT_LOCAL_MODEL,
+        live_enabled=route.account_ready(),
+    )
+
+
 @app.get(prefix + "/session")
 def bootstrap(response: Response):
     response.set_cookie("asf", session, httponly=True, samesite="strict")
-    return dict(csrf=csrf, genres=list(catalog.RULES), mode="LOCAL", simulation=False)
+    return dict(
+        csrf=csrf,
+        genres=list(catalog.RULES),
+        mode="LOCAL",
+        simulation=False,
+        local_only=True,
+        model=DEFAULT_LOCAL_MODEL,
+        account=_safe_account_status(),
+        disk=script_queue.disk_usage(DATA),
+    )
 
 
 class Create(Input):
     genre: str = Field(max_length=80)
+    duration: Literal[30, 45, 60] = 30
+    strategy: Literal["manual", "semi", "auto"] = "manual"
+    mode: Literal["LOCAL", "ACCOUNT", "HYBRID"] = "LOCAL"
+    account_tasks: list[str] = Field(default_factory=list)
+    account_cap: int = 0
+    account_model: str = ""
+
+
+class BatchCreate(Input):
+    quantity: Literal[5, 10, 20] = 5
+    duration: Literal[30, 45, 60] = 30
+    genre: str = Field(default="Tự động", max_length=80)
+    strategy: Literal["manual", "semi", "auto"] = "semi"
+    mode: Literal["LOCAL", "ACCOUNT", "HYBRID"] = "LOCAL"
+    stagger_seconds: float = Field(default=5.0, ge=0.0, le=3600.0)
 
 
 class Next(Input):
     cursor: str = Field(min_length=64, max_length=64)
 
 
+class PatchScript(Input):
+    title: Optional[str] = Field(default=None, min_length=1, max_length=200)
+
+
+class ModeConfig(Input):
+    mode: Literal["LOCAL", "ACCOUNT", "HYBRID"] = "LOCAL"
+    local_only: bool = True
+    model: str = Field(default=DEFAULT_LOCAL_MODEL, max_length=120)
+    strategy: Literal["manual", "semi", "auto"] = "manual"
+    hybrid_routes: list[str] = Field(default_factory=list)
+    allow_paid_fallback: bool = False
+
+
 @app.post(prefix + "/scripts")
 def create(data: Create, idempotency_key: str = Header(min_length=1, max_length=128)):
-    return local.create(idempotency_key, data.genre)
+    return local.create(
+        idempotency_key,
+        data.genre,
+        duration=data.duration,
+        mode=data.mode,
+        strategy=data.strategy,
+        account_tasks=tuple(data.account_tasks),
+        account_cap=data.account_cap,
+        account_model=data.account_model,
+    )
+
+
+@app.post(prefix + "/scripts/batch")
+def create_batch(data: BatchCreate, idempotency_key: str = Header(min_length=1, max_length=128)):
+    items = local.submit(
+        idempotency_key,
+        data.genre,
+        duration=data.duration,
+        mode=data.mode,
+        strategy=data.strategy,
+        quantity=data.quantity,
+        run_at=time(),
+    )
+    if data.stagger_seconds > 0 and len(items) > 1:
+        base = time()
+        with transaction(True) as q:
+            script_queue.ensure_table(q)
+            for idx, item in enumerate(items):
+                q("UPDATE script_queue SET run_at=? WHERE story_id=?", base + idx * data.stagger_seconds, item["story_id"])
+    return dict(items=items, quantity=len(items))
+
+
+@app.get(prefix + "/scripts/queue")
+def list_script_queue():
+    return dict(items=script_queue.list_queue(), disk=script_queue.disk_usage(DATA))
+
+
+@app.post(prefix + "/scripts/{sid}/queue/{action}")
+def control_script_queue(sid: str, action: Literal["pause", "resume", "cancel", "retry"]):
+    return script_queue.control(sid, action)
 
 
 @app.get(prefix + "/scripts")
 def library():
     with transaction() as q:
         return [dict(r) for r in q("""SELECT s.id,s.title,j.status FROM stories s JOIN jobs j ON s.id=j.story_id
-                WHERE json_extract(j.config_snapshot,'$.engine')='story_local' ORDER BY j.created_at DESC""")]
+                WHERE json_extract(j.config_snapshot,'$.engine') IN ('story_local','story_account','story_hybrid')
+                ORDER BY j.created_at DESC""")]
 
 
 @app.get(prefix + "/scripts/{sid}")
 def inspect(sid: str):
     with transaction() as q:
         return local.status(q, sid)
+
+
+@app.patch(prefix + "/scripts/{sid}")
+def patch_script(sid: str, data: PatchScript):
+    with transaction(True) as q:
+        if data.title is not None:
+            q("UPDATE stories SET title=? WHERE id=?", data.title.strip(), sid)
+        return local.status(q, sid)
+
+
+@app.get(prefix + "/system/account-status")
+def account_status():
+    return _safe_account_status()
+
+
+@app.post(prefix + "/system/mode")
+def update_mode(data: ModeConfig):
+    if data.allow_paid_fallback:
+        raise Fault("zero_billing", "Không cho phép fallback sang API trả phí.", 403)
+    return dict(
+        ok=True,
+        mode=data.mode,
+        local_only=data.local_only,
+        model=data.model,
+        strategy=data.strategy,
+        hybrid_routes=data.hybrid_routes,
+        allow_paid_fallback=False,
+    )
+
+
+@app.post(prefix + "/auth/openai/start")
+def auth_openai_start():
+    if not route.account_ready():
+        raise Fault("account_blocked", "Chưa bật phiên đăng nhập OAuth thật trong cấu hình hiện tại.", 403)
+    return route.account_manager().start_login()
+
+
+@app.post(prefix + "/auth/openai/logout")
+def auth_openai_logout():
+    route.account_manager().logout()
+    return _safe_account_status()
 
 
 @app.post(prefix + "/scripts/{sid}/advance")

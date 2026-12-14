@@ -12,9 +12,9 @@ from ..ai.contracts import Fault
 from ..ai.local_llm import DEFAULT_LOCAL_MODEL, LOCAL_DIGESTS, LocalOpenAIProvider
 from ..core.gpu_coordinator import get_gpu_coordinator
 from ..db import DATA, transaction
-from . import catalog, live_review, pipeline, quality, storage
+from . import catalog, live_review, pipeline, quality, script_export, storage
 from .context import count
-from .local_execution import LocalExecution
+from . import route
 from .similarity import digest
 
 
@@ -22,31 +22,65 @@ def provider():
     return LocalOpenAIProvider(gpu_coordinator=get_gpu_coordinator(), timeout=300)
 
 
-def create(key, genre="Tự động"):
+def create(key, genre="Tự động", **settings):
+    return submit(key, genre, **settings)[0]
+
+
+def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="manual",
+           quantity=1, run_at=0, account_tasks=(), account_cap=0, account_model=""):
+    if duration not in (30, 45, 60) or quantity not in (1, 5, 10, 20):
+        raise Fault("config", "Thời lượng hoặc số lượng không hợp lệ.")
+    if mode not in ("LOCAL", "ACCOUNT", "HYBRID") or strategy not in ("manual", "semi", "auto"):
+        raise Fault("mode", "Sai cấu hình sản xuất.")
+    if (mode == "HYBRID") != bool(account_tasks) or set(account_tasks) - {f"P{i:02}" for i in range(1, 12)}:
+        raise Fault("route", "Chọn tác vụ ACCOUNT cụ thể cho HYBRID.")
+    if mode != "LOCAL" and (not account_cap or not account_model or quantity != 1 or not route.account_ready()):
+        raise Fault("account_blocked", "Chưa xác minh hạn mức trong gói. Không gửi yêu cầu.", 403)
+    if mode == "LOCAL" and (account_cap or account_model):
+        raise Fault("route", "LOCAL không dùng thông tin tài khoản.")
+    config = dict(engine="story_" + mode.lower(), genre=genre, duration=duration, model=DEFAULT_LOCAL_MODEL,
+                  model_digest=LOCAL_DIGESTS[DEFAULT_LOCAL_MODEL], strategy=strategy, quantity=quantity,
+                  run_at=run_at, account_tasks=sorted(set(account_tasks)), account_cap=account_cap,
+                  account_model=account_model)
     with transaction(True) as q:
-        old = q("SELECT j.story_id,b.config_json FROM batches b JOIN jobs j ON b.id=j.batch_id WHERE b.request_key=?", key).first()
-        config = json.dumps(dict(engine="story_local", genre=genre, duration=30, model=DEFAULT_LOCAL_MODEL,
-                                 model_digest=LOCAL_DIGESTS[DEFAULT_LOCAL_MODEL]))
+        old = q("SELECT id,config_json FROM batches WHERE request_key=?", key).first()
         if old:
-            if old["config_json"] != config:
+            original = json.loads(old["config_json"])
+            if original != config and not (
+                set(original) == {"engine","genre","duration","model","model_digest"}
+                and all(config[k] == val for k,val in original.items())
+                and quantity == 1 and strategy == "manual" and not run_at
+            ):
                 raise Fault("conflict", "Mã tạo truyện đã dùng.", 409)
-            return status(q, old["story_id"])
-        sid, bid = uuid4().hex, uuid4().hex
-        q("INSERT INTO batches VALUES(?,?,?,?,?)", bid, key, config, 0, time())
-        q("INSERT INTO stories(id,title,genre_json) VALUES(?,?,?)", sid, "LOCAL · " + sid[:8], "{}")
-        batch = catalog.StoryBatch(duration=30, genre=genre)
-        snapshot = json.loads(catalog.pin(q, batch, 0, sid, catalog.settings(q)))
-        snapshot.update(json.loads(config), outputs=["script"])
-        q("""INSERT INTO jobs(id,batch_id,story_id,status,stage,config_snapshot,created_at,updated_at)
-             VALUES(?,?,?,'WAITING_APPROVAL','SELECTION',?,?,?)""",
-          uuid4().hex, bid, sid, json.dumps(snapshot), time(), time())
-        return status(q, sid)
+            return [status(q, row["story_id"]) for row in q(
+                "SELECT story_id FROM jobs WHERE batch_id=? ORDER BY rowid", old["id"])]
+        bid = uuid4().hex
+        q("INSERT INTO batches VALUES(?,?,?,?,?)", bid, key, json.dumps(config), 0, time())
+        batch = catalog.StoryBatch(duration=duration, genre=genre)
+        common = catalog.settings(q)
+        result = []
+        for n in range(quantity):
+            sid = uuid4().hex
+            q("INSERT INTO stories(id,title,genre_json) VALUES(?,?,?)", sid, mode + " · " + sid[:8], "{}")
+            snapshot = json.loads(catalog.pin(q, batch, n, sid, common))
+            snapshot.update({k:v for k,v in config.items() if k != "genre"}, outputs=["script"])
+            q("""INSERT INTO jobs(id,batch_id,story_id,status,stage,config_snapshot,created_at,updated_at)
+                 VALUES(?,?,?,'WAITING_APPROVAL','SELECTION',?,?,?)""",
+              uuid4().hex, bid, sid, json.dumps(snapshot), time(), time())
+            state = "QUEUED" if run_at or strategy != "manual" else "IDLE"
+            q("INSERT INTO script_queue(story_id,strategy,state,run_at,updated) VALUES(?,?,?,?,?)",
+              sid, strategy, state, run_at, time())
+            result.append(status(q, sid))
+        return result
 
 
 def status(q, sid):
     story = storage.get_story(q, sid)
-    if story["mode"] != "LOCAL":
+    if story["mode"] not in ("LOCAL", "HYBRID", "ACCOUNT"):
         raise Fault("mode", "Cần kịch bản LOCAL.", 409)
+    control = q("SELECT * FROM script_queue WHERE story_id=?", sid).first()
+    if not control:
+        raise Fault("queue", "Thiếu trạng thái hàng đợi.", 409)
     v = story["version"]
     qc = quality.view(q, sid, v)
     report = qc["report"] or {}
@@ -65,7 +99,10 @@ def status(q, sid):
         else:
             stage = report.get("next", "CHECK")
     cursor = digest(json.dumps([sid, stage, v, report.get("nonce"), story["cost"]["calls"], digest(preview or "")]))
-    return dict(story_id=sid, title=story["title"], mode="LOCAL", simulation=False,
+    return dict(story_id=sid, title=story["title"], mode=story["mode"], simulation=False,
+                duration=story["duration"], target_chapters=count(story["duration"]), genre=story["genre"],
+                strategy=control["strategy"], queue_state=control["state"], error=control["error"],
+                run_at=control["run_at"], progress=story["progress"], issues=report.get("issues", []),
                 stage=stage, cursor=cursor, preview=preview, version=v, cost=story["cost"], quality=qc["stage"],
                 score=report.get("total"), chapters=len(story["chapters"]), model=DEFAULT_LOCAL_MODEL)
 
@@ -75,7 +112,7 @@ def record(q, sid, stage, executor, success):
         state = ("ok" if success else "invalid") if reason == "stop" else reason
         q("""INSERT INTO usage(story_id,attempt_id,provider,model,task,input_tokens,output_tokens,
              cost_microusd,status,created_at,elapsed_ms,retry_index)
-             VALUES(?,?,'local_llm',?,?,?,?,0,?,?,?,?)""", sid, uuid4().hex, executor.model,
+             VALUES(?,?,?,?,?,?,?,0,?,?,?,?)""", sid, uuid4().hex, executor.source, executor.model,
           stage, inp, out, state, time(), round(seconds * 1000), retry)
 
 
@@ -118,22 +155,21 @@ def final_step(q, story, stage):
         kind, next_stage = "normalized.txt", "P13"
     else:
         normalized = checked_file(q, sid, v, "normalized.txt")
-        if normalized != text.encode():
-            raise Fault("checksum", "Sai phiên bản chuẩn hóa.", 409)
+        records, _ = queue.checkpoint(story["job_id"], all_steps=True)
+        outline_obj = pipeline.unpack(records).get("P04")
+        outline = outline_obj.model_dump() if hasattr(outline_obj, "model_dump") else (outline_obj or {})
         report = quality.view(q, sid, v)["report"]
-        attempts = [dict(row) for row in q("""SELECT task,retry_index,input_tokens,output_tokens,elapsed_ms,status
-                       FROM usage WHERE story_id=? ORDER BY id""", sid)]
-        meta = dict(story_id=sid, title=story["title"], genre=story["genre"], version=v,
-                    mode="LOCAL", simulation=False, model=DEFAULT_LOCAL_MODEL, chapters=len(chapters),
-                    units=len(text.split()), sha256=digest(text), source_sha256=digest(raw),
-                    score=report["total"], reviewer_score=sum(report["reviewer_scores"].values()),
-                    cost=story["cost"], attempts=attempts)
-        output = io.BytesIO()
-        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("full_script.txt", normalized)
-            archive.writestr("full_script.json", json.dumps(dict(chapters=chapters, full_script=text), ensure_ascii=False))
-            archive.writestr("metadata.json", json.dumps(meta, ensure_ascii=False, indent=2))
-        content, kind, next_stage = output.getvalue(), "script.zip", "COMPLETED"
+        prompts = catalog.history(q, sid)
+        pkg = script_export.build_b14_from_story(
+            q,
+            story,
+            outline=outline,
+            quality_report=report,
+            prompts=prompts,
+            model=DEFAULT_LOCAL_MODEL,
+            normalized_bytes=normalized,
+        )
+        content, kind, next_stage = pkg.zip_bytes, "script.zip", "COMPLETED"
     aid = uuid4().hex
     path = folder / (aid + "-" + kind)
     q.write_new(path, content)
@@ -154,8 +190,10 @@ def checked_file(q, sid, version, kind):
     raise Fault("checksum", "Thiếu tệp hoặc checksum sai.", 409)
 
 
-def advance(sid, cursor):
+def advance(sid, cursor, *, owner=None):
     def guard(q):
+        from ..script_queue import check_owner
+        check_owner(q, sid, owner)
         current = status(q, sid)
         if current["cursor"] != cursor or current["stage"] in ("COMPLETED", "BLOCKED", "WAITING_APPROVAL"):
             raise Fault("version", "Checkpoint hết hiệu lực.", 409)
@@ -171,10 +209,10 @@ def advance(sid, cursor):
         v = story["version"]
         report = quality.view(q, sid, v)["report"]
         prompts = catalog.history(q, sid)
-    executor = LocalExecution(provider(), story["duration"])
+    executor = route.ScriptExecution(sid, pinned, provider)
     try:
         records, parents = queue.checkpoint(story["job_id"], all_steps=True)
-        if any(item.get("mode") != "LOCAL" or item.get("simulation") is not False
+        if any(item.get("mode") != story["mode"] or item.get("simulation") is not False
                or item.get("stage") != name for name, item in records.items()):
             raise Fault("checkpoint", "Sai nguồn hoặc thứ tự checkpoint.", 409)
         if v and list(records) != pipeline.stages(story["duration"]):
