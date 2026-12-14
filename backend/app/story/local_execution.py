@@ -151,8 +151,9 @@ class LocalExecution:
                     suffix += "\nGiữ nguyên phần đầu trường text sau và viết tiếp đến hết chương.\n" + json.dumps(prefix, ensure_ascii=False)
             if len(prompt + suffix) > 120000:
                 raise Fault("context", "Vượt giới hạn prompt, không cắt ngầm.", 409)
-            request = Request(task=task, prompt=prompt + suffix, max_tokens=limit,
-                              single_attempt=True, output_schema=schema)
+            full_prompt = prompt + suffix
+            request = Request(task=task, prompt=full_prompt[:50000], max_tokens=limit,
+                              single_attempt=True).model_copy(update=dict(prompt=full_prompt, output_schema=schema))
             start = time.monotonic()
             try:
                 reply = self.provider.generate(self.model, request)
