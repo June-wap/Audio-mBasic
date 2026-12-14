@@ -1,3 +1,10 @@
+## 14/12/2026 · Hybrid LIVE readiness
+
+- HEAD nguồn local và origin 58c35357f18cdfec397c87ae61f5c752afbe16c9. Windows CI 49300228142 xác nhận SUCCESS trên mốc nguồn.
+- Mã readiness 625440e chạy full pytest một lượt trên Windows đạt 516/516 trong 829,77 giây. Một cảnh báo Starlette TestClient. npm --prefix frontend run build đạt. Đợt mục tiêu 36/36 gồm Playwright SCRIPT ONLY và Hybrid MOCK. Kiểm thử chặn hồ sơ chưa duyệt hoặc đã đổi, tính discovery chung cap và chặn xuất trước khi Owner duyệt.
+- Gói kế hoạch Biên bản chuông thứ ba qua ManualPlan và preflight với 7 chương và 6.900 đơn vị mục tiêu. Bản nguồn Gốm Vong Sinh đọc SQLite read-only. 8/9 trích dẫn không khớp đúng chương. 1/9 trích dẫn khớp chữ nhưng chưa đủ để kết luận về cơ chế hóa giải. Giữ điểm gốc QC 67, P09 100.
+- Gemini chưa có hồ sơ project đã xác nhận trong worktree này. GPT LIVE disabled. Chưa chạy benchmark LIVE hoặc batch sản xuất. Windows CI cho mã readiness chưa được kích hoạt.
+
 ## 14/12/2026 · Tích hợp Antigravity Q0–Q6 và Hybrid
 
 - Nền Codex 625c97a đạt 407/407 trước khi nhận bàn giao. Không cộng dồn các lượt test.
