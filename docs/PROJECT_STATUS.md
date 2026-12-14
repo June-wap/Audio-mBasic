@@ -105,3 +105,6 @@ Phase 4 Quality Engine MOCK trên feature/phase-4-quality-engine từ 2b300f8735
 
 ### Agent D · P1 · 14/12/2026
 Gemma mặc định, Qwen tùy chọn. Chỉ chấp nhận Ollama tắt Cloud với digest khớp. 14/14 test MOCK provider và contract đạt, build đạt. Smoke Gemma thật khớp 1/2 câu, hai lần unload thành công. Chưa chứng minh ngắt mạng vật lý. Xem LOCAL_LLM_POC_REPORT.md mục 9.
+
+### Agent D · P2 và GPU · 14/12/2026
+P2 có adapter LocalExecution và test MOCK 7 chương. P3 chờ route Local của Agent C. Chưa đánh giá truyện thật hoặc mở batch.

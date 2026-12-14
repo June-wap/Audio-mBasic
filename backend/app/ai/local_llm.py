@@ -11,7 +11,9 @@ Security & Hardware Invariants:
 
 from __future__ import annotations
 
+import json
 import time
+from jsonschema import Draft202012Validator
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -116,6 +118,25 @@ def _classify_http_error(res: httpx.Response, *, model_name: str | None = None) 
     )
 
 
+def _unique_keys(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError
+    return obj
+
+
+def _invalid_number(_):
+    raise ValueError
+
+
+class TruncatedOutput(Fault):
+    def __init__(self, partial, inputs, outputs):
+        super().__init__("incomplete", "Đạt giới hạn token.", 502)
+        self.partial = partial
+        self.inputs = inputs
+        self.outputs = outputs
+
+
 class LocalOpenAIProvider(BaseLLMProvider):
     """OpenAI-compatible loopback adapter for verified Ollama runtimes."""
 
@@ -146,8 +167,13 @@ class LocalOpenAIProvider(BaseLLMProvider):
             self.gpu_coordinator.register_unload_hook("llm_local", self._unload_last_model)
 
     def _unload_last_model(self) -> None:
-        if self._last_loaded_model:
-            self.unload_model(self._last_loaded_model)
+        names = {m.get("name") or m.get("model") for m in self.loaded_models(strict=True)}
+        for name in names:
+            if name not in LOCAL_DIGESTS or not self.unload_model(name, verify_evicted=True):
+                raise Fault("local_busy", "Chưa giải phóng được GPU.", 503)
+        if self.loaded_models(strict=True):
+            raise Fault("local_busy", "GPU vẫn còn model.", 503)
+        self._last_loaded_model = None
 
     def _client(self, base_url: str, *, timeout: float | None = None) -> httpx.Client:
         return httpx.Client(
@@ -221,17 +247,22 @@ class LocalOpenAIProvider(BaseLLMProvider):
         if name not in self.models():
             raise Fault("model_unavailable", "Không xác minh được model cục bộ.", 404)
 
-    def loaded_models(self, *, timeout: float = 5.0) -> list[dict[str, Any]]:
-        """Query Ollama `/api/ps` for models currently resident in VRAM/RAM."""
+    def loaded_models(self, *, timeout: float = 5.0, strict: bool = False) -> list[dict[str, Any]]:
+        """Never interpret an unavailable runtime as an empty GPU during handoff."""
         try:
             with self._client(self.ollama_root_url, timeout=timeout) as client:
                 res = client.get("/api/ps")
-            if res.status_code != 200:
-                return []
-            data = res.json()
-            models = data.get("models")
-            return [m for m in models if isinstance(m, dict)] if isinstance(models, list) else []
-        except (httpx.HTTPError, ValueError):
+            res.raise_for_status()
+            models = res.json()["models"]
+            if not isinstance(models, list) or not all(
+                isinstance(m, dict) and isinstance(m.get("name") or m.get("model"), str)
+                for m in models
+            ):
+                raise ValueError
+            return models
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            if strict:
+                raise Fault("local_busy", "Không xác minh được VRAM.", 503) from None
             return []
 
     def _execute_generate(self, name: str, request: Request) -> Reply:
@@ -274,18 +305,30 @@ class LocalOpenAIProvider(BaseLLMProvider):
             data = res.json()
         except ValueError:
             raise Fault("invalid_response", "Local LLM trả phản hồi không phải JSON hợp lệ.", 502) from None
-        choices = data.get("choices") or []
-        if not choices or not isinstance(choices[0], dict):
-            raise Fault("local_llm", "Local LLM không trả về choices.", 502)
-        msg = choices[0].get("message") or {}
-        usage = data.get("usage") or {}
+        try:
+            choice = data["choices"][0]
+            text = choice["message"]["content"]
+            usage = data["usage"]
+            inputs, outputs = usage["prompt_tokens"], usage["completion_tokens"]
+            if not isinstance(text, str) or any(type(n) is not int or n < 0 for n in (inputs, outputs)):
+                raise ValueError
+            reason = choice["finish_reason"]
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise Fault("invalid_response", "Phản hồi Ollama thiếu dữ liệu.", 502) from None
         self._last_loaded_model = name
-        return Reply(
-            text=str(msg.get("content") or ""),
-            inputs=int(usage.get("prompt_tokens", 0)),
-            outputs=int(usage.get("completion_tokens", 0)),
-            complete=choices[0].get("finish_reason") == "stop",
-        )
+        if reason == "length":
+            # Never expose a truncated answer as a successful Reply.
+            raise TruncatedOutput(text, inputs, outputs)
+        if reason != "stop" or not text.strip():
+            raise Fault("incomplete", "Ollama chưa hoàn tất.", 502)
+        if request.output_schema is not None:
+            try:
+                obj = json.loads(text, object_pairs_hook=_unique_keys, parse_constant=_invalid_number)
+                if not Draft202012Validator(request.output_schema).is_valid(obj):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise Fault("schema", "JSON không khớp hợp đồng.", 502) from None
+        return Reply(text=text, inputs=inputs, outputs=outputs)
 
     def generate(self, name: str, request: Request) -> Reply:
         if self.gpu_coordinator is not None:
@@ -317,7 +360,7 @@ class LocalOpenAIProvider(BaseLLMProvider):
         while time.monotonic() < deadline:
             resident = [
                 str(m.get("name") or m.get("model") or "")
-                for m in self.loaded_models(timeout=3.0)
+                for m in self.loaded_models(timeout=3.0, strict=True)
             ]
             if not any(item == name or item.startswith(f"{name}:") for item in resident):
                 return True

@@ -39,3 +39,6 @@ Phase 1 thêm backend/app (API, DB, mock, queue, worker), backend/migrations, al
 
 ### Agent D · P1 · 14/12/2026
 Gemma mặc định, Qwen tùy chọn. Chỉ chấp nhận Ollama tắt Cloud với digest khớp. 14/14 test MOCK provider và contract đạt, build đạt. Smoke Gemma thật khớp 1/2 câu, hai lần unload thành công. Chưa chứng minh ngắt mạng vật lý. Xem LOCAL_LLM_POC_REPORT.md mục 9.
+
+### Agent D · P2 và GPU · 14/12/2026
+Chặn JSON lỗi và chương hụt, thử lại một lần khi bị cắt, áp dụng P08/P09. GPUCoordinator hỗ trợ file lock liên tiến trình và xác minh VRAM.

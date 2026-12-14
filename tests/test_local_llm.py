@@ -182,6 +182,9 @@ def test_gpu_coordinator_lease_and_automatic_unload_handoff():
     release = threading.Event()
 
     def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/ps":
+            models = [] if events else [{"name": "qwen2.5:7b-instruct-q4_K_M"}]
+            return httpx.Response(200, json={"models": models})
         if req.url.path == "/v1/chat/completions":
             entered.set()
             release.wait(timeout=5.0)
@@ -279,3 +282,128 @@ def test_digest_remote_metadata_and_recheck():
             provider.generate(name, Request(task="P01", prompt="MOCK"))
     with pytest.raises(Fault):
         LocalOpenAIProvider(base_url="http://127.0.0.1:1234/v1")
+
+def mock_execution(responses, bodies):
+    from backend.app.story.local_execution import LocalExecution
+
+    def handler(req):
+        bodies.append(json.loads(req.content))
+        text, reason = responses.pop(0)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": text}, "finish_reason": reason}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 20},
+        })
+
+    return LocalExecution(LocalOpenAIProvider(transport=verified_transport(handler)), 30)
+
+
+@pytest.mark.parametrize("text", ['{"a":', '{"a":1,"a":2}', '[]', '{"a":NaN}'])
+def test_invalid_structured_output_rejected(text):
+    provider = mock_execution([(text, "stop")], []).provider
+    with pytest.raises(Fault) as exc:
+        provider.generate("gemma3:4b", Request(task="P01", prompt="MOCK", output_schema={"type":"object"}))
+    assert exc.value.code == "schema"
+
+
+@pytest.mark.parametrize("ending", ["ok", "cut", "changed", "unfinished"])
+def test_mock_chapter_continuation(ending):
+    from types import SimpleNamespace
+
+    start = "Mưa đã tạnh."
+    partial = '{"ordinal":1,"text":"Mưa đã tạnh. Đường'
+    final = dict(ordinal=1, text=("Khác." if ending == "changed" else start) + " Mưa rơi." * 410,
+                 summary="Mưa", proposed_state_delta=[], thread_updates=[])
+    if ending == "unfinished":
+        final["text"] += " nhưng"
+    bodies = []
+    executor = mock_execution([(partial, "length"), (json.dumps(final), "length" if ending == "cut" else "stop")], bodies)
+    ctx = SimpleNamespace(chapter_outline=SimpleNamespace(ordinal=1))
+    args = ("P06", "MOCK", STORY_OUTPUT_SCHEMAS["P06"], (ctx,))
+    if ending == "ok":
+        chapter, usage = executor.run(*args)
+        assert chapter.text == final["text"]
+        assert usage["input_tokens"] == 24 and usage["output_tokens"] == 40
+    else:
+        with pytest.raises(Fault) as exc:
+            executor.run(*args)
+        assert exc.value.code == "incomplete"
+    assert [b["max_tokens"] for b in bodies] == [4096, 8192]
+    assert start in bodies[1]["messages"][0]["content"]
+
+
+def test_mock_seven_chapters_and_global_threshold():
+    from backend.app.story import simulation, validators
+    from backend.app.story.context import context
+    from backend.app.story.local_execution import check_quality
+    from backend.app.story.schemas import Selection
+
+    choice = Selection(genre="MOCK", trope="MOCK", setting="bến đò", pov="tôi",
+                       ending="MOCK", seed=1, rule="MOCK")
+    idea = simulation.ideas(choice).ideas[0]
+    book = simulation.bible(choice, idea)
+    plans = simulation.outline(book, idea, 30).chapters
+    assert len(plans) == 7
+    prior, previous = book.initial_state, None
+    for plan in plans:
+        ctx = context(book, plan, prior, previous, simulation.hooks(idea).hooks[0].text)
+        chapter = simulation.write(ctx)
+        check_quality("P06", chapter, (ctx,), 30)
+        args = (chapter, plan, book)
+        review = simulation.inspect_chapter(*args)
+        executor = mock_execution([(review.model_dump_json(), "stop")], [])
+        executor.run("P08", "MOCK", STORY_OUTPUT_SCHEMAS["P08"], args)
+        memory_args = (prior, chapter, book, plan)
+        memory = simulation.remember(*memory_args)
+        check_quality("P07", memory, memory_args, 30)
+        bad = memory.model_copy(deep=True)
+        bad.state.timeline.clear()
+        with pytest.raises(Fault):
+            check_quality("P07", bad, memory_args, 30)
+        prior, previous = memory.state, chapter
+    for score in [85, 84]:
+        scores = dict(validators.LIMITS, logic=score-80)
+        result = dict(scores=[dict(key=k, value=v) for k,v in scores.items()],
+                      issues=[], coverage="MOCK", passed=True)
+        executor = mock_execution([(json.dumps(result), "stop")], [])
+        args = ("P09", "MOCK", STORY_OUTPUT_SCHEMAS["P09"], ())
+        if score == 85:
+            executor.run(*args)
+        else:
+            with pytest.raises(Fault, match="P09"):
+                executor.run(*args)
+
+
+def _mock_gpu_worker(path, events):
+    coord = GPUCoordinator(path)
+    coord.register_unload_hook("llm_local", lambda: events.put("unload"))
+    try:
+        with coord.acquire("tts_f5", blocking=False):
+            events.put("tts")
+    except GPUBusyError:
+        events.put("busy")
+
+
+def test_multiprocess_gpu_lease(tmp_path):
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("spawn")
+    path = tmp_path / "gpu.lock"
+    coord = GPUCoordinator(path)
+    events = ctx.Queue()
+
+    def worker():
+        proc = ctx.Process(target=_mock_gpu_worker, args=(path, events))
+        proc.start()
+        proc.join(30)
+        assert proc.exitcode == 0
+
+    with coord.acquire("llm_local"):
+        worker()
+        assert events.get(timeout=3) == "busy"
+    other = GPUCoordinator(path)
+    LocalOpenAIProvider(transport=verified_transport(lambda req: httpx.Response(503)), gpu_coordinator=other)
+    with pytest.raises(Fault, match="VRAM"):
+        with other.acquire("tts_f5"):
+            pytest.fail("Missing VRAM proof")
+    worker()
+    assert [events.get(timeout=3), events.get(timeout=3)] == ["unload", "tts"]

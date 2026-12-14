@@ -1,0 +1,103 @@
+"""Local execution adapter. Routing and publication remain with the Story Engine."""
+import json
+import re
+import time
+from uuid import uuid4
+
+from pydantic_core import from_json
+
+from ..ai.contracts import Fault, Request
+from ..ai.local_llm import DEFAULT_LOCAL_MODEL, LocalOpenAIProvider, TruncatedOutput
+from . import validators
+from .context import count
+from .live_execution import instructions, unpack, verify, wire
+from .schemas import OUTPUT
+
+
+def _prefix(partial, ordinal):
+    # Only reuse complete sentences. The partial object is never a checkpoint.
+    try:
+        data = from_json(partial, allow_partial="trailing-strings")
+    except ValueError:
+        return ""
+    if not isinstance(data, dict) or data.get("ordinal") != ordinal:
+        return ""
+    text = data.get("text")
+    if not isinstance(text, str) or len(text.split()) > 1200:
+        return ""
+    ends = list(re.finditer(r'[.!?…][”’"]?(?=\s|$)', text))
+    return text[:ends[-1].end()] if ends else ""
+
+
+def check_quality(task, value, args, duration):
+    if not verify(task, value, args):
+        raise Fault("schema", "Sai cấu trúc hoặc trạng thái truyện.", 502)
+    if task in ("P06", "P10"):
+        if not re.search(r'[.!?…][”’"]?\s*$', value.text) or not 800 <= len(value.text.split()) <= 1200:
+            raise Fault("incomplete", "Chương thiếu độ dài hoặc câu kết.", 502)
+    if task == "P07" and args[3].ordinal == count(duration):
+        if value.state.open_threads or set(value.state.revealed) != set(args[2].planned_reveals):
+            raise Fault("quality", "Còn nút thắt hoặc tiết lộ chưa hoàn tất.", 409)
+    if task == "P08":
+        findings = validators.validate(*args, live=True)
+        if not value.passed or any(i.severity in validators.BLOCK for i in [*findings, *value.issues]):
+            raise Fault("quality", "P08 yêu cầu rà soát chương.", 409)
+    if task == "P09":
+        if (not value.passed or not validators.passed(value.scores, value.issues)
+                or any(not 0 <= i.chapter_id <= count(duration) for i in value.issues)):
+            raise Fault("quality", "P09 chưa đạt.", 409)
+
+
+class LocalExecution:
+    mode = "LOCAL"
+
+    def __init__(self, provider: LocalOpenAIProvider, duration: int, model=DEFAULT_LOCAL_MODEL):
+        self.provider = provider
+        self.duration = duration
+        self.model = model
+        self.attempts = []
+
+    def run(self, task, prompt, contract, args):
+        if task not in {f"P{i:02}" for i in range(1, 12)} or OUTPUT[task] is not contract:
+            raise Fault("schema", "Tác vụ không hỗ trợ.", 409)
+        spec = contract.model_json_schema()
+        defs = spec.get("$defs", {})
+        schema = wire(spec, defs)
+        prompt += instructions(task, self.duration)
+        prefix = ""
+        inputs = outputs = 0
+        for retry, limit in enumerate((4096, 8192)):
+            suffix = ""
+            if retry:
+                suffix = "\nViết lại toàn bộ JSON hoàn chỉnh, không trả đoạn nối rời."
+                if prefix:
+                    suffix += "\nGiữ nguyên phần đầu trường text sau và viết tiếp đến hết chương.\n" + json.dumps(prefix, ensure_ascii=False)
+            if len(prompt + suffix) > 50000:
+                raise Fault("context", "Vượt giới hạn prompt, không cắt ngầm.", 409)
+            request = Request(task=task, prompt=prompt + suffix, max_tokens=limit,
+                              single_attempt=True, output_schema=schema)
+            start = time.monotonic()
+            try:
+                reply = self.provider.generate(self.model, request)
+            except TruncatedOutput as exc:
+                inputs += exc.inputs
+                outputs += exc.outputs
+                self.attempts.append((task, retry, exc.inputs, exc.outputs, time.monotonic()-start, "length"))
+                if retry:
+                    raise
+                if task == "P06":
+                    prefix = _prefix(exc.partial, args[0].chapter_outline.ordinal)
+                continue
+            self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "stop"))
+            if not reply.complete:
+                raise Fault("incomplete", "Phản hồi chưa hoàn tất.", 502)
+            try:
+                value = contract.model_validate(unpack(json.loads(reply.text), spec, defs), strict=True)
+            except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+                raise Fault("schema", "JSON không khớp hợp đồng truyện.", 502) from None
+            if prefix and not value.text.startswith(prefix):
+                raise Fault("incomplete", "Chương viết tiếp không khớp phần đầu.", 502)
+            check_quality(task, value, args, self.duration)
+            return value, dict(provider="local_llm", model=self.model, request_id=uuid4().hex,
+                               input_tokens=inputs+reply.inputs, output_tokens=outputs+reply.outputs,
+                               cost_microusd=0)

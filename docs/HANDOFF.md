@@ -131,3 +131,6 @@ Mở README.md để chạy bản đã cài. API và worker của phiên test đ
 
 ### Agent D · P1 · 14/12/2026
 Gemma mặc định, Qwen tùy chọn. Chỉ chấp nhận Ollama tắt Cloud với digest khớp. 14/14 test MOCK provider và contract đạt, build đạt. Smoke Gemma thật khớp 1/2 câu, hai lần unload thành công. Chưa chứng minh ngắt mạng vật lý. Xem LOCAL_LLM_POC_REPORT.md mục 9.
+
+### Agent D · P2 và GPU · 14/12/2026
+Agent C xem mục 10 LOCAL_LLM_POC_REPORT.md. Nối LocalExecution, P09 và hooks GPU hai chiều với cùng lease_path. Giữ chặn Paid API và kiểm tra Cloud/digest khi hợp nhất d8b28d6.

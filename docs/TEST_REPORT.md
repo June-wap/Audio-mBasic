@@ -143,3 +143,6 @@ Phase 3–9 chưa chạy. Chưa thử phục hồi bản sao trên máy sạch, 
 
 ### Agent D · P1 · 14/12/2026
 Gemma mặc định, Qwen tùy chọn. Chỉ chấp nhận Ollama tắt Cloud với digest khớp. 14/14 test MOCK provider và contract đạt, build đạt. Smoke Gemma thật khớp 1/2 câu, hai lần unload thành công. Chưa chứng minh ngắt mạng vật lý. Xem LOCAL_LLM_POC_REPORT.md mục 9.
+
+### Agent D · P2 và GPU · 14/12/2026
+Pytest provider và contract 24/24 (MOCK, gồm 7 chương, 84 bị chặn, 85 đạt và khóa GPU qua process), Playwright 6/6 trong 110,25 s. Build đạt. Không thay ngưỡng QC.
