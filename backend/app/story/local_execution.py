@@ -98,9 +98,11 @@ class LocalExecution:
         self.attempts = []
 
     def run(self, task, prompt, contract, args):
+        from .schemas import SemanticAdjudication
         patch = task == "P10" and contract is ParagraphPatch
         sectioned_review = task == "P08" and contract is LocalChapterReview
-        if not (patch or sectioned_review) and (
+        adjudication = task == "P08" and contract is SemanticAdjudication
+        if not (patch or sectioned_review or adjudication) and (
             task not in {f"P{i:02}" for i in range(1, 12)} or OUTPUT[task] is not contract
         ):
             raise Fault("schema", "Tác vụ không hỗ trợ.", 409)
@@ -253,7 +255,7 @@ class LocalExecution:
                 if task == "P09" and getattr(self.provider, "transport", None) is None:
                     if any(not 0 <= i.chapter_id <= count(self.duration) for i in value.issues):
                         raise Fault("quality", "Vị trí lỗi P09 không hợp lệ.", 409)
-                elif not patch:
+                elif not (patch or adjudication):
                     check_quality(task, value, args, self.duration)
             except Fault as exc:
                 self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))

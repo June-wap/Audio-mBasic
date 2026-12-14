@@ -48,10 +48,12 @@ class ScriptExecution:
         self.model = None
 
     def run(self, task, prompt, contract, args):
-        if self.config.get("writing_contract"):
+        from .schemas import SemanticAdjudication
+        is_adjudication = task == "P08" and contract is SemanticAdjudication
+        if self.config.get("writing_contract") and not is_adjudication:
             from .genre_rules import render_contract
             prompt += "\n" + render_contract(self.config["writing_contract"], task, args)
-        if task == "P08":
+        if task == "P08" and not is_adjudication:
             prompt += "\nplanned_reveals (kế hoạch toàn truyện): " + json.dumps(
                 args[2].planned_reveals, ensure_ascii=False
             )
@@ -86,7 +88,7 @@ class ScriptExecution:
             else:
                 executor = LocalExecution(self.provider(), self.config["duration"])
         try:
-            if task == "P08" and self.source == "local_llm" and self.config.get("local_review_model"):
+            if task == "P08" and not is_adjudication and self.source == "local_llm" and self.config.get("local_review_model"):
                 from .schemas import LocalChapterReview
                 review, usage = executor.run(task, prompt, LocalChapterReview, args)
                 return review.as_chapter_check(), usage

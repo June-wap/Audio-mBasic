@@ -78,6 +78,24 @@ def draft_constraints(outline, ordinal):
     ])
 
 
+def classify_sentence_modality(sentence):
+    """Generic timeline semantics classifier. No story-specific terms."""
+    low = sentence.strip().lower()
+    if not low:
+        return "UNKNOWN"
+    if re.search(r"\b(nhớ lại|hồi tưởng|ký ức|năm xưa|ngày trước|từng xảy ra)\b", low):
+        return "MEMORY"
+    if re.search(r"\b(cô biết|anh biết|ông biết|nhận ra rằng|hiểu rằng|nghe nói|đồn rằng)\b", low):
+        return "CHARACTER_KNOWLEDGE"
+    if re.search(r"\b(nếu|giả sử|có lẽ|có thể|ước gì|chắc chắn sẽ|dự đoán)\b", low):
+        return "PREDICTION"
+    if re.search(r"\b(sắp|sẽ sớm|báo hiệu|dấu hiệu|dự báo|chỉ còn chờ|sắp đến)\b", low):
+        return "FORESHADOWING"
+    if re.search(r"\b(thừa nhận|tiết lộ|sự thật là|hóa ra|bí mật)\b", low):
+        return "REVEAL"
+    return "EVENT"
+
+
 def mechanical_findings(text, outline, book, ordinal, prior=None):
     """Compare unquoted, declarative sentences to uniquely scheduled plan events."""
     def event_sentences(value):
@@ -86,7 +104,7 @@ def mechanical_findings(text, outline, book, ordinal, prior=None):
 
     def assertion(sentence):
         if (not sentence.endswith(".") or any(char in sentence for char in '"“”«»')
-                or re.match(r"^(nếu|giả sử|ước gì|có lẽ|có thể|dự kiến|khi)\b", sentence, re.I)):
+                or classify_sentence_modality(sentence) in ("PREDICTION", "FORESHADOWING", "MEMORY")):
             return ""
         normalized = canonical(sentence)
         return normalized if len(normalized.split()) >= 5 else ""
@@ -162,8 +180,108 @@ def chapter(data, number, check, contract=None):
             f.update(evidence.verify_finding(f, ch.text, contract, chapter_id=i, deterministic=bool(direct)))
         f.update(id=f"{i}-{n}", rule_id=evidence.rule_id(f, contract or {}), preserve="Hồ sơ, dàn ý và phần không có lỗi",
                  dependencies=[p.ordinal for p in data["P04"].chapters[i:]])
-    blocked = not check["passed"] or any(f["severity"] in validators.BLOCK for f in findings)
+    blocked = not check["passed"] or any(
+        f["severity"] in validators.BLOCK
+        and f.get("verification_status") not in ("FALSE_POSITIVE", "NOT_APPLICABLE", "DUPLICATE")
+        for f in findings
+    )
     return findings, blocked
+
+
+def adjudicate_findings(data, number, findings, contract, executor, check):
+    """At most one bounded semantic verification call for grounded, applicable High/Critical findings."""
+    from .schemas import SemanticAdjudication
+
+    i = int(number)
+    ch = data["P06-" + number]
+    plan = data["P04"].chapters[i - 1]
+    book = data["P03"]
+    ctx = data.get("CONTEXT-" + number)
+    candidates = [
+        f for f in findings
+        if f["severity"] in validators.BLOCK
+        and f.get("verification_status") == "UNVERIFIED"
+        and f.get("verification_reason") == "semantic_verification_needed"
+        and f.get("evidence_present") is True
+        and f.get("rule_applicable") is not False
+    ]
+    if not candidates:
+        return findings, any(
+            f["severity"] in validators.BLOCK
+            and f.get("verification_status") not in ("FALSE_POSITIVE", "NOT_APPLICABLE", "DUPLICATE")
+            for f in findings
+        )
+    active_rules = evidence._rules(contract or {})
+    items = []
+    for f in candidates:
+        rid = f.get("candidate_rule_id") or f.get("rule_id")
+        rdef = active_rules.get(rid, {})
+        grounding = f.get("evidence_grounding") or {}
+        items.append(dict(
+            finding_id=f["id"],
+            rule_id=rid,
+            rule_definition=dict(
+                name=rdef.get("name", ""),
+                description=rdef.get("description", ""),
+                positive_examples=rdef.get("positive_examples", []),
+                negative_examples=rdef.get("negative_examples", []),
+            ),
+            reviewer_claim=f.get("required_action", ""),
+            exact_evidence=f.get("evidence", ""),
+            paragraph_context=grounding.get("exact_text", "")[:500],
+        ))
+    payload = dict(
+        chapter_ordinal=i,
+        chapter_outline=plan.model_dump(),
+        known_facts=list(ctx.story_state.known_facts if ctx else book.initial_state.known_facts),
+        world_rules=list(book.fixed.world_rules),
+        open_threads=list(ctx.story_state.open_threads if ctx else book.initial_state.open_threads),
+        planned_reveals=list(book.planned_reveals),
+        findings=items,
+    )
+    prompt = (
+        "Bạn là bộ thẩm định độc lập (Bounded Semantic Adjudication) cho từng finding High/Critical.\n"
+        "Đối chiếu từng finding với ĐÚNG định nghĩa quy tắc (rule_definition), bối cảnh đoạn văn, known_facts, world_rules, chapter_outline, open_threads và planned_reveals.\n"
+        "Quy tắc thẩm định nghiêm ngặt:\n"
+        "- Chọn NOT_APPLICABLE nếu quy tắc không áp dụng cho đối tượng/sự kiện này (ví dụ: quy tắc hồi sinh nhân vật áp cho thiết bị/loa, hoặc quy tắc đổi cấm kỵ khi chưa có cấm kỵ nào bị đổi).\n"
+        "- Chọn DISPROVED nếu reviewer đòi giải thích bí ẩn đang nằm trong open_threads/planned_reveals chưa đến chương giải đáp theo outline.thread_updates, hoặc mâu thuẫn với known_facts.\n"
+        "- Chọn VERIFIED chỉ khi bằng chứng thực sự vi phạm đúng rule_definition tại chương hiện tại và có thể sửa.\n"
+        "- Chọn DUPLICATE nếu trùng hoàn toàn một finding khác.\n"
+        "- Chọn UNRESOLVED nếu không đủ căn cứ kết luận.\n"
+        "Trả về verdicts cho từng finding_id kèm reason ngắn gọn và evidence trích căn cứ.\n"
+        + json.dumps(payload, ensure_ascii=False)
+    )
+    adjudication, _ = executor.run("P08", prompt, SemanticAdjudication, (ch, plan, book))
+    verdicts = {v.finding_id: v for v in adjudication.verdicts}
+    updated = []
+    for f in findings:
+        v = verdicts.get(f["id"])
+        if v and f in candidates and v.reason.strip():
+            if v.status == "VERIFIED" and f.get("evidence_present") and f.get("rule_applicable") is not False:
+                nf = dict(f, verification_status="VERIFIED", verification_reason="bounded_semantic_adjudication",
+                          adjudication_status="VERIFIED", adjudication_reason=v.reason.strip(),
+                          adjudication_evidence=v.evidence.strip(), unverified=False)
+            elif v.status in ("DISPROVED", "NOT_APPLICABLE", "DUPLICATE"):
+                mapped = "FALSE_POSITIVE" if v.status == "DISPROVED" else v.status
+                nf = dict(f, verification_status=mapped, verification_reason="bounded_semantic_adjudication",
+                          adjudication_status=v.status, adjudication_reason=v.reason.strip(),
+                          adjudication_evidence=v.evidence.strip(), unverified=False)
+            else:
+                nf = dict(f, verification_status="UNVERIFIED", verification_reason="adjudication_unresolved",
+                          adjudication_status="UNRESOLVED", adjudication_reason=v.reason.strip(),
+                          adjudication_evidence=v.evidence.strip(), unverified=True)
+            updated.append(nf)
+        else:
+            updated.append(f)
+    still_blocking = any(
+        f["severity"] in validators.BLOCK
+        and f.get("verification_status") not in ("FALSE_POSITIVE", "NOT_APPLICABLE", "DUPLICATE")
+        for f in updated
+    )
+    # Only block if active blocking findings remain (do not block solely on raw passed=False when all High/Critical were disproved)
+    if not still_blocking and not any(f["severity"] in validators.BLOCK for f in updated):
+        still_blocking = not check.get("passed", True)
+    return updated, still_blocking
 
 
 def rewrite_echo(before, after, issues):

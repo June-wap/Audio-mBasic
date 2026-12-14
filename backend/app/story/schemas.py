@@ -159,6 +159,17 @@ class LocalChapterReview(Input):
         return ChapterCheck(issues=issues, passed=passed, reason=self.reason)
 
 
+class FindingVerdict(Input):
+    finding_id: str = Field(min_length=1)
+    status: Literal["VERIFIED", "DISPROVED", "NOT_APPLICABLE", "DUPLICATE", "UNRESOLVED"]
+    reason: str = Field(min_length=1)
+    evidence: str = Field(default="")
+
+
+class SemanticAdjudication(Input):
+    verdicts: list[FindingVerdict]
+
+
 class Change(Input):
     entity_id: str
     field: str
