@@ -43,7 +43,7 @@ def manifest(story, version, script, prompts, usage):
         mode = "LOCAL"
     elif sources == {"openai_account"}:
         mode = "ACCOUNT"
-    elif sources == {"openai_account", "local_llm"}:
+    elif "gemini_free" in sources or sources == {"openai_account", "local_llm"}:
         mode = "HYBRID"
     return Manifest(
         simulation=mode == "MOCK",
@@ -77,6 +77,10 @@ def execute(task, records, executor: Execution | None = None):
     ):
         raise ValueError("Checkpoint không đúng thứ tự.")
     data = unpack(records)
+    if cfg.get("writing_contract") or cfg.get("preset"):
+        from .gates import preflight
+        if stage in ("CONTEXT-01", "P06-01"):
+            preflight(data, duration)
     prompt = None
     usage = None
     inputs = {}
@@ -141,6 +145,12 @@ def execute(task, records, executor: Execution | None = None):
         elif name == "P06":
             ctx = data["CONTEXT-" + num]
             inputs = ctx.model_dump()
+            if cfg.get("writing_contract"):
+                ids = set(plan.characters)
+                inputs["fixed_bible"]["characters"] = [
+                    c for c in inputs["fixed_bible"]["characters"] if c["id"] in ids]
+                inputs["story_state"]["character_states"] = {
+                    k: v for k, v in state.character_states.items() if k in ids}
             args = (ctx,)
         elif name == "P08":
             chapter = data["P06-" + num]

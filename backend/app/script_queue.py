@@ -1,14 +1,17 @@
 """Persistent script scheduler queue, worker lease ownership, and disk usage checks."""
 import shutil
 from pathlib import Path
+from threading import Event, Thread
 from time import time
 
 from .ai.contracts import Fault
+from .ai.hybrid import WAIT
 from .db import DATA, transaction
 
 LEASE_SECONDS = 30.0
 STRATEGIES = ("manual", "semi", "auto")
 STATES = (
+    *WAIT, "WAITING_REVIEW", "IDLE",
     "QUEUED",
     "RUNNING",
     "PAUSED",
@@ -27,7 +30,8 @@ ACTIONS = {
         "CANCELLED",
     ),
 }
-ACTIVE_STATES = {"QUEUED", "RUNNING", "PAUSED", "WAITING_RETRY", "WAITING_APPROVAL"}
+ACTIONS["cancel"][0].update(WAIT | {"WAITING_REVIEW", "IDLE"})
+ACTIVE_STATES = WAIT | {"WAITING_REVIEW", "QUEUED", "RUNNING", "PAUSED", "WAITING_RETRY", "WAITING_APPROVAL"}
 
 
 def ensure_table(q):
@@ -37,7 +41,7 @@ def ensure_table(q):
             strategy TEXT NOT NULL DEFAULT 'manual'
                 CHECK(strategy IN ('manual', 'semi', 'auto')),
             state TEXT NOT NULL DEFAULT 'QUEUED'
-                CHECK(state IN ('QUEUED', 'RUNNING', 'PAUSED', 'WAITING_RETRY',
+                CHECK(state IN ('IDLE', 'WAITING_QUOTA', 'WAITING_GEMINI_REWRITE', 'WAITING_REVIEW', 'QUEUED', 'RUNNING', 'PAUSED', 'WAITING_RETRY',
                                 'WAITING_APPROVAL', 'COMPLETED', 'FAILED', 'CANCELLED')),
             run_at REAL NOT NULL DEFAULT 0,
             owner TEXT,
@@ -142,19 +146,25 @@ def enqueue_batch(story_ids, strategy="semi", stagger_seconds=0.0, start_at=None
     return items
 
 
-def claim(owner, now=None, lease_ttl=LEASE_SECONDS):
+def claim(owner, now=None, lease_ttl=LEASE_SECONDS, *, hybrid_only=False):
     if not owner or not str(owner).strip():
         raise Fault("validation", "Thiếu mã worker owner.", 400)
     ts = time() if now is None else float(now)
     with transaction(True) as q:
         ensure_table(q)
         row = q(
-            """SELECT * FROM script_queue
-               WHERE (state IN ('QUEUED', 'WAITING_RETRY') AND run_at <= ?)
-                  OR (state = 'RUNNING' AND COALESCE(lease_until, 0) <= ?)
-               ORDER BY run_at ASC, updated ASC LIMIT 1""",
-            ts,
-            ts,
+            """SELECT s.* FROM script_queue s LEFT JOIN jobs j ON j.story_id=s.story_id
+               WHERE ((s.state IN ('QUEUED','WAITING_RETRY','WAITING_QUOTA','WAITING_GEMINI_REWRITE')
+                        AND s.run_at <= ?) OR (s.state='RUNNING' AND COALESCE(s.lease_until,0) <= ?))
+                 AND (?=0 OR (s.strategy IN ('semi','auto') AND
+                       json_extract(j.config_snapshot,'$.engine')='story_hybrid' AND
+                       json_extract(j.config_snapshot,'$.preset') IS NOT NULL))
+               ORDER BY CASE WHEN s.state='RUNNING' OR
+                                  (j.progress>0 AND s.state='QUEUED') THEN 0
+                             WHEN s.state='WAITING_GEMINI_REWRITE' THEN 1
+                             WHEN s.state='WAITING_QUOTA' THEN 2 ELSE 3 END,
+                        s.run_at ASC, s.updated ASC LIMIT 1""",
+            ts, ts, int(hybrid_only),
         ).first()
         if not row:
             return None
@@ -345,3 +355,43 @@ def disk_usage(path=None, warn_gb=2.0, critical_gb=0.5):
         level=level,
         warning=warning,
     )
+
+
+def run_once(owner):
+    """Advance one explicitly scheduled Hybrid checkpoint, never approve a story."""
+    from .story import local
+    item = claim(owner, hybrid_only=True)
+    if item is None:
+        return None
+    sid = item["story_id"]
+    stop = Event()
+
+    def pulse():
+        while not stop.wait(LEASE_SECONDS / 3):
+            if not heartbeat(sid, owner):
+                return
+
+    thread = Thread(target=pulse, daemon=True)
+    thread.start()
+    try:
+        with transaction() as q:
+            current = local.status(q, sid)
+        if current["stage"] not in ("BLOCKED", "WAITING_APPROVAL", "COMPLETED"):
+            current = local.advance(sid, current["cursor"], owner=owner)
+            if current["queue_state"] in WAIT | {"WAITING_REVIEW"}:
+                return get_item(sid)
+        stage = current["stage"]
+        state = {"BLOCKED": "WAITING_REVIEW", "WAITING_APPROVAL": "WAITING_APPROVAL",
+                 "COMPLETED": "COMPLETED"}.get(stage, "QUEUED")
+        return release(sid, owner, state)
+    except Exception as exc:
+        # Never persist untrusted exception text or overwrite a cancelled lease.
+        try:
+            return release(sid, owner, "FAILED", error="checkpoint_failed")
+        except Fault as lost:
+            if lost.code != "ownership":
+                raise lost from exc
+            return get_item(sid)
+    finally:
+        stop.set()
+        thread.join()

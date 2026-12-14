@@ -8,13 +8,14 @@ from time import time
 from uuid import uuid4
 
 from .. import queue
+from ..ai import hybrid as policy
 from ..ai.contracts import Fault
 from ..ai.local_llm import DEFAULT_LOCAL_MODEL, LOCAL_DIGESTS, LocalOpenAIProvider
 from ..core.gpu_coordinator import get_gpu_coordinator
 from ..db import DATA, transaction
 from . import catalog, live_review, pipeline, quality, script_export, storage
 from .context import count
-from . import route
+from . import gates, route
 from .similarity import digest
 
 
@@ -27,14 +28,22 @@ def create(key, genre="Tự động", **settings):
 
 
 def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="manual",
-           quantity=1, run_at=0, account_tasks=(), account_cap=0, account_model=""):
+           quantity=1, run_at=0, account_tasks=(), account_cap=0, account_model="", hybrid=None, writing_contract=None):
     if duration not in (30, 45, 60) or quantity not in (1, 5, 10, 20):
         raise Fault("config", "Thời lượng hoặc số lượng không hợp lệ.")
     if mode not in ("LOCAL", "ACCOUNT", "HYBRID") or strategy not in ("manual", "semi", "auto"):
         raise Fault("mode", "Sai cấu hình sản xuất.")
-    if (mode == "HYBRID") != bool(account_tasks) or set(account_tasks) - {f"P{i:02}" for i in range(1, 12)}:
+    if hybrid is not None:
+        if (mode != "HYBRID" or quantity != 1 or not hybrid.get("profile_id")
+                or not hybrid.get("gemini_model") or hybrid.get("preset") not in policy.PRESETS
+                or hybrid.get("production_mode") not in policy.MODES):
+            raise Fault("route", "Cấu hình Hybrid không hợp lệ.", 409)
+        if hybrid["preset"] == "GPT_GEMINI_FREE" and (
+                not account_cap or not account_model or not route.account_ready()):
+            raise Fault("account_blocked", "Chưa xác minh hạn mức trong gói.", 403)
+    elif (mode == "HYBRID") != bool(account_tasks) or set(account_tasks) - {f"P{i:02}" for i in range(1, 12)}:
         raise Fault("route", "Chọn tác vụ ACCOUNT cụ thể cho HYBRID.")
-    if mode != "LOCAL" and (not account_cap or not account_model or quantity != 1 or not route.account_ready()):
+    if hybrid is None and mode != "LOCAL" and (not account_cap or not account_model or quantity != 1 or not route.account_ready()):
         raise Fault("account_blocked", "Chưa xác minh hạn mức trong gói. Không gửi yêu cầu.", 403)
     if mode == "LOCAL" and (account_cap or account_model):
         raise Fault("route", "LOCAL không dùng thông tin tài khoản.")
@@ -42,6 +51,12 @@ def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="ma
                   model_digest=LOCAL_DIGESTS[DEFAULT_LOCAL_MODEL], strategy=strategy, quantity=quantity,
                   run_at=run_at, account_tasks=sorted(set(account_tasks)), account_cap=account_cap,
                   account_model=account_model)
+    if hybrid:
+        writing_contract = hybrid.get("writing_contract")
+        for k in ("preset", "production_mode", "profile_id", "gemini_model", "manual_plan"):
+            config[k] = hybrid.get(k)
+    if writing_contract:
+        config["writing_contract"] = writing_contract
     with transaction(True) as q:
         old = q("SELECT id,config_json FROM batches WHERE request_key=?", key).first()
         if old:
@@ -54,6 +69,9 @@ def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="ma
                 raise Fault("conflict", "Mã tạo truyện đã dùng.", 409)
             return [status(q, row["story_id"]) for row in q(
                 "SELECT story_id FROM jobs WHERE batch_id=? ORDER BY rowid", old["id"])]
+        if hybrid and q("SELECT 1 FROM batches WHERE json_extract(config_json,'$.profile_id')=?",
+                        config["profile_id"]).first():
+            raise Fault("approval", "Lượt phê duyệt này đã dùng cho một truyện.", 409)
         bid = uuid4().hex
         q("INSERT INTO batches VALUES(?,?,?,?,?)", bid, key, json.dumps(config), 0, time())
         batch = catalog.StoryBatch(duration=duration, genre=genre)
@@ -62,7 +80,8 @@ def submit(key, genre="Tự động", *, duration=30, mode="LOCAL", strategy="ma
         for n in range(quantity):
             sid = uuid4().hex
             q("INSERT INTO stories(id,title,genre_json) VALUES(?,?,?)", sid, mode + " · " + sid[:8], "{}")
-            snapshot = json.loads(catalog.pin(q, batch, n, sid, common))
+            snapshot = json.loads(catalog.pin(q, batch, n, sid, common, writing_contract=writing_contract)
+                                  if writing_contract else catalog.pin(q, batch, n, sid, common))
             snapshot.update({k:v for k,v in config.items() if k != "genre"}, outputs=["script"])
             q("""INSERT INTO jobs(id,batch_id,story_id,status,stage,config_snapshot,created_at,updated_at)
                  VALUES(?,?,?,'WAITING_APPROVAL','SELECTION',?,?,?)""",
@@ -99,20 +118,33 @@ def status(q, sid):
         else:
             stage = report.get("next", "CHECK")
     cursor = digest(json.dumps([sid, stage, v, report.get("nonce"), story["cost"]["calls"], digest(preview or "")]))
+    cfg = json.loads(q("SELECT config_snapshot FROM jobs WHERE id=?", story["job_id"]).first()["config_snapshot"])
+    extra = policy.details(q, sid, cfg, stage, report) if cfg.get("preset") else dict(model=DEFAULT_LOCAL_MODEL)
+    if cfg.get("writing_contract") or cfg.get("preset"):
+        extra["rewrite_history"] = qc["history"]
+    if cfg.get("writing_contract"):
+        extra["writing_contract"] = cfg["writing_contract"]
     return dict(story_id=sid, title=story["title"], mode=story["mode"], simulation=False,
                 duration=story["duration"], target_chapters=count(story["duration"]), genre=story["genre"],
                 strategy=control["strategy"], queue_state=control["state"], error=control["error"],
                 run_at=control["run_at"], progress=story["progress"], issues=report.get("issues", []),
                 stage=stage, cursor=cursor, preview=preview, version=v, cost=story["cost"], quality=qc["stage"],
-                score=report.get("total"), chapters=len(story["chapters"]), model=DEFAULT_LOCAL_MODEL)
+                score=report.get("total"), chapters=len(story["chapters"]), **extra)
 
 
 def record(q, sid, stage, executor, success):
-    for _, retry, inp, out, seconds, reason in executor.attempts:
+    attempts = getattr(executor, "attributed", None)
+    if attempts is None:
+        attempts = [(executor.source, executor.model, a) for a in executor.attempts]
+    for source, model, (_, retry, inp, out, seconds, reason) in attempts:
         state = ("ok" if success else "invalid") if reason == "stop" else reason
+        if state == "ok" and source == "local_llm" and hasattr(executor, "switch_reason"):
+            state = ("LOCAL_DRAFT" if stage.startswith("P06-") else "ok") + ":" + executor.switch_reason
+        if state.startswith("ok") and getattr(executor, "needs_rewrite", False):
+            state = "WAITING_GEMINI_REWRITE" + state[2:]
         q("""INSERT INTO usage(story_id,attempt_id,provider,model,task,input_tokens,output_tokens,
              cost_microusd,status,created_at,elapsed_ms,retry_index)
-             VALUES(?,?,?,?,?,?,?,0,?,?,?,?)""", sid, uuid4().hex, executor.source, executor.model,
+             VALUES(?,?,?,?,?,?,?,0,?,?,?,?)""", sid, uuid4().hex, source, model,
           stage, inp, out, state, time(), round(seconds * 1000), retry)
 
 
@@ -135,6 +167,9 @@ def approve(sid, cursor):
              WHERE story_id=? AND version=? AND kind='full_script.json')
              WHERE id=? AND script_version=?""", sid, v, sid, v)
         require_approval(q, sid, v)
+        if current.get("preset"):
+            q("""UPDATE script_queue SET state='QUEUED', run_at=0, updated=?
+                 WHERE story_id=? AND strategy!='manual' AND state='WAITING_APPROVAL'""", time(), sid)
         return status(q, sid)
 
 
@@ -195,6 +230,9 @@ def advance(sid, cursor, *, owner=None):
         from ..script_queue import check_owner
         check_owner(q, sid, owner)
         current = status(q, sid)
+        if current.get("preset") and (current["queue_state"] in ("PAUSED", "CANCELLED") or
+                (current["queue_state"] in policy.WAIT and current["run_at"] > time())):
+            raise Fault("cooldown", "Chưa đến thời điểm tiếp tục.", 409)
         if current["cursor"] != cursor or current["stage"] in ("COMPLETED", "BLOCKED", "WAITING_APPROVAL"):
             raise Fault("version", "Checkpoint hết hiệu lực.", 409)
         return current["stage"]
@@ -222,23 +260,90 @@ def advance(sid, cursor, *, owner=None):
                 guard(q)
                 final_step(q, story, stage)
                 return status(q, sid)
-        if v:
+        gated = bool(pinned.get("preset") or pinned.get("writing_contract"))
+        if gated and not v and stage.startswith("P10-"):
+            result = gates.revise(pipeline.unpack(records), stage[4:], report, prompts["P10"], executor)
+        elif v:
             result = live_review.evaluate(story, report, stage, pipeline.unpack(records), prompts, executor)
         else:
             task = dict(stage=stage, story_id=sid, job_id=story["job_id"], config_snapshot=cfg, unit_index=len(records))
             result = pipeline.execute(task, records, executor)
         with transaction(True) as q:
             guard(q)
+            if gated and not v and stage.startswith("P08-"):
+                issues, executor.needs_rewrite = gates.chapter(pipeline.unpack(records), stage[4:], result["data"])
             record(q, sid, stage, executor, True)
+            if pinned.get("preset") and owner is None:
+                q("""UPDATE script_queue SET state=CASE WHEN strategy='manual' THEN 'IDLE' ELSE 'QUEUED' END,
+                     error=NULL, run_at=0, updated=? WHERE story_id=?""", time(), sid)
             if v:
                 live_review.commit(q, story, stage, result)
+            elif gated and stage.startswith("P10-"):
+                replace_draft(q, story, stage[4:], records, parents, result, report)
+            elif getattr(executor, "needs_rewrite", False):
+                reject_draft(q, story, stage[4:], issues)
             else:
+                if gated and stage.startswith("P08-") and report:
+                    q("""UPDATE rewrites SET details=json_set(details,'$.after_issues',json(?))
+                         WHERE story_id=? AND round=(SELECT MAX(round) FROM rewrites WHERE story_id=?)""",
+                      json.dumps(issues), sid, sid)
+                    q("UPDATE quality_reports SET report=? WHERE story_id=? AND version=0",
+                      json.dumps({"issues": []}), sid)
                 storage.save_step(q, task, result, parents)
             return status(q, sid)
     except Exception as exc:
+        if (pinned.get("preset") and isinstance(exc, Fault)
+                and exc.code in policy.QUOTA | {"waiting_review", "account_request_cap", "request_cap"}):
+            with transaction(True) as q:
+                guard(q)
+                record(q, sid, stage, executor, False)
+                state = "WAITING_GEMINI_REWRITE" if stage.startswith("P10-") else "WAITING_QUOTA"
+                old = q("SELECT error FROM script_queue WHERE story_id=?", sid).first()["error"] or ""
+                retries = int(old[-1]) + 1 if old.startswith("quota_retry_") else 1
+                if exc.code not in policy.QUOTA or retries > 3:
+                    state = "WAITING_REVIEW"
+                due = time() + max(60, exc.delay or 900) if state in policy.WAIT else 0
+                code = "quota_retry_" + str(retries) if state in policy.WAIT else exc.code
+                q("""UPDATE script_queue SET state=?,owner=NULL,lease_until=NULL,error=?,run_at=?,updated=?
+                     WHERE story_id=?""", state, code, due, time(), sid)
+                return status(q, sid)
         if executor.attempts:
             with transaction(True) as q:
                 record(q, sid, stage, executor, False)
         if isinstance(exc, (ValueError, OSError, IndexError, KeyError, StopIteration)):
             raise Fault("checkpoint", "Kiểm tra checkpoint, schema và dàn ý.", 409) from None
         raise
+
+
+def reject_draft(q, story, number, issues):
+    sid = story["id"]
+    rounds = len(quality.view(q, sid, 0)["history"])
+    stage = "P10-" + number if rounds < 2 else "BLOCKED"
+    report = dict(chapter=int(number), issues=issues, nonce=uuid4().hex)
+    q("INSERT OR REPLACE INTO quality_reports VALUES(?,?,?,?)", sid, 0, json.dumps(report), time())
+    q("INSERT OR REPLACE INTO quality_runs VALUES(?,?,?,0,?)", sid, 0, "NEEDS_REVIEW", rounds)
+    q("UPDATE jobs SET stage=?,updated_at=? WHERE id=?", stage, time(), story["job_id"])
+
+
+def replace_draft(q, story, number, records, parents, result, report):
+    """Append immutable revision, then advance only the active checkpoint pointer."""
+    sid, job = story["id"], story["job_id"]
+    rounds = len(quality.view(q, sid, 0)["history"])
+    stage = "P06-" + number
+    if rounds >= 2 or list(records)[-1] != stage:
+        raise Fault("limit", "Không được sửa chương này.", 409)
+    chapter, usage = result
+    aid = uuid4().hex
+    output = dict(records[stage], data=chapter, usage=usage, revision=rounds + 1)
+    path = DATA / "workspace" / sid / (aid + ".json")
+    raw = json.dumps(output, ensure_ascii=False)
+    q.write_new(path, raw.encode())
+    q("INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?)", aid, sid, stage, rounds + 2,
+      str(path.relative_to(DATA)), digest(raw), json.dumps(parents), time())
+    q("UPDATE steps SET output_artifact_id=? WHERE job_id=? AND stage=?", aid, job, stage)
+    q("UPDATE chapters SET text=?,artifact_id=? WHERE story_id=? AND ordinal=?",
+      chapter["text"], aid, sid, int(number))
+    q("INSERT INTO rewrites VALUES(?,?,?,?,?)", sid, rounds + 1, 0, 0,
+      json.dumps(dict(chapter=int(number), calls=[usage], issues=report["issues"], artifact=aid)))
+    q("UPDATE quality_runs SET rounds=rounds+1 WHERE story_id=?", sid)
+    q("UPDATE jobs SET stage=?,updated_at=? WHERE id=?", "P08-" + number, time(), job)
