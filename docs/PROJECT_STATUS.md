@@ -1,3 +1,10 @@
+## 14/12/2026 · Wave 3 Real Story & Wave 5A Windows CI
+
+- **Wave 5A (Windows CI):** Đã push `codex/integration-v12-script-only`; [Run 49218297389](https://github.com/June-wap/Audio-mBasic/actions/runs/49218297389) trên `10d2678` đạt **SUCCESS**. Đang kích hoạt CI cho các commit sửa lỗi 4B thực tế.
+- **Wave 3 (`V12-037` CLOSED, `V12-038` PARTIAL/BLOCKED_AT_QC):** Khởi động Ollama Local Only (`OLLAMA_NO_CLOUD=1`, `OLLAMA_CONTEXT_LENGTH=32768`, `cloud.disabled=true`). Chạy thật 1 truyện 30 phút bằng `gemma3:4b` (*Gốm Vong Sinh*, `Linh dị/quy tắc`, 7 chương, `6.545` từ, `28,46` phút ước tính, `469.659` in / `163.222` out tokens, `45,9` tok/s, Peak VRAM `2,90 GB`, `$0`). Sau 2 vòng `P10`, `P09` đạt `100/100` reviewer score nhưng tổng điểm sau trừ lỗi `P08`/`validators` là **`67/100 < 85`** nên Quality Gate chặn xuất (`BLOCKED`). Chờ Owner đọc thử bản thảo để quyết định bước tiếp theo.
+
+---
+
 ## 14/12/2026 · Wave 2 Integration & Independent QA (`76a976e` / `6f69af4`)
 
 - Đã điều phối và tích hợp 5 Subagent (`A: d75aada`, `B: e5a28e8`, `C: 8e914b2`, `D: f1dc518`, `E: 6f69af4`) trên `codex/integration-v12-script-only`.

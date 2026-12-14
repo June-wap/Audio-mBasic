@@ -1,23 +1,38 @@
-# Truyện LOCAL 30 phút · Wave 1 · 14/12/2026
+# Truyện LOCAL 30 phút · Wave 3 · 14/12/2026
 
-**BLOCKED_NEEDS_OWNER_ACTION** trên nguồn `7f51795` (kiểm tra lại lúc `2026-12-14T04:28:41Z`). Chỉ kiểm tra LIVE bằng GET. [JSON tại thời điểm đo](benchmarks/local_llm/real_story_30.json).
+**V12-037 CLOSED (Ollama Local Only)** · **V12-038 PARTIAL (Chạy thật 7 chương, dừng trung thực tại Quality Gate 67/100)**.
 
-## Kiểm tra trực tiếp
+## 1. Xác minh Ollama Local Only (`V12-037`)
 
-- Lần kiểm tra mới nhất (`2026-12-14T04:28:41Z`): không có tiến trình `ollama.exe` đang chạy, `127.0.0.1:11434` không thể kết nối (`Unable to connect to the remote server`). Preflight `.venv/Scripts/python.exe benchmark_local_story.py` trả `status="BLOCKED_NEEDS_OWNER_ACTION"`, `reason="unverified_server"`, `live_generation_started=false`, mã thoát `1`.
-- Trước đó ở lần đo `2026-12-14T04:10:04Z` trên `63d78e2`, `ollama.exe` PID 12864 từng trả `/api/status` với `{"cloud":{"disabled":false,"source":"none"}}` (`reason="local_cloud"`).
-- Dừng trước prompt. Không sinh truyện, tải model, dùng hạn mức, đổi cấu hình, đóng hay mở máy chủ. Chưa có số đo hiệu năng hoặc bản xuất thật.
-- Cần Owner khởi động Ollama với `OLLAMA_NO_CLOUD=1` tại `127.0.0.1:11434` theo mục 9 của [báo cáo PoC](LOCAL_LLM_POC_REPORT.md) để `/api/status` xác nhận `cloud.disabled=true` và digest `gemma3:4b` khớp trước khi chạy `--run-one`. Việc đặt biến cho riêng CLI đo không thay đổi máy chủ đang chạy.
+- Tiến trình `ollama serve` (v0.40.22) chạy với `OLLAMA_NO_CLOUD=1` và `OLLAMA_CONTEXT_LENGTH=32768` tại `http://127.0.0.1:11434`.
+- `/api/status` xác nhận `{"cloud":{"disabled":true}}`.
+- `/api/tags` xác nhận duy nhất `gemma3:4b` digest `68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7`, không có `remote_host`/`remote_model`.
+- Chi phí API: **$0** (`cost_microusd=0`, `simulation=false`, `is_mock=false`, không fallback Paid API).
 
-## Thay đổi và kiểm thử
+## 2. Kết quả chạy truyện thật 30 phút (`benchmark_local_story.py --run-one`)
 
-- Thêm CLI đo, bộ kiểm thử riêng và JSON kiểm tra máy. Đường LOCAL hiện có đi từ `frontend/src/script.tsx` qua `/api/v1/scripts/{sid}/advance` trong `script_api.py` đến `story.local.advance` và LocalExecution. Đối chiếu mã nguồn, chưa xác minh UI với inference thật.
-- `.venv/Scripts/python.exe -m pytest -q tests/test_benchmark_local_story.py tests/test_local_llm.py` đạt `29 passed in 3.80s` (xác minh lại trên `7f51795`). Bộ mở rộng trước đó (`tests/test_benchmark_local_story.py tests/test_local_gateway.py tests/test_local_llm.py tests/test_script_local.py`) đạt 36/36 trong 9,28 giây (một cảnh báo Starlette TestClient). Transport sinh truyện trong test là **MOCK**. Chưa đo gián đoạn giữa lúc sinh thật.
-- Build, Playwright và hồi quy toàn bộ thuộc đợt tích hợp cuối.
+- **Story ID:** `a9b92f549a3e420aa7ef319d5b8006fc`
+- **Tên truyện:** *Gốm Vong Sinh*
+- **Thể loại:** `Linh dị/quy tắc`
+- **Số chương:** `7/7` chương hoàn chỉnh
+- **Độ dài thực tế:** `6.545` đơn vị khoảng trắng (`29.376` ký tự)
+- **Thời lượng đọc ước tính (230 đơn vị/phút):** `28,46` phút *(chỉ là ước tính theo tốc độ đọc cấu hình, không phải thời lượng audio)*
+- **Số liệu đo lường (cộng dồn 121 lượt gọi có usage hợp lệ):**
+  - Tổng input tokens: `469.659`
+  - Tổng output tokens: `163.222`
+  - Tốc độ trung bình: `45,9` output token/giây (một số pha `P01–P07` đạt `50,8–51,9` token/giây)
+  - TTFT: `null` (provider JSON non-streaming)
+  - Peak RAM hệ thống: `16,87 GB` (`16.871.223.296` bytes)
+  - Peak VRAM model: `2,90 GB` (`2.895.065.906` bytes)
+  - Số lần retry: `24` (tính cả các lượt trước khi vá lỗi 4B) · Số vòng rewrite `P10`: `2` (tối đa cho phép)
+- **Chất lượng & Similarity:**
+  - `reviewer_scores` (`P09`): `100/100` (`hook:15, logic:20, character:10, pacing:15, originality:15, emotion:10, audio_prose:10, ending:5`)
+  - `total` (sau trừ điểm lỗi từ `P08` & `validators`): **`67/100`** (`critical: 11, high: 15, medium: 7, low: 14`, gồm thiếu tên nhân vật `'Lão Phó Thôn'` ở Chương 6–7 và các nhận xét logic/văn phong từ `P08`)
+  - `similarity_matches`: `0`
+  - **Trạng thái cuối:** **`BLOCKED`** tại Quality Gate (không hạ chuẩn `<85`, không bỏ qua lỗi `high/critical`, không xuất ZIP).
 
-## Bàn giao
+## 3. Tệp bàn giao cho Owner đọc thử
 
-1. Chạy `.venv/Scripts/python.exe benchmark_local_story.py` từ gốc repo. Mặc định chỉ kiểm tra, in JSON, mã thoát 1 khi bị chặn. Không ghi DB.
-2. Chỉ sau khi Lead mở Wave 3, preflight đạt và GPU rảnh, dùng thêm `--run-one`. Mặc định dùng chung lease với runtime `data/automation/gpu_lease.sqlite`. Khi có nhiều worker hoặc thư mục dữ liệu khác, đặt cùng đường dẫn tuyệt đối `ASF_GPU_LEASE_DB` cho tất cả. Không chạy đồng thời với hồi quy hoặc workload GPU khác.
-3. DB, workspace và `benchmark.json` ở `.runtime/local-story-30` ngoài Git. Khóa tạo cố định để chạy lại tiếp tục cùng một truyện. Tối đa 64 bước mỗi lượt. Dừng khi lỗi hoặc WAITING_APPROVAL. Owner mở UI với `ASF_DATA` trỏ đến thư mục này và cùng lease để đọc, duyệt đúng phiên bản. Sau khi duyệt, chạy lại để hoàn tất P13 và kiểm checksum ZIP. Không tự duyệt.
-4. Token, retry, rewrite thành công và tốc độ tổng token xuất trên tổng giây gọi được cộng dồn từ usage. Thời gian và đỉnh bộ nhớ chỉ tính lượt gọi CLI hiện tại. RAM toàn máy và VRAM model do Ollama báo được lấy mẫu mỗi giây, có thể bỏ lỡ đỉnh. Thiếu mẫu thì bỏ trường. TTFT để null vì provider trả JSON không streaming. Thời lượng đọc ước tính 230 đơn vị khoảng trắng/phút. Chưa mở 45/60 phút hoặc batch.
+- Bản thảo đầy đủ 7 chương: `.runtime/local-story-30/sample_preview/gom_vong_sinh_30m_draft.txt`
+- Báo cáo chất lượng chi tiết: `.runtime/local-story-30/sample_preview/quality_report.json`
+- Benchmark JSON: [real_story_30.json](benchmarks/local_llm/real_story_30.json)
