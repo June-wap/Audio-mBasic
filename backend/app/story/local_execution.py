@@ -63,6 +63,11 @@ class LocalExecution:
         spec = contract.model_json_schema()
         defs = spec.get("$defs", {})
         schema = wire(spec, defs)
+        if task == "P03":
+            init_props = schema.get("properties", {}).get("initial_state", {}).get("properties", {})
+            for empty_field in ("timeline", "revealed"):
+                if empty_field in init_props:
+                    init_props[empty_field]["maxItems"] = 0
         prompt += instructions(task, self.duration)
         prefix = ""
         schema_hint = ""
