@@ -1,0 +1,9 @@
+{
+  "status": "BLOCKED_NEEDS_OWNER_ACTION",
+  "server": "http://127.0.0.1:11434",
+  "model": "gemma3:4b",
+  "live_generation_started": false,
+  "checked_at": "2026-12-14T04:28:41.897832+00:00",
+  "target_minutes": 30,
+  "reason": "unverified_server"
+}
