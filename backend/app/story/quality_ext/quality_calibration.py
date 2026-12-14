@@ -94,6 +94,13 @@ CATEGORY_RUBRIC_DEDUCTIONS: dict[str, tuple[str, int]] = {
     "style": ("audio_prose", 4),
     "ending": ("ending", 5),
     "thread": ("ending", 5),
+    # Q2/Q3 explicit category mappings (closes Q6-OBS-01)
+    "character_motivation": ("character", 10),
+    "character_state": ("character", 10),
+    "knowledge_state": ("logic", 10),
+    "foreshadowing": ("logic", 8),
+    "plot_threads": ("ending", 5),
+    "ending_payoff": ("ending", 5),
 }
 
 SEVERITY_DEDUCTION_FACTOR: dict[str, float] = {
