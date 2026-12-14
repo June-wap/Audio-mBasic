@@ -3,8 +3,8 @@
 
 - **Frontend Production Build (`npm --prefix frontend run build`):** **PASSED** (`tsc --noEmit && vite build`, `3.08s`, 0 lỗi, 0 warning).
 - **Test Collection & Single-Pass Full Regression (`ASF-078`):** **230 tests collected**, **`230 passed, 1 warning in 1368.87s (0:22:48)`** trong **một lượt chạy đơn duy nhất** (`0` fail, `0` error, `0` skipped — không cộng dồn kết quả).
-- **Khắc phục `ASF-080` & `ASF-081`:** Ephemeral port cho `test_audio_only_v11_ui.py` và phân biệt hành vi thực tế `manual` (pause sau `P04`) vs `semi` (chạy liền mạch đến `EXPORT`) vs `auto` (MOCK-only qua đủ 11 điều kiện Quality Gate).
-- **Bảng Benchmark thực tế & Báo cáo đầy đủ:** `docs/RELEASE_CANDIDATE_REPORT.md`.
+- **Khắc phục `ASF-072`, `ASF-080`, `ASF-081`:** `ASF-072` phân biệt hành vi nghiệp vụ thực tế `Manual / Semi / Auto`; `ASF-080` khắc phục Scheduler dư trigger (`DATA/automation/` isolation + lease/dedup); `ASF-081` khắc phục Playwright dư job / đụng port `8003` (ephemeral free port).
+- **Phân loại Benchmark:** Full-duration 30/45/60m là `FFmpeg Silent Audio Encoding Benchmark (anullsrc)`, không phải toàn tuyến TTS Production Runtime; Batch 5/10/20 hiện có `NEEDS_REVIEW` = 5/10/20 (chưa chứng minh throughput truyện độc lập). Chi tiết tại `docs/RELEASE_CANDIDATE_REPORT.md`.
 
 ## Integration Milestone 04 & 05 Final · Clean-Room Verification · 13/12/2026
 

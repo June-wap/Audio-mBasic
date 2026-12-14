@@ -11,6 +11,7 @@
 - **Báo cáo Release Candidate:** `docs/RELEASE_CANDIDATE_REPORT.md` (kèm bảng benchmark thực tế và đối chiếu `ASF-060..081`).
 - **Kế hoạch Milestone 06 LIVE Validation:** `docs/LIVE_VALIDATION_PLAN.md`.
 - **Hướng dẫn Project Owner cài đặt & chạy bản RC trên Windows:** `docs/RC_WINDOWS_INSTALL_GUIDE.md`.
+- **Windows CI Final RC:** [run 49185562323](https://github.com/June-wap/Audio-mBasic/actions/runs/49185562323) — **PASSED (`success`, `2026-12-14T00:49:08Z`, SHA `ccfe3e8834ac45779b809097cd2b5f0bb16da5e9`)**.
 - **Single-Pass Regression (`ASF-078`):** **`230/230 PASSED`** trong 1 lượt chạy duy nhất (`1368.87s`, 0 fail, 0 skip); `npm run build` **PASSED** (`3.08s`).
 - **Cảnh báo:** Không gọi API trả phí, không merge `main`, chưa phát hành chính thức, **chưa tuyên bố LIVE production ready**.
 

@@ -1,6 +1,6 @@
 # 14/12/2026
-## Final Offline Release Candidate Acceptance · ASF-078, ASF-080, ASF-081 (FEATURE FREEZE)
-Phân biệt hành vi nghiệp vụ thực tế `manual` (pause sau `P04` Dàn ý chờ `resume`) vs `semi` (chạy liền mạch `P01..EXPORT`) vs `auto` (`ASF-081`), đóng hoàn chỉnh 9/9 FE-GAP ở cả Backend và Frontend (`SystemLogsPage`, `DashboardPage`), chạy lượt single-pass duy nhất đạt **230/230 PASSED** (`1368.87s`, đóng chính thức `ASF-078`), cập nhật bảng benchmark thực tế (Batch 5/10/20 + FFmpeg + Full-Duration 30/45/60m FFprobe drift `0ms`), và ban hành `docs/LIVE_VALIDATION_PLAN.md` cùng `docs/RC_WINDOWS_INSTALL_GUIDE.md`.
+## Final Offline Release Candidate Acceptance · ASF-072, ASF-078, ASF-080, ASF-081 (FEATURE FREEZE)
+Phân biệt hành vi nghiệp vụ thực tế `Manual / Semi / Auto` (`ASF-072`), khắc phục Scheduler dư trigger (`ASF-080`) và Playwright dư job / port `8003` (`ASF-081`), đóng hoàn chỉnh 9/9 FE-GAP ở cả Backend và Frontend (`SystemLogsPage`, `DashboardPage`), chạy lượt single-pass duy nhất đạt **230/230 PASSED** (`1368.87s`, đóng chính thức `ASF-078`), phân loại trung thực `FFmpeg Silent Audio Encoding Benchmark (anullsrc)` và `Batch 5/10/20 NEEDS_REVIEW`, rà soát số request & đơn giá thực tế trong `docs/LIVE_VALIDATION_PLAN.md`, và hoàn thiện `docs/RC_WINDOWS_INSTALL_GUIDE.md`.
 
 # 13/12/2026
 ## Milestone 05 · Offline Release Candidate V1.1 (ASF-072 đến ASF-078)

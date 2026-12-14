@@ -1,9 +1,10 @@
 # Quyết định
-## Final Offline RC Acceptance · ASF-078, ASF-080, ASF-081 (FEATURE FREEZE)
+## Final Offline RC Acceptance · ASF-072, ASF-078, ASF-080, ASF-081 (FEATURE FREEZE)
 
-- **ASF-081 (Phân biệt `manual` vs `semi` vs `auto`):** Chế độ `manual` tự động tạm dừng (`PAUSED`) sau bước `P04` (Story Bible & Dàn ý) để người dùng chủ động rà soát và bấm `Resume` viết chương; chế độ `semi` chạy liền mạch `P01..EXPORT` và dừng trước Quality/Approval Gate (giữ nguyên 100% contract Phase 3/4 & `ASF-079`); chế độ `auto` (MOCK-only) chạy xuyên suốt Quality Gate 11 điều kiện + Audio MOCK.
+- **ASF-072 (Phân biệt `Manual / Semi / Auto`):** Chế độ `manual` tự động tạm dừng (`PAUSED`) sau bước `P04` (Story Bible & Dàn ý) để người dùng chủ động rà soát và bấm `Resume` viết chương; chế độ `semi` chạy liền mạch `P01..EXPORT` và dừng trước Quality/Approval Gate (giữ nguyên 100% contract Phase 3/4 & `ASF-079`); chế độ `auto` (MOCK-only) chạy xuyên suốt Quality Gate 11 điều kiện + Audio MOCK.
+- **ASF-080 (Scheduler dư trigger) & ASF-081 (Playwright dư job / port `8003`):** Dọn `DATA/automation/` giữa các test + lease/dedup (`ASF-080`); dùng ephemeral free port cho `test_audio_only_v11_ui.py` (`ASF-081`).
 - **ASF-078 (Single-Pass Rule):** Chỉ ghi nhận `ASF-078 = DONE` khi toàn bộ `230/230` test chạy PASS trong một lượt duy nhất (`1368.87s`), không cộng dồn kết quả từ nhiều lượt chạy tách rời.
-- **Feature Freeze:** Đóng băng tính năng V1.1 trên `integration/audio-only-v1.1`; mọi xác minh có phí chuyển sang Milestone 06 theo `docs/LIVE_VALIDATION_PLAN.md`.
+- **Phân loại trung thực Benchmark & Feature Freeze:** Ghi rõ Full-Duration 30/45/60m là `FFmpeg Silent Audio Encoding Benchmark (anullsrc)` (không phải toàn tuyến TTS Production Runtime) và Batch 5/10/20 hiện đều `NEEDS_REVIEW`. Đóng băng tính năng V1.1 trên `integration/audio-only-v1.1`.
 
 ## Milestone 05 · Offline Release Candidate V1.1 (`integration/audio-only-v1.1`, `ASF-072` → `ASF-078`)
 

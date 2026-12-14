@@ -5,7 +5,8 @@
 Hoàn tất nghiệm thu **Phase 8 — Final Offline Release Candidate V1.1 (Audio-Only)** trên nhánh `integration/audio-only-v1.1` (**chưa merge `main`**, **chưa phát hành chính thức**, **chưa tuyên bố LIVE production ready**). Báo cáo đầy đủ tại `docs/RELEASE_CANDIDATE_REPORT.md`:
 
 - **Single-Pass Full Regression (`ASF-078`):** **`230/230 PASSED`** trong **1 lượt chạy đơn duy nhất** (`1368.87s`, 0 fail, 0 skipped, không cộng dồn); `npm run build` **PASSED** (`3.08s`, 0 lỗi, 0 warning).
-- **Khắc phục `ASF-080` & `ASF-081`:** Chuyển `test_audio_only_v11_ui.py` sang ephemeral port (hết lỗi đụng port `8003`); phân biệt hành vi nghiệp vụ thực tế `manual` (pause sau `P04` Dàn ý chờ người dùng `resume`) vs `semi` (chạy liền mạch đến `EXPORT`, dừng trước Quality/Approval Gate) vs `auto` (MOCK-only, qua đủ 11 điều kiện Quality Gate).
+- **Khắc phục `ASF-072`, `ASF-080`, `ASF-081`:** Phân biệt hành vi nghiệp vụ `Manual / Semi / Auto` (`ASF-072`: `manual` pause sau `P04` chờ `resume`, `semi` chạy liền mạch `P01..EXPORT`, `auto` MOCK-only qua 11 điều kiện Quality Gate); khắc phục Scheduler dư trigger (`ASF-080`: dọn `DATA/automation/` giữa các test + single-instance lease/dedup); khắc phục Playwright dư job / đụng port `8003` (`ASF-081`: chuyển `test_audio_only_v11_ui.py` sang ephemeral free port).
+- **Phân loại trung thực Benchmark:** Full-duration 30/45/60m là `FFmpeg Silent Audio Encoding Benchmark (anullsrc)` (không phải toàn tuyến TTS Production Runtime); Batch 5/10/20 hiện đều `NEEDS_REVIEW` (chưa chứng minh throughput truyện độc lập hoàn chỉnh).
 - **Đóng 9/9 API Gaps (Backend + Frontend):** Hoàn tất nối `SystemLogsPage` (`/api/v1/system/logs`) và `DashboardPage` (`/api/v1/system/diagnostics`, `/api/v1/automation/schedules`).
 - **Tài liệu Milestone 06 & Cài đặt RC:** Ban hành `docs/LIVE_VALIDATION_PLAN.md` và `docs/RC_WINDOWS_INSTALL_GUIDE.md`.
 
