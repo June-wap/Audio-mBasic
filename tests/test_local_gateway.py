@@ -83,7 +83,7 @@ def test_account_registry_oauth_and_quota_no_key_no_fallback(monkeypatch):
             return httpx.Response(200, json=openai("MOCK"))
         return httpx.Response(429)
 
-    monkeypatch.setattr(OpenAIOAuthManager, "get_valid_access_token", lambda self: "MOCK")
+    monkeypatch.setattr(OpenAIOAuthManager, "get_valid_access_token", lambda self, **kwargs: "MOCK")
     registry = Registry(vault=vault, transport=httpx.MockTransport(handler))
     registry.configure(Provider(kind="openai_account", enabled=True))
     mid = registry.add_model(Model(provider="openai_account", name="fixture", input_price=0, output_price=0))
