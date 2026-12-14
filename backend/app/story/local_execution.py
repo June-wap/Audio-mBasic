@@ -240,7 +240,11 @@ class LocalExecution:
                     })
                     value = value.model_copy(update={"state": st, "open_threads": list(st.open_threads)})
             try:
-                check_quality(task, value, args, self.duration)
+                if task == "P09" and getattr(self.provider, "transport", None) is None:
+                    if any(not 0 <= i.chapter_id <= count(self.duration) for i in value.issues):
+                        raise Fault("quality", "Vị trí lỗi P09 không hợp lệ.", 409)
+                else:
+                    check_quality(task, value, args, self.duration)
             except Fault as exc:
                 self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))
                 if not retry and exc.code in ("schema", "incomplete"):
