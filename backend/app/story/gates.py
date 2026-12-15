@@ -311,7 +311,7 @@ def adjudicate_findings(data, number, findings, contract, executor, check):
         and f.get("rule_applicable") is not False
     ]
     if not candidates:
-        return findings, any(
+        return findings, (not check["passed"]) or any(
             f["severity"] in validators.BLOCK
             and f.get("verification_status") not in ("FALSE_POSITIVE", "NOT_APPLICABLE", "DUPLICATE")
             for f in findings
