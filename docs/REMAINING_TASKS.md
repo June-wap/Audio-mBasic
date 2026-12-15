@@ -1,3 +1,11 @@
+## 15/12/2026 · Sau First Gemini Free 30m LIVE Benchmark (`d0fd6761...`, `BLOCKED` ở `P08-01`)
+
+- **CR-GEM-01 (Critical):** Mở Bounded Semantic Adjudication (`gates.adjudicate_findings`) cho tuyến `HYBRID` (`gemini_free`) tại `backend/app/story/local.py:317` (hiện chỉ bật cho `executor.mode == "LOCAL"`), tránh khóa `BLOCKED` oan khi P08 trả finding `UNVERIFIED`.
+- **CR-GEM-02 (High):** Hỗ trợ trích xuất rule ID có tiền tố `!` (ví dụ `!U08`, `!C02`) trong `evidence.py` để không fallback sai sang `U04`.
+- **CR-GEM-03 (Medium):** Gia cố ràng buộc `ordinal` và bắt buộc tách đoạn `\n\n` (6–8 đoạn) trong prompt/schema `P06` cho `gemini-3.1-flash-lite`.
+- **Sau khi vá CR-GEM-01..03 + CI PASS:** Xin Owner phê duyệt 1 lượt đối chứng Gemini Free 30m mới cho *Biên bản chuông thứ ba* (`WAITING_APPROVAL`, `7/7` chương, `QC >= 85`).
+- **Phase E & F:** Giữ nguyên điều kiện chặn (Owner duyệt screenshot UI restoration; 45m/60m/Batch/RC chỉ mở sau khi 30m đạt nghiệm thu).
+
 ## 15/12/2026 · Sau Phase A Local Integration (`codex/integration-v12-script-only` @ `67af0007`)
 
 - **Windows CI (Chờ Owner cho phép push):** Đã tích hợp `aeafb95` → `67af0007` và pass `558/558` backend + `2/2` Playwright V1.2 + `npm run build` cục bộ; chờ Owner cho phép push `codex/integration-v12-script-only` để xác minh Windows CI đúng SHA tích hợp.

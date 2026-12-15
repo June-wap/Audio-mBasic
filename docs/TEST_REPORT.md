@@ -1,3 +1,12 @@
+## 15/12/2026 · Windows CI (`49442030155`) PASS & First Gemini Free 30m LIVE (`d0fd6761...`)
+
+- **Windows CI (`codex/integration-v12-script-only` @ `fa39e1e`):** Run `49442030155` (`ASF checks`) — **`SUCCESS`**.
+- **First Gemini Free 30m LIVE (`story_id=d0fd6761...`, `gemini-3.1-flash-lite`, `QUALITY_FIRST`, `request_cap=32`):**
+  - `P01–P05` + `CONTEXT-01`: **PASS** (`0` LLM calls, `0,50s`).
+  - `P06-01`: 2 lượt đầu `FAULT schema` (sai `ordinal`, `7,20s` & `7,53s`), lượt 3 **PASS** (`6,84s`, `863` từ, 1 đoạn gộp, đúng POV, 0 lặp đoạn).
+  - `P08-01`: **`BLOCKED`** (`8,38s`, `2` findings `UNVERIFIED`, không gọi Adjudication do `local.py:317` chỉ bật cho `LOCAL`).
+  - **Tổng tiêu thụ:** `6/32` request (`8.759` in / `3.818` out / `thinking=null`, `29,95s` LLM, `cost_microusd=0`; quota ledger `10/500` RPD tính cả `3` rows cũ + `1` discovery pre-check). Accepted chapters: `0/7`, `P07=0`, `P10=0`.
+
 ## 15/12/2026 · Phase A Final Integration Full Regression (`codex/integration-v12-script-only` @ `67af0007`)
 
 Trên nhánh tích hợp `codex/integration-v12-script-only` sau merge `--no-ff` `aeafb95` vào `3f3f487` (`67af0007`, 0 conflict):
