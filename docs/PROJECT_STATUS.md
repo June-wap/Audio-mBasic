@@ -1,3 +1,7 @@
+## 15/12/2026 · V1.2 Final Integration Audit & Gemini Free Readiness (`antigravity/wave-semantic-verification`)
+
+Dừng mở rộng Local Engine theo Strategy Freeze; bảo toàn nguyên vẹn checkpoint `43c8f5d3...` (`PRAGMA integrity_check=ok`, `1/7` chương, `P07-01` committed, `BLOCKED` tại `P08-02`). Hoàn tất Validator Safety Audit (`VAL-SAFE-01`: siết miễn trừ duplicate dialogue/rule/foreshadowing ở `<= 30` từ), GPT Manual Import (`MOCK_VERIFIED`) và ban hành `FINAL_INTEGRATION_REPORT.md`, `GEMINI_FREE_LIVE_READINESS_REPORT.md`, `V12_RELEASE_READINESS_REPORT.md`. Trạng thái Gemini LIVE: **`BLOCKED_NEEDS_OWNER_ACTION`** (chờ Codex Lead tích hợp `antigravity/wave-semantic-verification` vào `codex/integration-v12-script-only` đang ở `3f3f487` và Owner duyệt hồ sơ Free Tier mới). Chưa production ready.
+
 ## 15/12/2026 · Wave Chapter 2 Recovery & Hybrid Acceptance (Antigravity `antigravity/wave-semantic-verification`)
 
 Hoàn tất audit Chapter 2 (`43c8f5d3...`, Gate H4 PASSED `1/7` chương, `P07-01` committed 1 lần, dừng `BLOCKED` ở `P08-02` do `21/30` đoạn lệch POV + `10/30` đoạn lặp 5× trên Gemma 4B và tag `[P11.S2]` ở finding `2-1`), bổ sung `check_pov_consistency()`, `classify_duplicate_scenes()`, đồng bộ `P06 incomplete` trên `live_execution.py` và bộ test Task I (`79/79` MOCK + `2/2` Playwright + build PASS). Dừng tối ưu Local theo Stop Condition, bàn giao Codex Lead tích hợp và ưu tiên GPT Manual + Gemini Free Tier khi Owner duyệt hồ sơ (`BLOCKED_NEEDS_OWNER_ACTION`).

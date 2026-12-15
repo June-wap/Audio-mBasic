@@ -65,6 +65,14 @@ def test_04_and_05_duplicate_scene_vs_intentional_refrain_dialogue_and_rule_remi
     assert gates.classify_duplicate_scenes(non_dup_text) == []
     assert gates._has_duplicate_scene(non_dup_text) is False
 
+    # Task B safety: long (>30 words) verbatim dialogue loop MUST NOT be exempted
+    long_dialogue = (
+        '"Tôi đã đứng ở bến phà này suốt mười chín năm trời, chứng kiến biết bao chuyến tàu đêm '
+        'rời bến trong sương mù dày đặc mà chưa bao giờ thấy cuốn sổ trực tự đổi tên người ký như hôm nay."'
+    )
+    assert len(long_dialogue.split()) > 30
+    assert gates._has_duplicate_scene(long_dialogue + "\n\n" + long_dialogue) is True
+
 
 def test_06_07_08_09_routing_blocking_budget_and_blocked_checkpoint_resume():
     contract = build_extended_contract(["Linh dị/quy tắc"], [], 30)

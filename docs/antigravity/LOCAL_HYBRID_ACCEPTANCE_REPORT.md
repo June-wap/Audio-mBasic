@@ -69,4 +69,4 @@
 ## 5. Wave Chapter 2 Recovery & Hybrid Acceptance (Stop Condition & Handoff)
 
 - **Báo cáo chi tiết đi kèm:** `CHAPTER_2_ROOT_CAUSE_REPORT.md`, `POV_DUPLICATE_VALIDATION_REPORT.md`, `P10_ROUTING_AND_RECOVERY_REPORT.md`, `LOCAL_CHECKPOINT_RESUME_REPORT.md`.
-- **Kết luận dừng (Section 14):** Giữ nguyên checkpoint `43c8f5d3...` (`1/7` chương, `P07-01` committed, `BLOCKED` ở Chương 2). Không chỉnh DB, không chạy lặp Local 4B/7B nhiều lần (Gemma 4B bị `21/30` đoạn trôi POV + `10/30` đoạn lặp `42,9%` chương). Đã hoàn tất kiểm thử hồi quy Task I (`79/79` MOCK pytest `17,92s`, `npm run build` `1,69s`, `2/2` Playwright `7,95s`), bàn giao Codex Lead tích hợp và ưu tiên tuyến **GPT Manual + Gemini Free Tier** khi Owner duyệt hồ sơ.
+- **Kết luận dừng (Section 14):** Giữ nguyên checkpoint `43c8f5d3...` (`1/7` chương, `P07-01` committed, `BLOCKED` ở Chương 2, `PRAGMA integrity_check=ok`). Dừng mở rộng Local AI Engine theo Strategy Freeze; Local Hybrid giữ vai trò dự phòng thử nghiệm (**`PARTIAL`**, không production ready). Xem thêm `FINAL_INTEGRATION_REPORT.md`, `GEMINI_FREE_LIVE_READINESS_REPORT.md`, `V12_RELEASE_READINESS_REPORT.md`.

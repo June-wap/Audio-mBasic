@@ -1,3 +1,7 @@
+## 15/12/2026 · Validator Safety Audit (`VAL-SAFE-01`) & Final Readiness (`antigravity/wave-semantic-verification`)
+
+Sau khi siết miễn trừ `classify_duplicate_scenes()` ở ngưỡng `<= 30` từ và thêm ca kiểm tra vòng lặp hội thoại dài (`> 30` từ): **79/79 MOCK pytest PASSED** (`18,66s`, 1 `StarletteDeprecationWarning`), `npm --prefix frontend run build` **PASSED** (`1,64s`), **2/2 Playwright E2E PASSED** (`7,98s`). Không chạy lại Local LIVE theo Strategy Freeze; không chạy Gemini LIVE vì `BLOCKED_NEEDS_OWNER_ACTION`.
+
 ## 15/12/2026 · Wave Chapter 2 Recovery & Hybrid Acceptance (`antigravity/wave-semantic-verification`)
 
 MOCK Pytest mục tiêu (10 file, gồm `test_chapter2_recovery_qa.py` phủ đủ 11 kịch bản Task I, `test_wave_semantic_verification.py`, `test_story_live.py`, `test_local_patch_validation.py`): **79/79 PASSED** (`17,92s`, 1 `StarletteDeprecationWarning`). Frontend build (`npm --prefix frontend run build`): **PASSED** (`1,69s`, 0 lỗi). Playwright E2E (`test_script_only.py`, `test_hybrid_ui.py`): **2/2 PASSED** (`7,95s`). Chưa chạy full regression toàn repo hoặc Gemini LIVE trên mốc này; bằng chứng LIVE Local gần nhất là Job `43c8f5d3...` (`1/7` chương chấp nhận, `P07-01` committed, `BLOCKED` tại `P08-02`).

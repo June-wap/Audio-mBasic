@@ -173,12 +173,12 @@ def classify_duplicate_scenes(ch_text, prior_texts=(), *, threshold=0.72):
         words = stripped.split()
         if len(words) < 20:
             return True  # Short refrain / beat
-        if re.match(r'^[“"‘«\-–—]', stripped):
-            return True  # Dialogue-only paragraph
-        if re.match(r"^(quy tắc|điều luật|luật|nhắc lại|theo quy định)\b", stripped, re.I):
-            return True  # Rule reminder
-        if classify_sentence_modality(stripped) == "FORESHADOWING":
-            return True
+        if len(words) <= 30 and re.match(r'^[“"‘«\-–—]', stripped):
+            return True  # Short repeated dialogue
+        if len(words) <= 30 and re.match(r"^(quy tắc|điều luật|luật|nhắc lại|theo quy định)\b", stripped, re.I):
+            return True  # Short rule reminder
+        if len(words) <= 30 and classify_sentence_modality(stripped) == "FORESHADOWING":
+            return True  # Short foreshadowing
         return False
 
     paras = [p.strip() for p in re.split(r"\r?\n\s*\r?\n", ch_text) if p.strip()]
