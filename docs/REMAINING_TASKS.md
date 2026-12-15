@@ -1,3 +1,10 @@
+## 15/12/2026 · Sau Phase A Local Integration (`codex/integration-v12-script-only` @ `67af0007`)
+
+- **Windows CI (Chờ Owner cho phép push):** Đã tích hợp `aeafb95` → `67af0007` và pass `558/558` backend + `2/2` Playwright V1.2 + `npm run build` cục bộ; chờ Owner cho phép push `codex/integration-v12-script-only` để xác minh Windows CI đúng SHA tích hợp.
+- **Owner Action bắt buộc cho Phase C/D (Gemini Free LIVE — `BLOCKED_NEEDS_OWNER_ACTION`):** Xác nhận trên Google Cloud Console rằng project Free Tier (`gen-lang-client-0176379389`) đã tắt billing, lưu API key qua Windows Credential Manager, live discovery model `gemini-3.1-flash-lite`, đặt trần RPM/TPM/RPD + `request_cap` và bấm duyệt hồ sơ mới cho 1 truyện 30 phút (*Biên bản chuông thứ ba*) trong UI.
+- **Phase E (UI Acceptance):** `frontend/index.html` đã nạp đúng `/src/script.tsx` (cách ly TTS/Audio/Video) và bảo toàn V1.1; còn chờ hoàn tất UI restoration thừa kế thiết kế V1.1 và Owner duyệt screenshot.
+- **Phase F (NOT_EXERCISED):** 45/60 phút, batch 5/10/20, clean install RC chỉ mở sau khi truyện 30 phút đạt `7/7` chương, `QC >= 85` và Owner duyệt.
+
 ## 15/12/2026 · Final Integration & Gemini Free Acceptance (`BLOCKED_NEEDS_OWNER_ACTION`)
 
 - **Codex Lead:** Audit & tích hợp nhánh `antigravity/wave-semantic-verification` vào `codex/integration-v12-script-only` (hiện ở `3f3f487`), chạy full regression toàn repo và Windows CI.

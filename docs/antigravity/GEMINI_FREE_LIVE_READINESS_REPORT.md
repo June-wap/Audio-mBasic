@@ -30,10 +30,10 @@
 
 ---
 
-## 4. Danh sách chính xác Owner cần xác nhận để mở khóa Gemini LIVE
-1. **Codex Lead tích hợp** nhánh `antigravity/wave-semantic-verification` vào `codex/integration-v12-script-only` và xác nhận full regression + CI PASS.
-2. **Owner xác nhận trong UI SCRIPT ONLY** (trên SHA tích hợp):
+## 4. Danh sách chính xác Owner cần xác nhận để mở khóa Gemini LIVE (Phase C → Phase D)
+1. **Phase A (Đã tích hợp cục bộ trên `codex/integration-v12-script-only` @ `67af0007`):** `558/558` backend PASS + `2/2` Playwright V1.2 PASS + `npm run build` PASS. Nếu Owner cho phép push nhánh tích hợp, sẽ xác minh thêm Windows CI đúng SHA tích hợp.
+2. **Owner xác nhận trong UI SCRIPT ONLY** (trên SHA tích hợp, profile cũ `b4ae8ca0fd204b3e91d2b6186029b42b` đã gắn lượt `bb63dde` với `3` rows trong `gemini_free_usage` nên không tái sử dụng):
    - Project Google Cloud (`gen-lang-client-0176379389` hoặc project Free Tier khác) đã **tắt Billing** trên Google Cloud Console.
-   - API key lưu qua Windows Credential Manager (không đưa vào chat/log/Git) và model Standard Free Tier hợp lệ (có trong discovery).
-   - Mức trần RPM / TPM / RPD và `request_cap` (khuyến nghị `26–32` request cho 1 truyện 30 phút, 7 chương).
-   - Chấp nhận điều khoản dữ liệu Free Tier (`free_confirmed=true`, `owner_approved=true`, `billing_disabled=true`) và bấm **Duyệt quota và tạo một truyện** cho *Biên bản chuông thứ ba*.
+   - API key lưu qua Windows Credential Manager (không đưa vào chat/log/Git) và model Standard Free Tier hợp lệ (`gemini-3.1-flash-lite` qua live discovery).
+   - Mức trần RPM / TPM / RPD, remaining quota thực tế và `request_cap` (khuyến nghị `26–32` request cho 1 truyện 30 phút, 7 chương; không paid fallback, không tự fallback Local).
+   - Chấp nhận điều khoản dữ liệu Free Tier (`free_confirmed=true`, `owner_approved=true`, `billing_disabled=true`, verification expiry) và bấm **Duyệt quota và tạo một truyện** cho *Biên bản chuông thứ ba* (kết thúc `WAITING_APPROVAL`, không auto-approval, không xuất ZIP chính thức).

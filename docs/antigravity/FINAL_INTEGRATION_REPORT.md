@@ -1,8 +1,8 @@
-# FINAL INTEGRATION AUDIT & HANDOFF REPORT (Tasks A, B & C)
+# FINAL INTEGRATION AUDIT & HANDOFF REPORT (Phase A, B & E)
 
-- **Integration Branch (Codex Lead):** `codex/integration-v12-script-only` · HEAD hiện tại: `3f3f4877057c2dd20c11b89f89e731b295e10afd` (**chưa merge nhánh Antigravity**)
-- **Antigravity Handoff Branch:** `antigravity/wave-semantic-verification` (`D:/ASF-Antigravity-Worktrees/wave-semantic-verification`)
-- **Integration Status:** **`PARTIAL`** (toàn bộ 10 thành phần đã `IMPLEMENTED` và `MOCK_VERIFIED` trên nhánh Antigravity, phần lớn đã `LIVE_VERIFIED` trên Local, **chờ Codex Lead review & tích hợp vào `codex/integration-v12-script-only`**; không merge mù, không chạm UI restoration, không thay đổi snapshot cũ `7965cd24...`).
+- **Integration Branch:** `codex/integration-v12-script-only` · Merge SHA: `67af0007f976784c933b26a334eb887ea1c4c252` (tích hợp `--no-ff` từ `aeafb955e7a84890c8051d29c861fb156c71a31d`, base `3f3f4877057c2dd20c11b89f89e731b295e10afd`, thực hiện thay Codex theo ủy quyền Owner khi Codex hết token).
+- **Antigravity Source Branch:** `antigravity/wave-semantic-verification` (`aeafb955e7a84890c8051d29c861fb156c71a31d`).
+- **Integration Status:** **`MOCK_VERIFIED` (Phase A Local Integration DONE · 0 conflict)** — Full backend regression **`558/558 PASSED`** (`1080,55s`), `npm --prefix frontend run build` **`PASSED`** (`6,82s`), Playwright V1.2 SCRIPT ONLY **`2/2 PASSED`** (`17,59s`). Chưa push & chưa chạy Windows CI (chờ Owner cho phép push); không merge `main`; giữ nguyên Q0–Q6, snapshot `7965cd24...` và V1.1 UI (`D:/Tool Tao Audio-integration-v1.1/frontend/src`).
 
 ---
 

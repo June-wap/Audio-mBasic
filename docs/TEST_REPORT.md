@@ -1,3 +1,11 @@
+## 15/12/2026 · Phase A Final Integration Full Regression (`codex/integration-v12-script-only` @ `67af0007`)
+
+Trên nhánh tích hợp `codex/integration-v12-script-only` sau merge `--no-ff` `aeafb95` vào `3f3f487` (`67af0007`, 0 conflict):
+- **Full Backend Regression (`pytest --ignore=tests/frontend -q`):** **`558/558 PASSED`** (`1080,55s` / `18m00s`, 0 fail, 0 skipped, 1 `StarletteDeprecationWarning`).
+- **Frontend Production Build (`npm --prefix frontend run build`):** **`PASSED`** (`6,82s`, `tsc --noEmit && vite build`, 1667 modules, 0 lỗi).
+- **Playwright E2E V1.2 SCRIPT ONLY (`tests/frontend/test_script_only.py`, `test_hybrid_ui.py`):** **`2/2 PASSED`** (`17,59s`). Ghi nhận `tests/frontend/test_frontend_acceptance.py` là bộ kiểm thử legacy V1.1 (`tests/legacy_launcher.py`), tách riêng khỏi bundle V1.2 `/src/script.tsx`.
+- **LIVE / Cost:** `$0` API spend; không chạy lại Local LIVE theo Strategy Freeze; không chạy Gemini LIVE vì `BLOCKED_NEEDS_OWNER_ACTION`.
+
 ## 15/12/2026 · Validator Safety Audit (`VAL-SAFE-01`) & Final Readiness (`antigravity/wave-semantic-verification`)
 
 Sau khi siết miễn trừ `classify_duplicate_scenes()` ở ngưỡng `<= 30` từ và thêm ca kiểm tra vòng lặp hội thoại dài (`> 30` từ): **79/79 MOCK pytest PASSED** (`18,66s`, 1 `StarletteDeprecationWarning`), `npm --prefix frontend run build` **PASSED** (`1,64s`), **2/2 Playwright E2E PASSED** (`7,98s`). Không chạy lại Local LIVE theo Strategy Freeze; không chạy Gemini LIVE vì `BLOCKED_NEEDS_OWNER_ACTION`.
