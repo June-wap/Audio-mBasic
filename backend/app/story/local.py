@@ -310,10 +310,19 @@ def _advance(sid, cursor, *, owner=None):
         else:
             task = dict(stage=stage, story_id=sid, job_id=story["job_id"], config_snapshot=cfg, unit_index=len(records))
             result = pipeline.execute(task, records, executor)
+        adjudicated = None
+        if gated and not v and stage.startswith("P08-"):
+            unpacked = pipeline.unpack(records)
+            issues, needs_rewrite = gates.chapter(unpacked, stage[4:], result["data"], pinned.get("writing_contract"))
+            if needs_rewrite and executor.mode == "LOCAL":
+                issues, needs_rewrite = gates.adjudicate_findings(
+                    unpacked, stage[4:], issues, pinned.get("writing_contract"), executor, result["data"]
+                )
+            adjudicated = (issues, needs_rewrite)
         with transaction(True) as q:
             guard(q)
-            if gated and not v and stage.startswith("P08-"):
-                issues, executor.needs_rewrite = gates.chapter(pipeline.unpack(records), stage[4:], result["data"], pinned.get("writing_contract"))
+            if adjudicated is not None:
+                issues, executor.needs_rewrite = adjudicated
                 if patch_recheck:
                     if remaining := reported_patch_target(patch_recheck, issues):
                         executor.needs_rewrite = True

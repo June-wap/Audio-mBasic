@@ -98,9 +98,11 @@ class LocalExecution:
         self.attempts = []
 
     def run(self, task, prompt, contract, args):
+        from .schemas import SemanticAdjudication
         patch = task == "P10" and contract is ParagraphPatch
         sectioned_review = task == "P08" and contract is LocalChapterReview
-        if not (patch or sectioned_review) and (
+        adjudication = task == "P08" and contract is SemanticAdjudication
+        if not (patch or sectioned_review or adjudication) and (
             task not in {f"P{i:02}" for i in range(1, 12)} or OUTPUT[task] is not contract
         ):
             raise Fault("schema", "Tác vụ không hỗ trợ.", 409)
@@ -155,17 +157,22 @@ class LocalExecution:
                     key_prop["enum"] = list(validators.LIMITS)
                 scores_prop["minItems"] = len(validators.LIMITS)
                 scores_prop["maxItems"] = len(validators.LIMITS)
-        if not patch:
+        if not (patch or adjudication):
             prompt += instructions(task, self.duration)
         if sectioned_review:
-            prompt += ("\nTrả rule_violations với rule_id, plan_reference, trích dẫn và hành động sửa. "
+            prompt += ("\nBẮT BUỘC trả lời 100% bằng tiếng Việt, TUYỆT ĐỐI KHÔNG dùng chữ Hán/tiếng Trung hoặc tiếng Anh. "
+                       "Trả rule_violations với rule_id, plan_reference, paragraph_index, sentence_index (đúng nhãn [P{i}.S{j}]), "
+                       "trích dẫn nguyên văn tiếng Việt và hành động sửa. "
                        "Trả nhận xét văn phong riêng trong style_notes, chỉ dùng low/medium. "
                        "Dùng cấu trúc JSON đính kèm. Backend tính passed.")
+        if adjudication:
+            prompt += "\nBẮT BUỘC trả lời 100% bằng tiếng Việt, TUYỆT ĐỐI KHÔNG dùng chữ Hán/tiếng Trung."
         prefix = ""
         prior_text = ""
         schema_hint = ""
         inputs = outputs = 0
-        for retry, limit in enumerate((1024,) if patch else (4096, 8192)):
+        limits = (1024,) if patch else ((1536, 2048) if sectioned_review else ((768, 1024) if adjudication else (4096, 8192)))
+        for retry, limit in enumerate(limits):
             suffix = ""
             if retry:
                 suffix = "\nViết lại toàn bộ JSON hoàn chỉnh, không trả đoạn nối rời."
@@ -196,6 +203,19 @@ class LocalExecution:
             if not reply.complete:
                 self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "error"))
                 raise Fault("incomplete", "Phản hồi chưa hoàn tất.", 502)
+            if (sectioned_review or adjudication):
+                try:
+                    decoded_text = json.dumps(json.loads(reply.text), ensure_ascii=False)
+                except ValueError:
+                    decoded_text = reply.text
+                if re.search(r"[\u4e00-\u9fff]", decoded_text):
+                    self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))
+                    if not retry:
+                        inputs += reply.inputs
+                        outputs += reply.outputs
+                        schema_hint = "Phản hồi trước dính chữ Hán/tiếng Trung. BẮT BUỘC viết lại toàn bộ JSON 100% bằng tiếng Việt."
+                        continue
+                    raise Fault("schema", "Phản hồi kiểm duyệt dính chữ Hán.", 502)
             try:
                 value = contract.model_validate(unpack(json.loads(reply.text), spec, defs), strict=True)
             except (ValueError, TypeError, KeyError, IndexError, AttributeError):
@@ -253,7 +273,7 @@ class LocalExecution:
                 if task == "P09" and getattr(self.provider, "transport", None) is None:
                     if any(not 0 <= i.chapter_id <= count(self.duration) for i in value.issues):
                         raise Fault("quality", "Vị trí lỗi P09 không hợp lệ.", 409)
-                elif not patch:
+                elif not (patch or adjudication):
                     check_quality(task, value, args, self.duration)
             except Fault as exc:
                 self.attempts.append((task, retry, reply.inputs, reply.outputs, time.monotonic()-start, "invalid"))

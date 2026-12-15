@@ -1,5 +1,6 @@
 """Versioned V1.2 rule packs. Rendering reads only the snapshot pinned to the job."""
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -104,11 +105,17 @@ def render_contract(contract, task, args=()):
     if task in ("P11", "P12", "P13"):
         return ""
     stage_rules = [r for r in contract["rules"] if task in r["stages"]]
+    ordinal = None
     if task == "P06" and args:
         ordinal = args[0].chapter_outline.ordinal
+    elif task == "P08" and len(args) >= 2 and hasattr(args[1], "ordinal"):
+        ordinal = args[1].ordinal
+    if task in ("P06", "P08") and ordinal is not None:
         if ordinal != 1:
             stage_rules = [r for r in stage_rules if r["rubric"] != "hook"]
-        if ordinal == contract["structure"]["ending"]:
+        if ordinal != contract["structure"]["ending"]:
+            stage_rules = [r for r in stage_rules if r["rubric"] != "ending"]
+        elif task == "P06":
             stage_rules += [r for r in contract["rules"] if r["rubric"] == "ending" and r not in stage_rules]
     lines = [f"\nQuy tắc {contract['versions']['registry']} · " + ", ".join(contract["genres"] + contract["tropes"]),
              f"{contract['duration']} phút, {contract['target_units']} đơn vị, "
@@ -124,9 +131,19 @@ def render_contract(contract, task, args=()):
         lines.append(f"{mark}{rule['id']}{group} {rule['description']}")
     if contract.get("extension_snapshot_hash"):
         # Render only frozen projections. An updated registry cannot silently change an old job.
-        ordinal = args[0].chapter_outline.ordinal if task == "P06" and args else None
-        key = f"{task}-{ordinal}" if ordinal else task
-        lines.extend(contract["extension_prompts"].get(key, ()))
+        key = f"{task}-{ordinal}" if task == "P06" and ordinal else task
+        ext_lines = list(contract["extension_prompts"].get(key, ()))
+        if task == "P08" and ordinal is not None:
+            from .evidence import _applies, _rules
+            active_rules = _rules(contract)
+            filtered = []
+            for line in ext_lines:
+                m = re.search(r"\]\s+([A-Z]{2,4}_[A-Z0-9]{2,4}_\d{2})\b", line)
+                if m and m[1] in active_rules and not _applies(active_rules[m[1]], contract, "P08", ordinal):
+                    continue
+                filtered.append(line)
+            ext_lines = filtered
+        lines.extend(ext_lines)
         if task in ("P06", "P10"):
             lines.append(contract["style_fragment"])
         if task == "P09":

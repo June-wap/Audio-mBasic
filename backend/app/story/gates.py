@@ -78,6 +78,24 @@ def draft_constraints(outline, ordinal):
     ])
 
 
+def classify_sentence_modality(sentence):
+    """Generic timeline semantics classifier. No story-specific terms."""
+    low = sentence.strip().lower()
+    if not low:
+        return "UNKNOWN"
+    if re.search(r"\b(nhớ lại|hồi tưởng|ký ức|năm xưa|ngày trước|từng xảy ra)\b", low):
+        return "MEMORY"
+    if re.search(r"\b(cô biết|anh biết|ông biết|nhận ra rằng|hiểu rằng|nghe nói|đồn rằng)\b", low):
+        return "CHARACTER_KNOWLEDGE"
+    if re.search(r"\b(nếu|giả sử|có lẽ|có thể|ước gì|chắc chắn sẽ|dự đoán)\b", low):
+        return "PREDICTION"
+    if re.search(r"\b(sắp|sẽ sớm|báo hiệu|dấu hiệu|dự báo|chỉ còn chờ|sắp đến)\b", low):
+        return "FORESHADOWING"
+    if re.search(r"\b(thừa nhận|tiết lộ|sự thật là|hóa ra|bí mật)\b", low):
+        return "REVEAL"
+    return "EVENT"
+
+
 def mechanical_findings(text, outline, book, ordinal, prior=None):
     """Compare unquoted, declarative sentences to uniquely scheduled plan events."""
     def event_sentences(value):
@@ -86,7 +104,7 @@ def mechanical_findings(text, outline, book, ordinal, prior=None):
 
     def assertion(sentence):
         if (not sentence.endswith(".") or any(char in sentence for char in '"“”«»')
-                or re.match(r"^(nếu|giả sử|ước gì|có lẽ|có thể|dự kiến|khi)\b", sentence, re.I)):
+                or classify_sentence_modality(sentence) in ("PREDICTION", "FORESHADOWING", "MEMORY")):
             return ""
         normalized = canonical(sentence)
         return normalized if len(normalized.split()) >= 5 else ""
@@ -109,6 +127,100 @@ def mechanical_findings(text, outline, book, ordinal, prior=None):
         if key not in established and len(chapters) == 1 and ordinal < min(chapters):
             yield dict(type="timeline", severity="high", evidence=sentence,
                        required_action=f"U06 Sự kiện này có lịch tại P04 chương {min(chapters)}.")
+
+
+def _strip_quoted_speech(text):
+    """Remove dialogue, quotations, and internal monologue markers to isolate narration."""
+    cleaned = re.sub(r'“[^”]*(?:”|$)|«[^»]*(?:»|$)|"[^"]*(?:"|$)|‘[^’]*(?:’|$)', " ", text)
+    cleaned = re.sub(r"(?m)^\s*[-–—][^\n]*", " ", cleaned)
+    return cleaned
+
+
+def check_pov_consistency(text, pov, *, authorized_transitions=()):
+    """Check narration POV against Story Bible without banning 1st-person dialogue or authorized transitions."""
+    pov_low = (pov or "").lower()
+    if not pov_low or "ngôi thứ nhất" in pov_low or "first" in pov_low:
+        return None
+    if any("ngôi thứ nhất" in (t or "").lower() or "first" in (t or "").lower() for t in authorized_transitions):
+        return None
+    if "ngôi thứ ba" not in pov_low and "third" not in pov_low:
+        return None
+    paras = [p.strip() for p in re.split(r"\r?\n\s*\r?\n", text) if p.strip()]
+    hits = []
+    for idx, p in enumerate(paras, 1):
+        narr = _strip_quoted_speech(p)
+        count_toi = len(re.findall(r"\btôi\b", narr, re.I))
+        if count_toi:
+            hits.append((idx, count_toi, p))
+    total = sum(c for _, c, _ in hits)
+    if total >= 3 and len(hits) >= 2:
+        first_para = hits[0][2]
+        return dict(
+            type="pov",
+            severity="high",
+            evidence=first_para[:180],
+            required_action=f"U18 Lời dẫn truyện lệch sang ngôi thứ nhất ({total} lần ở {len(hits)} đoạn), trái với POV '{pov}'.",
+            narration_hits=total,
+            affected_paragraphs=[idx for idx, _, _ in hits],
+        )
+    return None
+
+
+def classify_duplicate_scenes(ch_text, prior_texts=(), *, threshold=0.72):
+    """Distinguish exact/near duplicate scenes from intentional refrains, dialogue, or rule reminders."""
+    def _is_exempt(p_text):
+        stripped = p_text.strip()
+        words = stripped.split()
+        if len(words) < 20:
+            return True  # Short refrain / beat
+        if len(words) <= 30 and re.match(r'^[“"‘«\-–—]', stripped):
+            return True  # Short repeated dialogue
+        if len(words) <= 30 and re.match(r"^(quy tắc|điều luật|luật|nhắc lại|theo quy định)\b", stripped, re.I):
+            return True  # Short rule reminder
+        if len(words) <= 30 and classify_sentence_modality(stripped) == "FORESHADOWING":
+            return True  # Short foreshadowing
+        return False
+
+    paras = [p.strip() for p in re.split(r"\r?\n\s*\r?\n", ch_text) if p.strip()]
+    matches = []
+    for idx in range(len(paras)):
+        if _is_exempt(paras[idx]):
+            continue
+        w1 = paras[idx].split()
+        for jdx in range(idx + 1, len(paras)):
+            if _is_exempt(paras[jdx]):
+                continue
+            w2 = paras[jdx].split()
+            ratio = SequenceMatcher(None, w1, w2, autojunk=False).ratio()
+            if ratio >= threshold:
+                kind = "EXACT_DUPLICATE" if ratio >= 0.999 else ("NEAR_DUPLICATE" if ratio >= 0.85 else "REPEATED_SCENE")
+                if kind == "REPEATED_SCENE" and min(len(w1), len(w2)) < 25:
+                    continue
+                matches.append(dict(kind=kind, scope="intra_chapter", p1=idx + 1, p2=jdx + 1, similarity=round(ratio, 4)))
+    prior_paras = [
+        p.strip()
+        for txt in prior_texts
+        for p in re.split(r"\r?\n\s*\r?\n", txt)
+        if p.strip() and not _is_exempt(p.strip())
+    ]
+    for idx, p in enumerate(paras):
+        if _is_exempt(p):
+            continue
+        w1 = p.split()
+        for old in prior_paras:
+            w2 = old.split()
+            ratio = SequenceMatcher(None, w1, w2, autojunk=False).ratio()
+            if ratio >= threshold:
+                kind = "EXACT_DUPLICATE" if ratio >= 0.999 else ("NEAR_DUPLICATE" if ratio >= 0.85 else "REPEATED_SCENE")
+                if kind == "REPEATED_SCENE" and min(len(w1), len(w2)) < 25:
+                    continue
+                matches.append(dict(kind=kind, scope="cross_chapter", p1=idx + 1, similarity=round(ratio, 4)))
+    return matches
+
+
+def _has_duplicate_scene(ch_text, prior_texts=()):
+    """Generic deterministic check for U20 (excludes intentional refrains, dialogue, rule reminders)."""
+    return bool(classify_duplicate_scenes(ch_text, prior_texts))
 
 
 def chapter(data, number, check, contract=None):
@@ -137,6 +249,8 @@ def chapter(data, number, check, contract=None):
     verified_events = list(mechanical_findings(
         ch.text, data["P04"], data["P03"], i, context.story_state if context else None
     ))
+    prior_texts = [data[f"P06-{j:02}"].text for j in range(1, i) if f"P06-{j:02}" in data]
+    dup_scene = None
     for f in check["issues"]:
         blocking = f["severity"] in validators.BLOCK
         issue = dict(f, chapter_id=i)
@@ -147,8 +261,17 @@ def chapter(data, number, check, contract=None):
             # Flag likely premature demands for review. Keep the existing blocker.
             issue.update(unverified=True, verification_reason="unverified_premise_flag")
         deterministic = any(all(f.get(k) == v for k, v in candidate.items()) for candidate in verified_events)
+        resolution = None
+        if evidence.rule_id(issue, contract or {}) == "U20":
+            if dup_scene is None:
+                dup_scene = _has_duplicate_scene(ch.text, prior_texts)
+            if dup_scene:
+                deterministic = True
+            else:
+                resolution = "DISPROVED"
         findings.append(evidence.verify_finding(issue, ch.text, contract,
-                                                chapter_id=i, deterministic=deterministic))
+                                                chapter_id=i, deterministic=deterministic,
+                                                resolution=resolution))
     if not check["passed"] and not any(f["severity"] in validators.BLOCK for f in findings):
         findings.append(dict(chapter_id=i, severity="medium", type="logic",
                              evidence=check["reason"], required_action="Xác minh lý do P08 chưa đạt."))
@@ -162,8 +285,108 @@ def chapter(data, number, check, contract=None):
             f.update(evidence.verify_finding(f, ch.text, contract, chapter_id=i, deterministic=bool(direct)))
         f.update(id=f"{i}-{n}", rule_id=evidence.rule_id(f, contract or {}), preserve="Hồ sơ, dàn ý và phần không có lỗi",
                  dependencies=[p.ordinal for p in data["P04"].chapters[i:]])
-    blocked = not check["passed"] or any(f["severity"] in validators.BLOCK for f in findings)
+    blocked = not check["passed"] or any(
+        f["severity"] in validators.BLOCK
+        and f.get("verification_status") not in ("FALSE_POSITIVE", "NOT_APPLICABLE", "DUPLICATE")
+        for f in findings
+    )
     return findings, blocked
+
+
+def adjudicate_findings(data, number, findings, contract, executor, check):
+    """At most one bounded semantic verification call for grounded, applicable High/Critical findings."""
+    from .schemas import SemanticAdjudication
+
+    i = int(number)
+    ch = data["P06-" + number]
+    plan = data["P04"].chapters[i - 1]
+    book = data["P03"]
+    ctx = data.get("CONTEXT-" + number)
+    candidates = [
+        f for f in findings
+        if f["severity"] in validators.BLOCK
+        and f.get("verification_status") == "UNVERIFIED"
+        and f.get("verification_reason") == "semantic_verification_needed"
+        and f.get("evidence_present") is True
+        and f.get("rule_applicable") is not False
+    ]
+    if not candidates:
+        return findings, any(
+            f["severity"] in validators.BLOCK
+            and f.get("verification_status") not in ("FALSE_POSITIVE", "NOT_APPLICABLE", "DUPLICATE")
+            for f in findings
+        )
+    active_rules = evidence._rules(contract or {})
+    items = []
+    for f in candidates:
+        rid = f.get("candidate_rule_id") or f.get("rule_id")
+        rdef = active_rules.get(rid, {})
+        grounding = f.get("evidence_grounding") or {}
+        items.append(dict(
+            finding_id=f["id"],
+            rule_id=rid,
+            rule_definition=dict(
+                name=rdef.get("name", ""),
+                description=rdef.get("description", ""),
+                positive_examples=rdef.get("positive_examples", []),
+                negative_examples=rdef.get("negative_examples", []),
+            ),
+            reviewer_claim=f.get("required_action", ""),
+            exact_evidence=f.get("evidence", ""),
+            paragraph_context=grounding.get("exact_text", "")[:500],
+        ))
+    payload = dict(
+        chapter_ordinal=i,
+        chapter_outline=plan.model_dump(),
+        known_facts=list(ctx.story_state.known_facts if ctx else book.initial_state.known_facts),
+        world_rules=list(book.fixed.world_rules),
+        open_threads=list(ctx.story_state.open_threads if ctx else book.initial_state.open_threads),
+        planned_reveals=list(book.planned_reveals),
+        findings=items,
+    )
+    prompt = (
+        "Bạn là bộ thẩm định độc lập (Bounded Semantic Adjudication) cho từng finding High/Critical.\n"
+        "Đối chiếu từng finding với ĐÚNG định nghĩa quy tắc (rule_definition), bối cảnh đoạn văn, known_facts, world_rules, chapter_outline, open_threads và planned_reveals.\n"
+        "Quy tắc thẩm định nghiêm ngặt:\n"
+        "- Chọn NOT_APPLICABLE nếu quy tắc không áp dụng cho đối tượng/sự kiện này (ví dụ: quy tắc hồi sinh nhân vật áp cho thiết bị/loa, hoặc quy tắc đổi cấm kỵ khi chưa có cấm kỵ nào bị đổi).\n"
+        "- Chọn DISPROVED nếu reviewer đòi giải thích bí ẩn đang nằm trong open_threads/planned_reveals chưa đến chương giải đáp theo outline.thread_updates, hoặc mâu thuẫn với known_facts.\n"
+        "- Chọn VERIFIED chỉ khi bằng chứng thực sự vi phạm đúng rule_definition tại chương hiện tại và có thể sửa.\n"
+        "- Chọn DUPLICATE nếu trùng hoàn toàn một finding khác.\n"
+        "- Chọn UNRESOLVED nếu không đủ căn cứ kết luận.\n"
+        "Trả về verdicts cho từng finding_id kèm reason ngắn gọn và evidence trích căn cứ.\n"
+        + json.dumps(payload, ensure_ascii=False)
+    )
+    adjudication, _ = executor.run("P08", prompt, SemanticAdjudication, (ch, plan, book))
+    verdicts = {v.finding_id: v for v in adjudication.verdicts}
+    updated = []
+    for f in findings:
+        v = verdicts.get(f["id"])
+        if v and f in candidates and v.reason.strip():
+            if v.status == "VERIFIED" and f.get("evidence_present") and f.get("rule_applicable") is not False:
+                nf = dict(f, verification_status="VERIFIED", verification_reason="bounded_semantic_adjudication",
+                          adjudication_status="VERIFIED", adjudication_reason=v.reason.strip(),
+                          adjudication_evidence=v.evidence.strip(), unverified=False)
+            elif v.status in ("DISPROVED", "NOT_APPLICABLE", "DUPLICATE"):
+                mapped = "FALSE_POSITIVE" if v.status == "DISPROVED" else v.status
+                nf = dict(f, verification_status=mapped, verification_reason="bounded_semantic_adjudication",
+                          adjudication_status=v.status, adjudication_reason=v.reason.strip(),
+                          adjudication_evidence=v.evidence.strip(), unverified=False)
+            else:
+                nf = dict(f, verification_status="UNVERIFIED", verification_reason="adjudication_unresolved",
+                          adjudication_status="UNRESOLVED", adjudication_reason=v.reason.strip(),
+                          adjudication_evidence=v.evidence.strip(), unverified=True)
+            updated.append(nf)
+        else:
+            updated.append(f)
+    still_blocking = any(
+        f["severity"] in validators.BLOCK
+        and f.get("verification_status") not in ("FALSE_POSITIVE", "NOT_APPLICABLE", "DUPLICATE")
+        for f in updated
+    )
+    # Only block if active blocking findings remain (do not block solely on raw passed=False when all High/Critical were disproved)
+    if not still_blocking and not any(f["severity"] in validators.BLOCK for f in updated):
+        still_blocking = not check.get("passed", True)
+    return updated, still_blocking
 
 
 def rewrite_echo(before, after, issues):

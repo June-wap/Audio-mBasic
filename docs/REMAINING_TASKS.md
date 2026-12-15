@@ -1,3 +1,15 @@
+## 15/12/2026 · Final Integration & Gemini Free Acceptance (`BLOCKED_NEEDS_OWNER_ACTION`)
+
+- **Codex Lead:** Audit & tích hợp nhánh `antigravity/wave-semantic-verification` vào `codex/integration-v12-script-only` (hiện ở `3f3f487`), chạy full regression toàn repo và Windows CI.
+- **Owner Action bắt buộc cho Gemini Free LIVE:** Xác nhận trên Google Cloud Console rằng project Free Tier đã tắt billing, lưu API key qua Windows Credential Manager, chọn model Standard Free Tier hợp lệ, đặt trần RPM/TPM/RPD + `request_cap` và bấm duyệt hồ sơ mới cho 1 truyện 30 phút (*Biên bản chuông thứ ba*) trong UI.
+- **Chặn mở (NOT_EXERCISED):** 45/60 phút, batch 5/10/20, clean install RC chỉ mở sau khi truyện 30 phút đạt `7/7` chương, `QC >= 85` và Owner duyệt.
+
+## 15/12/2026 · Sau Wave Chapter 2 Recovery (`antigravity/wave-semantic-verification`)
+
+- Chờ Codex Lead review & tích hợp nhánh `antigravity/wave-semantic-verification` (từ base `3f3f487`), chạy full regression và Windows CI.
+- Local 4B/7B dừng ở Gate H4 PASSED (`1/7` chương, `P07-01` committed; nếu muốn thử tiếp Local cần Codex cân nhắc thêm `repeat_penalty=1.15` cho `P06` trong `local_llm.py` và CR hỗ trợ resume/regenerate 1 chương từ `BLOCKED`).
+- Ưu tiên sản xuất chính: **GPT Manual (P01–P05) + Gemini Free Tier (P06–P10)** — hiện ở trạng thái `BLOCKED_NEEDS_OWNER_ACTION` chờ Owner cấu hình & xác nhận hồ sơ Gemini Free Tier trong UI.
+
 ## 14/12/2026 · Hybrid LIVE readiness
 
 Owner xác nhận project, model, billing, hạn mức và quyền chia sẻ trước khi duyệt riêng benchmark. P09 cần người xem và nhập review. P13 cần Owner duyệt bản đủ điều kiện. Chờ kết quả LIVE và nghiệm thu RC.

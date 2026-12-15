@@ -137,10 +137,14 @@ class ChapterCheck(Input):
 class LocalRuleViolation(ChapterIssue):
     rule_id: str = Field(min_length=1)
     plan_reference: str = Field(min_length=1)
+    paragraph_index: int = Field(default=1, ge=1)
+    sentence_index: int = Field(default=1, ge=1)
 
 
 class LocalStyleNote(ChapterIssue):
     severity: Literal["medium", "low"]
+    paragraph_index: int = Field(default=1, ge=1)
+    sentence_index: int = Field(default=1, ge=1)
 
 
 class LocalChapterReview(Input):
@@ -148,15 +152,46 @@ class LocalChapterReview(Input):
     style_notes: list[LocalStyleNote]
     reason: str
 
-    def as_chapter_check(self):
+    def as_chapter_check(self, chapter_text: str | None = None):
+        from .evidence import anchored, resolve_indexed_sentence
+
+        def _grounded_evidence(item):
+            import re as _re
+            ev = _re.sub(r"\s*\[P\d+\.S\d+\]\s*", " ", item.evidence).strip()
+            if chapter_text and not anchored(ev, chapter_text):
+                resolved = resolve_indexed_sentence(chapter_text, item.paragraph_index, item.sentence_index)
+                if resolved and anchored(resolved, chapter_text):
+                    return resolved
+            return ev
+
         issues = [
-            ChapterIssue(**item.model_dump(exclude={"rule_id", "plan_reference", "required_action"}),
-                         required_action=f"{item.rule_id} {item.required_action} · Mốc: {item.plan_reference}")
+            ChapterIssue(
+                **item.model_dump(exclude={"rule_id", "plan_reference", "required_action", "evidence", "paragraph_index", "sentence_index"}),
+                evidence=_grounded_evidence(item),
+                required_action=f"{item.rule_id} {item.required_action} · Mốc: {item.plan_reference}",
+            )
             for item in self.rule_violations
         ]
-        issues.extend(ChapterIssue.model_validate(item.model_dump()) for item in self.style_notes)
+        issues.extend(
+            ChapterIssue(
+                **item.model_dump(exclude={"evidence", "paragraph_index", "sentence_index"}),
+                evidence=_grounded_evidence(item),
+            )
+            for item in self.style_notes
+        )
         passed = not any(issue.severity in ("critical", "high") for issue in issues)
         return ChapterCheck(issues=issues, passed=passed, reason=self.reason)
+
+
+class FindingVerdict(Input):
+    finding_id: str = Field(min_length=1)
+    status: Literal["VERIFIED", "DISPROVED", "NOT_APPLICABLE", "DUPLICATE", "UNRESOLVED"]
+    reason: str = Field(min_length=1)
+    evidence: str = Field(default="")
+
+
+class SemanticAdjudication(Input):
+    verdicts: list[FindingVerdict]
 
 
 class Change(Input):
