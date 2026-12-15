@@ -112,12 +112,12 @@ def instructions(task, duration, *, script=True):
         + {
             "P03": "Dùng ID nhân vật ngắn (vd: c1, c2) làm khóa character_states. initial_state.world_rules phải sao chép giống hệt từng chữ fixed.world_rules. timeline và revealed ban đầu phải là mảng rỗng []. Viết súc tích.",
             "P04": f"Trả đúng {count(duration)} chương, ordinal từ 1 đến {count(duration)}. Mỗi chương target_units từ 800 đến 1200, characters chỉ dùng ID nhân vật trong bible. required_facts chỉ trích nguyên văn câu từ bible.initial_state.known_facts hoặc để mảng rỗng [].",
-            "P06": "Ghi ordinal đúng dàn ý. Trường text BẮT BUỘC dài khoảng 1000 từ tiếng Việt (tối thiểu 850 từ, khoảng 4500 ký tự), chia 6-8 đoạn văn chi tiết với nhiều lời thoại và miêu tả cảnh/tâm lý. KHÔNG viết ngắn dưới 800 từ.",
+            "P06": "BẮT BUỘC ghi trường ordinal là số nguyên khớp chính xác chapter_outline.ordinal (Chương 1 ghi 1, Chương 2 ghi 2, ...). Trường text BẮT BUỘC dài khoảng 950-1050 từ tiếng Việt (tối thiểu 850 từ, không vượt 1200 từ), chia rõ 6-8 đoạn văn ngăn cách bằng hai dấu xuống dòng (\\n\\n) với nhiều lời thoại và miêu tả cảnh/tâm lý, KHÔNG gộp toàn bộ thành một đoạn duy nhất.",
             "P07": "Trả state đầy đủ: giữ nguyên world_rules, ID nhân vật và timeline cũ, thêm ĐÚNG 1 mốc mới vào timeline. Chỉ ghi 1–3 mục changes quan trọng nhất, viết súc tích. Mỗi evidence chỉ trích 1 cụm ngắn 4–8 từ LIỀN NHAU có mặt y hệt từng ký tự trong accepted_chapter.text (không dùng dấu ngoặc kép).",
             "P09": "Dùng đúng các khóa và điểm tối đa "
             + json.dumps(validators.LIMITS)
             + ". chapter_id là số chương hoặc 0 cho toàn truyện.",
-            "P10": "Giữ nguyên ordinal chương cần sửa. Trường text BẮT BUỘC dài khoảng 1000 từ tiếng Việt (tối thiểu 850 từ, khoảng 4500 ký tự), sửa triệt để các lỗi đã nêu, KHÔNG viết ngắn dưới 800 từ.",
+            "P10": "Giữ nguyên ordinal chương cần sửa. Trường text BẮT BUỘC dài khoảng 950-1050 từ tiếng Việt (tối thiểu 850 từ, không vượt 1200 từ), giữ cấu trúc nhiều đoạn văn ngăn cách bằng hai dấu xuống dòng (\\n\\n), sửa triệt để các lỗi đã nêu, KHÔNG viết ngắn dưới 800 từ.",
         }.get(task, "")
         + (DIRECTIONS.get(task, "") if script else "")
         + "\nƯu tiên schema đính kèm. Biểu diễn từ điển động bằng danh sách key/value duy nhất."

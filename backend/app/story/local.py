@@ -314,7 +314,7 @@ def _advance(sid, cursor, *, owner=None):
         if gated and not v and stage.startswith("P08-"):
             unpacked = pipeline.unpack(records)
             issues, needs_rewrite = gates.chapter(unpacked, stage[4:], result["data"], pinned.get("writing_contract"))
-            if needs_rewrite and executor.mode == "LOCAL":
+            if needs_rewrite and executor.mode in ("LOCAL", "HYBRID"):
                 issues, needs_rewrite = gates.adjudicate_findings(
                     unpacked, stage[4:], issues, pinned.get("writing_contract"), executor, result["data"]
                 )

@@ -276,15 +276,18 @@ class GeminiFreeExecution:
             self.mode = "MOCK"
 
     def run(self, task, prompt, contract, args=()):
-        if task not in {f"P{i:02}" for i in range(1, 11)} or OUTPUT.get(task) is not contract:
+        is_adjudication = task == "P08" and contract.__name__ == "SemanticAdjudication"
+        if task not in {f"P{i:02}" for i in range(1, 11)} or (
+            OUTPUT.get(task) is not contract and not is_adjudication
+        ):
             raise Fault("schema", "Tác vụ không hỗ trợ.", 409)
         spec = contract.model_json_schema()
         defs = spec.get("$defs", {})
         schema = wire(spec, defs)
-        full = prompt + instructions(task, self.duration)
+        full = prompt if is_adjudication else prompt + instructions(task, self.duration)
         if len(full.encode()) > 500000:
             raise Fault("context", "Ngữ cảnh vượt giới hạn.", 409)
-        limit = {"P02": 2048, "P05": 2048, "P06": 8192, "P10": 8192}.get(task, 4096)
+        limit = 1024 if is_adjudication else {"P02": 2048, "P05": 2048, "P06": 8192, "P10": 8192}.get(task, 4096)
         req = Request(task=task, prompt=full[:50000], max_tokens=limit,
                       output_schema=schema, single_attempt=True).model_copy(update={"prompt": full})
         start = time.monotonic()
@@ -300,7 +303,9 @@ class GeminiFreeExecution:
                 value = contract.model_validate(unpack(data, spec, defs), strict=True)
             except BAD_DATA:
                 raise Fault("schema", "JSON không khớp hợp đồng truyện.", 502) from None
-            if task == "P09":
+            if is_adjudication:
+                pass
+            elif task == "P09":
                 if not verify(task, value, args):
                     raise Fault("schema", "Điểm không đúng thang.", 502)
             else:

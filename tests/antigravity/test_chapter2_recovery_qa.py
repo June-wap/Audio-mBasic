@@ -133,3 +133,56 @@ def test_10_and_11_p07_idempotency_and_snapshot_compatibility():
     assert exc.value.code == "version"
     with transaction() as q:
         assert q("SELECT count(*) c FROM artifacts WHERE story_id=? AND kind='P07-01'", sid).first()["c"] == 1
+
+
+def test_cr_gem_01_02_03_hybrid_adjudication_rule_prefix_and_p06_prompt(tmp_path):
+    # CR-GEM-02: bang prefix (!U08, !C02, [!GD_LD_01]) resolves explicit rule ID
+    from backend.app.story import evidence, live_execution
+    from backend.app.story.schemas import SemanticAdjudication
+    from backend.app.ai.gemini_free import FreeVerification, GeminiFreeExecution, GeminiFreeProvider, GeminiQuota
+    import httpx
+    from time import time
+
+    assert evidence._RULE_PREFIX.match("!U08 Gieo ngoại lệ").group(1) == "U08"
+    assert evidence._RULE_PREFIX.match("!C02 Giữ giới hạn góc nhìn").group(1) == "C02"
+    assert evidence._RULE_PREFIX.match("[!GD_LD_01] Luật linh dị").group(1) == "GD_LD_01"
+
+    # CR-GEM-03: P06 instructions enforce ordinal and double-newline paragraph breaks
+    p06_instr = live_execution.instructions("P06", 30)
+    assert "chapter_outline.ordinal" in p06_instr and "\\n\\n" in p06_instr
+
+    # CR-GEM-01: GeminiFreeExecution accepts SemanticAdjudication for P08 without paid fallback
+    class _Vault:
+        def get(self, ref):
+            return "AIzaSyTestKey1234567890"
+
+    def _handler(request):
+        if "/models" in str(request.url) and request.method == "GET":
+            return httpx.Response(200, json={"models": [{"name": "models/gemini-3.1-flash-lite", "supportedGenerationMethods": ["generateContent"]}]})
+        body = json.dumps({"verdicts": [{"finding_id": "1-0", "status": "DISPROVED", "reason": "Cảm giác chủ quan của nhân vật.", "evidence": "như thể nó đang phát ra"}]})
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{"content": {"parts": [{"text": body}]}, "finishReason": "STOP"}],
+                "usageMetadata": {"promptTokenCount": 120, "totalTokenCount": 160},
+            },
+        )
+
+    ver = FreeVerification(
+        project="gen-lang-client-test",
+        model="gemini-3.1-flash-lite",
+        evidence="AI_STUDIO",
+        expires_at=time() + 3600,
+        credential_ref="ref-1",
+        billing_disabled=True,
+        free_confirmed=True,
+        owner_approved=True,
+    )
+    quota = GeminiQuota(tmp_path / "q.sqlite", "gen-lang-client-test", "gemini-3.1-flash-lite", 15, 250000, 500)
+    prov = GeminiFreeProvider(vault=_Vault(), ref="ref-1", verification=ver, quota=quota, transport=httpx.MockTransport(_handler))
+    exe = GeminiFreeExecution(provider=prov, model="gemini-3.1-flash-lite", story_id="s-cr-gem", duration=30, request_cap=10)
+    val, usage = exe.run("P08", "Adjudicate finding 1-0", SemanticAdjudication, ())
+    assert isinstance(val, SemanticAdjudication)
+    assert val.verdicts[0].status == "DISPROVED"
+    assert usage["provider"] == "gemini_free" and usage["cost_microusd"] == 0
+

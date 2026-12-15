@@ -13,7 +13,7 @@ DEFAULT_RULES = {
 }
 
 
-_RULE_PREFIX = re.compile(r"^\s*\[?([A-Z]{1,2}\d{2}|[A-Z]{2,4}_[A-Z0-9]{2,4}_\d{2})\b")
+_RULE_PREFIX = re.compile(r"^\s*[\[!]*([A-Z]{1,2}\d{2}|[A-Z]{2,4}_[A-Z0-9]{2,4}_\d{2})\b")
 _REVIEW_RESOLUTIONS = frozenset(("FALSE_POSITIVE", "DISPROVED", "DUPLICATE", "NOT_APPLICABLE"))
 
 
