@@ -146,3 +146,51 @@ def test_task_c_bounded_semantic_adjudication_statuses():
     out5, blocked5 = gates.adjudicate_findings(data, "01", [unanchored], contract, ex5, {"passed": False})
     assert len(ex5.calls) == 0
     assert out5[0]["unverified"] is True and blocked5 is True
+
+
+def test_indexed_sentence_grounding_and_cjk_guard_and_token_caps():
+    import json
+    from backend.app.ai.contracts import Reply
+    from backend.app.story.local_execution import LocalExecution
+    from backend.app.story.schemas import LocalChapterReview, LocalRuleViolation
+
+    annotated = evidence.annotate_chapter(SAMPLE_TEXT)
+    assert "[P1.S1]" in annotated and "[P2.S1]" in annotated
+    assert evidence.resolve_indexed_sentence(SAMPLE_TEXT, 2, 1) == "Hồi một đã khóa giờ."
+
+    # Truncated/mangled quote resolves to exact verbatim sentence via (paragraph_index, sentence_index)
+    review = LocalChapterReview(
+        rule_violations=[
+            LocalRuleViolation(
+                severity="high", type="U09", evidence="Hồi một đã bị khóa lại.",
+                required_action="Kiểm tra mốc.", rule_id="U09", plan_reference="P04-1",
+                paragraph_index=2, sentence_index=1,
+            )
+        ],
+        style_notes=[],
+        reason="Kiểm tra.",
+    )
+    check = review.as_chapter_check(chapter_text=SAMPLE_TEXT)
+    assert check.issues[0].evidence == "Hồi một đã khóa giờ."
+    assert evidence.anchored(check.issues[0].evidence, SAMPLE_TEXT) is True
+
+    # CJK guard rejects Chinese reply at retry 0 and retries with Vietnamese-only hint + max_tokens=768 for adjudication
+    seen_limits = []
+    replies = [
+        Reply(text=json.dumps({"verdicts": [{"finding_id": "1-0", "status": "DISPROVED", "reason": "这是中文理由", "evidence": ""}]}),
+              inputs=100, outputs=40, complete=True),
+        Reply(text=json.dumps({"verdicts": [{"finding_id": "1-0", "status": "DISPROVED", "reason": "Không vi phạm quy tắc.", "evidence": ""}]}),
+              inputs=120, outputs=45, complete=True),
+    ]
+
+    class FakeProvider:
+        transport = None
+        def generate(self, model, req):
+            seen_limits.append(req.max_tokens)
+            return replies.pop(0)
+
+    ex = LocalExecution(FakeProvider(), 30, model="qwen2.5:7b-instruct-q4_K_M")
+    val, _ = ex.run("P08", "Thẩm định", SemanticAdjudication, ())
+    assert seen_limits == [768, 1024]
+    assert val.verdicts[0].reason == "Không vi phạm quy tắc."
+    assert ex.attempts[0][-1] == "invalid" and ex.attempts[1][-1] == "stop"

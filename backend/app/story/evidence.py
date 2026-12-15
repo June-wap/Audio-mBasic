@@ -30,6 +30,37 @@ def _paragraph_bounds(text):
     return spans
 
 
+def _sentences_in_paragraph(p_text):
+    return [m.group(0).strip() for m in re.finditer(r"[^.!?\n]+[.!?…]?", p_text) if m.group(0).strip()]
+
+
+def annotate_chapter(text):
+    """Number every paragraph and sentence as [P{i}.S{j}] for deterministic P08 grounding."""
+    out = []
+    for p_idx, (p_start, p_end) in enumerate(_paragraph_bounds(text), 1):
+        sents = _sentences_in_paragraph(text[p_start:p_end])
+        tagged = " ".join(f"[P{p_idx}.S{s_idx}] {s}" for s_idx, s in enumerate(sents, 1))
+        if tagged:
+            out.append(tagged)
+    return "\n\n".join(out)
+
+
+def resolve_indexed_sentence(text, paragraph_index, sentence_index=None):
+    """Return exact verbatim sentence (or paragraph) from text at 1-based (paragraph_index, sentence_index)."""
+    if not paragraph_index or paragraph_index < 1:
+        return ""
+    bounds = _paragraph_bounds(text)
+    if paragraph_index > len(bounds):
+        return ""
+    p_start, p_end = bounds[paragraph_index - 1]
+    p_text = text[p_start:p_end]
+    if sentence_index and sentence_index >= 1:
+        sents = _sentences_in_paragraph(p_text)
+        if sentence_index <= len(sents):
+            return sents[sentence_index - 1]
+    return p_text
+
+
 def ground_evidence(quote, text, chapter_id=None):
     """Locate exact evidence or a unique bounded candidate span without promoting fuzzy matches."""
     q_norm = canonical(quote or "")

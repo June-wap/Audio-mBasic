@@ -89,9 +89,14 @@ class ScriptExecution:
                 executor = LocalExecution(self.provider(), self.config["duration"])
         try:
             if task == "P08" and not is_adjudication and self.source == "local_llm" and self.config.get("local_review_model"):
+                from .evidence import annotate_chapter
                 from .schemas import LocalChapterReview
-                review, usage = executor.run(task, prompt, LocalChapterReview, args)
-                return review.as_chapter_check(), usage
+                chapter_text = args[0].text if args and hasattr(args[0], "text") else None
+                review_prompt = prompt
+                if chapter_text:
+                    review_prompt += "\nBản thảo đã đánh số đoạn và câu [P{i}.S{j}] để trích chính xác:\n" + annotate_chapter(chapter_text)
+                review, usage = executor.run(task, review_prompt, LocalChapterReview, args)
+                return review.as_chapter_check(chapter_text=chapter_text), usage
             return executor.run(task, prompt, contract, args)
         finally:
             self.attempts.extend(executor.attempts)

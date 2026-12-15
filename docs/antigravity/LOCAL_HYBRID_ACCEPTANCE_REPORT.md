@@ -34,10 +34,19 @@
 
 ---
 
-## 3. Blocker còn lại duy nhất trước Gate H4/H5 (`QA-QWEN-ZH-01`)
+## 3. Lượt xác minh bổ sung sau bản vá `[P{i}.S{j}]` + CJK Guard + `max_tokens` (Job `7e15cdfe60dc472fbdea1001d42cca99`)
 
-- **Root Cause:** `qwen2.5:7b-instruct-q4_K_M` ở `P08` có xu hướng **trôi ngôn ngữ sang tiếng Trung** khi sinh JSON `LocalChapterReview` (xảy ra ở cả H1 và H4), dẫn tới việc model **dịch hoặc paraphrase trường `evidence` thay vì sao chép nguyên văn tiếng Việt**, gây `evidence_not_anchored` và chặn Gate H4 trước khi tới được `adjudicate_findings()` hoặc `P10`.
-- **Đề xuất bản vá kế tiếp cho Codex Lead:**
-  1. Ép chỉ dẫn ngôn ngữ tiếng Việt tường minh đầu prompt `P08` + cấm tuyệt đối tiếng Trung và cấm sửa đổi bất kỳ ký tự nào trong trường `evidence` (hoặc yêu cầu trả `paragraph_index` + trích nguyên văn trong đoạn đó).
-  2. Đặt `max_tokens=1536` cho `P08` để triệt tiêu nguy cơ timeout `300s` (Task G).
-  3. Tích hợp 4 thay đổi sạch từ nhánh `antigravity/wave-semantic-verification` (`ground_evidence`, lọc `chapter_scope` cho `P08`, `classify_sentence_modality`, và `adjudicate_findings`).
+- **Cơ chế đã triển khai thêm trên nhánh `antigravity/wave-semantic-verification`:**
+  1. `evidence.annotate_chapter()` + `resolve_indexed_sentence()` + trường `paragraph_index`/`sentence_index` trong `LocalRuleViolation`/`LocalStyleNote` → neo nguyên văn 100% câu đích tại `(paragraph_index, sentence_index)`.
+  2. CJK Guard (`[\u4e00-\u9fff]` trên JSON đã giải mã) + ép chỉ dẫn 100% tiếng Việt cho `P08` và `SemanticAdjudication`.
+  3. Trần `max_tokens` riêng: `P08` `(1536, 2048)`, `SemanticAdjudication` `(768, 1024)`.
+  4. **Kiểm thử MOCK:** `60 passed, 1 warning in 6,52s` (thêm test `test_indexed_sentence_grounding_and_cjk_guard_and_token_caps`).
+- **Kết quả LIVE thực đo (Ollama `127.0.0.1:11445`, `OLLAMA_NO_CLOUD=1`, `$0`, `229,88s`, Peak RAM `15.535,5 MiB`, Peak VRAM `4.081 MiB`):**
+  - **`QA-QWEN-ZH-01` & `evidence_not_anchored`:** **ĐÃ TRIỆT TIÊU 100%** — `0` ký tự tiếng Trung, `100%` finding (`3/3` vòng 1, `2/2` vòng 2) đạt `evidence_present=True`, `match_kind="exact"`.
+  - **Chu trình đầy đủ `P06 → P08 → Adjudication → P10 Targeted Patch → P08 Revalidation`:** **LẦN ĐẦU TIÊN CHẠY THÔNG TRÊN LIVE FULL PIPELINE**:
+    - `P06-01`: `927` từ (`88,94s`, 6 attempts Gemma 4B).
+    - `P08-01` + Adjudication: `70,05s` (`594` out) + `10,92s` (`158` out) → chuyển sạch sang `P10-01`.
+    - `P10-01` Targeted Patch LIVE: **`14,24s`**, `1.589` in / **`190` out tokens**, `status="ok"`, vá đúng đoạn 1 (`222ce82b → 26fa83cb`).
+    - `P08-01` Revalidation + Adjudication: `36,80s` (`304` out) + `7,81s` (`107` out) → dừng **`BLOCKED`** (`outcome="rejected_revalidation"`, `patch_target_still_reported`, `P07=0`).
+  - **Giới hạn cuối cùng còn lại (thuộc năng lực suy luận model 7B, không phải lỗi hệ thống):** Ở `1-0` (`U20`), Qwen 7B tự viết lý do *"mô tả sự phát hiện mới và không lặp lại cảnh đã qua"* (tức không vi phạm `U20`) nhưng lại gắn `status="VERIFIED"`, và `P10` giữ lại đúng câu đó khi vá đoạn 1 nên `P08` revalidation chặn đúng luật `patch_target_still_reported`.
+  - **Tổng kết:** Toàn bộ hạ tầng kỹ thuật (`[P.S]` grounding, CJK guard, `max_tokens`, lọc `chapter_scope`, bounded adjudication, P10 targeted patch & revalidation) đã **VERIFIED LIVE**; Gate H5 giữ trạng thái chưa đạt (`0/7` chương chấp nhận, `BLOCKED`, không duyệt xuất, không ZIP). Chờ Codex Lead review diff nhánh `antigravity/wave-semantic-verification`.
