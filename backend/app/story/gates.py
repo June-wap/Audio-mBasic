@@ -129,6 +129,26 @@ def mechanical_findings(text, outline, book, ordinal, prior=None):
                        required_action=f"U06 Sự kiện này có lịch tại P04 chương {min(chapters)}.")
 
 
+def _has_duplicate_scene(ch_text, prior_texts=()):
+    """Generic deterministic check for U20 (repeated scene/paragraph >= 15 words, sim >= 0.72)."""
+    paras = [p.strip().split() for p in re.split(r"\r?\n\s*\r?\n", ch_text) if len(p.strip().split()) >= 15]
+    for idx in range(len(paras)):
+        for jdx in range(idx + 1, len(paras)):
+            if SequenceMatcher(None, paras[idx], paras[jdx], autojunk=False).ratio() >= 0.72:
+                return True
+    prior_paras = [
+        p.strip().split()
+        for txt in prior_texts
+        for p in re.split(r"\r?\n\s*\r?\n", txt)
+        if len(p.strip().split()) >= 15
+    ]
+    for cur in paras:
+        for old in prior_paras:
+            if SequenceMatcher(None, cur, old, autojunk=False).ratio() >= 0.72:
+                return True
+    return False
+
+
 def chapter(data, number, check, contract=None):
     """Collect both anchored and unresolved findings. Neither may silently pass."""
     i = int(number)
@@ -155,6 +175,8 @@ def chapter(data, number, check, contract=None):
     verified_events = list(mechanical_findings(
         ch.text, data["P04"], data["P03"], i, context.story_state if context else None
     ))
+    prior_texts = [data[f"P06-{j:02}"].text for j in range(1, i) if f"P06-{j:02}" in data]
+    dup_scene = None
     for f in check["issues"]:
         blocking = f["severity"] in validators.BLOCK
         issue = dict(f, chapter_id=i)
@@ -165,8 +187,17 @@ def chapter(data, number, check, contract=None):
             # Flag likely premature demands for review. Keep the existing blocker.
             issue.update(unverified=True, verification_reason="unverified_premise_flag")
         deterministic = any(all(f.get(k) == v for k, v in candidate.items()) for candidate in verified_events)
+        resolution = None
+        if evidence.rule_id(issue, contract or {}) == "U20":
+            if dup_scene is None:
+                dup_scene = _has_duplicate_scene(ch.text, prior_texts)
+            if dup_scene:
+                deterministic = True
+            else:
+                resolution = "DISPROVED"
         findings.append(evidence.verify_finding(issue, ch.text, contract,
-                                                chapter_id=i, deterministic=deterministic))
+                                                chapter_id=i, deterministic=deterministic,
+                                                resolution=resolution))
     if not check["passed"] and not any(f["severity"] in validators.BLOCK for f in findings):
         findings.append(dict(chapter_id=i, severity="medium", type="logic",
                              evidence=check["reason"], required_action="Xác minh lý do P08 chưa đạt."))

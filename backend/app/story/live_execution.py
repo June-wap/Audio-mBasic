@@ -210,8 +210,16 @@ class LiveExecution:
             result = contract.model_validate(
                 unpack(response.pop("data"), spec, defs), strict=True
             )
-            if not verify(task, result, args):
+            if task == "P06":
+                if result.ordinal != args[0].chapter_outline.ordinal:
+                    raise Fault("schema", "Số thứ tự chương không khớp dàn ý.", 502)
+                units = len(result.text.split())
+                if not 800 <= units <= 1200:
+                    raise Fault("incomplete", f"Chương có {units} đơn vị, yêu cầu 800–1.200.", 502)
+            elif not verify(task, result, args):
                 raise ValueError
+        except Fault:
+            raise
         except (KeyError, TypeError, ValueError, IndexError):
             raise Fault(
                 "schema", "Kết quả LIVE không khớp hợp đồng hoặc trạng thái.", 502

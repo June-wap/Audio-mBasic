@@ -194,3 +194,38 @@ def test_indexed_sentence_grounding_and_cjk_guard_and_token_caps():
     assert seen_limits == [768, 1024]
     assert val.verdicts[0].reason == "Không vi phạm quy tắc."
     assert ex.attempts[0][-1] == "invalid" and ex.attempts[1][-1] == "stop"
+
+
+def test_track_a_live_execution_separates_p06_length_from_ordinal():
+    from backend.app.ai.contracts import Fault
+    from backend.app.story.live_execution import Consent, LiveExecution, Scope
+    from backend.app.story.schemas import Chapter
+
+    class FakeGateway:
+        def __init__(self, ordinal, text):
+            self.payload = dict(ordinal=ordinal, text=text, summary="s", proposed_state_delta=[], thread_updates=[])
+        def run(self, request, model_id, scope=None):
+            return dict(data=dict(self.payload), provider="gemini", model=model_id,
+                        request_id="r1", input_tokens=10, output_tokens=10, cost_microusd=0)
+
+    consent = Consent(approved=True, model_id="gemini-mock", context_tokens=32768, max_tokens=4096, max_microusd=1000)
+    scope = Scope(sid="s1", consent=consent, guard=lambda q: None)
+    ctx = NS(chapter_outline=NS(ordinal=1))
+
+    # Short chapter -> incomplete with exact word count
+    with pytest.raises(Fault, match="120 đơn vị") as exc_short:
+        LiveExecution(FakeGateway(1, " ".join(["từ"] * 120) + "."), scope).run("P06", "prompt", Chapter, (ctx,))
+    assert exc_short.value.code == "incomplete"
+
+    # Wrong ordinal -> schema
+    with pytest.raises(Fault) as exc_ord:
+        LiveExecution(FakeGateway(2, " ".join(["từ"] * 900) + "."), scope).run("P06", "prompt", Chapter, (ctx,))
+    assert exc_ord.value.code == "schema"
+
+
+def test_track_b_deterministic_u20_positive_and_negative():
+    p1 = "Mai bước tới gần bàn trực, nhìn vào dòng chữ cũ trên cuốn sổ bìa da đã sờn mép."
+    p2 = "Ông Tư đứng lặng bên cửa sổ nhìn ra mặt sông tối đen, tay vẫn nắm chặt chiếc chìa khóa."
+    assert gates._has_duplicate_scene(p1 + "\n\n" + p2) is False
+    assert gates._has_duplicate_scene(p1 + "\n\n" + p2 + "\n\n" + p1) is True
+    assert gates._has_duplicate_scene(p2, prior_texts=[p1 + "\n\n" + p2]) is True

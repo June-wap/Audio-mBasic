@@ -156,7 +156,8 @@ class LocalChapterReview(Input):
         from .evidence import anchored, resolve_indexed_sentence
 
         def _grounded_evidence(item):
-            ev = item.evidence
+            import re as _re
+            ev = _re.sub(r"\s*\[P\d+\.S\d+\]\s*", " ", item.evidence).strip()
             if chapter_text and not anchored(ev, chapter_text):
                 resolved = resolve_indexed_sentence(chapter_text, item.paragraph_index, item.sentence_index)
                 if resolved and anchored(resolved, chapter_text):

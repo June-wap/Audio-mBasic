@@ -49,4 +49,17 @@
     - `P10-01` Targeted Patch LIVE: **`14,24s`**, `1.589` in / **`190` out tokens**, `status="ok"`, vá đúng đoạn 1 (`222ce82b → 26fa83cb`).
     - `P08-01` Revalidation + Adjudication: `36,80s` (`304` out) + `7,81s` (`107` out) → dừng **`BLOCKED`** (`outcome="rejected_revalidation"`, `patch_target_still_reported`, `P07=0`).
   - **Giới hạn cuối cùng còn lại (thuộc năng lực suy luận model 7B, không phải lỗi hệ thống):** Ở `1-0` (`U20`), Qwen 7B tự viết lý do *"mô tả sự phát hiện mới và không lặp lại cảnh đã qua"* (tức không vi phạm `U20`) nhưng lại gắn `status="VERIFIED"`, và `P10` giữ lại đúng câu đó khi vá đoạn 1 nên `P08` revalidation chặn đúng luật `patch_target_still_reported`.
-  - **Tổng kết:** Toàn bộ hạ tầng kỹ thuật (`[P.S]` grounding, CJK guard, `max_tokens`, lọc `chapter_scope`, bounded adjudication, P10 targeted patch & revalidation) đã **VERIFIED LIVE**; Gate H5 giữ trạng thái chưa đạt (`0/7` chương chấp nhận, `BLOCKED`, không duyệt xuất, không ZIP). Chờ Codex Lead review diff nhánh `antigravity/wave-semantic-verification`.
+  - **Tổng kết:** Toàn bộ hạ tầng kỹ thuật (`[P.S]` grounding, CJK guard, `max_tokens`, lọc `chapter_scope`, bounded adjudication, P10 targeted patch & revalidation) đã **VERIFIED LIVE**.
+
+---
+
+## 4. Kết quả chốt cả 2 tuyến (Tuyến A Gemini readiness + Tuyến B Gate H4 PASSED · Job `43c8f5d3fc484fb0b36cb8682975cb1f`)
+
+- **Tuyến A (Chuẩn bị đối chứng Gemini Free Tier — MOCK verified, chưa gọi Gemini LIVE):**
+  - Cập nhật `backend/app/story/live_execution.py` tách mã lỗi `incomplete` (kèm số đơn vị thực tế) khỏi `schema` (`ordinal`) cho `P06`, đồng bộ với `local_execution.py` & `gemini_free.py`.
+- **Tuyến B (100% Local Offline `$0` — Deterministic `U20` + `[P.S]` tag strip):**
+  - Bổ sung `_has_duplicate_scene()` trong `gates.py` (chỉ xác nhận `U20` khi có đoạn/cảnh trùng lặp `similarity >= 0,72`) và tự bỏ nhãn `[P{i}.S{j}]` bị model chép kèm trong `schemas.py`.
+  - **Gate H4 — `PASSED LIVE` (Mốc đầu tiên dự án vượt Chương 1 & commit Story Memory `P07-01`):**
+    - `P06-01` (`907` từ, `39,94s`) → `P08-01` + Adjudication (`109,05s`, 0 lỗi CJK) → **Chương 1 ĐƯỢC CHẤP NHẬN (`1/7` chương)** → **`P07-01` Story Memory commit đúng 1 lần** (`26,45s`, `sha256=24a24a422a8f8e5e...`).
+    - Tiếp nối **Gate H5 — Chương 2 (`978` từ, `52,61s`)**: dừng **`BLOCKED`** tại `P08-02` (`120,83s`, `6` findings) — Quality Gate bắt đúng lỗi thật của Gemma 4B ở Chương 2 (trôi ngôi thứ nhất `"tôi"` và lặp cùng một đoạn `"Tôi nhìn ông, cảm thấy một sự bất an khó tả."` tới `5` lần), cùng 1 lỗi Qwen chép kèm tag `[P11.S2]` (đã vá sạch ở `schemas.py`).
+  - **Số liệu tổng hợp Job `43c8f5d3...` (`$0`):** `9` calls (`P06`: 4, `P07`: 1, `P08`: 4), `23.895` in / `7.700` out tokens, `349,84s` wall-clock, Peak RAM `14.481,4 MiB`, Peak VRAM `4.079 MiB` (`168` mẫu), `1/7` chương chấp nhận (`1.885` tổng đơn vị trên 2 chương), `1` bản ghi `P07-01`, dừng `BLOCKED` ở Chương 2, không auto-approval, không ZIP.
