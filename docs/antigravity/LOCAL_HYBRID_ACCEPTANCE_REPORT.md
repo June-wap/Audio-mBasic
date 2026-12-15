@@ -63,3 +63,10 @@
     - `P06-01` (`907` từ, `39,94s`) → `P08-01` + Adjudication (`109,05s`, 0 lỗi CJK) → **Chương 1 ĐƯỢC CHẤP NHẬN (`1/7` chương)** → **`P07-01` Story Memory commit đúng 1 lần** (`26,45s`, `sha256=24a24a422a8f8e5e...`).
     - Tiếp nối **Gate H5 — Chương 2 (`978` từ, `52,61s`)**: dừng **`BLOCKED`** tại `P08-02` (`120,83s`, `6` findings) — Quality Gate bắt đúng lỗi thật của Gemma 4B ở Chương 2 (trôi ngôi thứ nhất `"tôi"` và lặp cùng một đoạn `"Tôi nhìn ông, cảm thấy một sự bất an khó tả."` tới `5` lần), cùng 1 lỗi Qwen chép kèm tag `[P11.S2]` (đã vá sạch ở `schemas.py`).
   - **Số liệu tổng hợp Job `43c8f5d3...` (`$0`):** `9` calls (`P06`: 4, `P07`: 1, `P08`: 4), `23.895` in / `7.700` out tokens, `349,84s` wall-clock, Peak RAM `14.481,4 MiB`, Peak VRAM `4.079 MiB` (`168` mẫu), `1/7` chương chấp nhận (`1.885` tổng đơn vị trên 2 chương), `1` bản ghi `P07-01`, dừng `BLOCKED` ở Chương 2, không auto-approval, không ZIP.
+
+---
+
+## 5. Wave Chapter 2 Recovery & Hybrid Acceptance (Stop Condition & Handoff)
+
+- **Báo cáo chi tiết đi kèm:** `CHAPTER_2_ROOT_CAUSE_REPORT.md`, `POV_DUPLICATE_VALIDATION_REPORT.md`, `P10_ROUTING_AND_RECOVERY_REPORT.md`, `LOCAL_CHECKPOINT_RESUME_REPORT.md`.
+- **Kết luận dừng (Section 14):** Giữ nguyên checkpoint `43c8f5d3...` (`1/7` chương, `P07-01` committed, `BLOCKED` ở Chương 2). Không chỉnh DB, không chạy lặp Local 4B/7B nhiều lần (Gemma 4B bị `21/30` đoạn trôi POV + `10/30` đoạn lặp `42,9%` chương). Đã hoàn tất kiểm thử hồi quy Task I (`79/79` MOCK pytest `17,92s`, `npm run build` `1,69s`, `2/2` Playwright `7,95s`), bàn giao Codex Lead tích hợp và ưu tiên tuyến **GPT Manual + Gemini Free Tier** khi Owner duyệt hồ sơ.

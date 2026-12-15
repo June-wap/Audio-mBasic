@@ -1,0 +1,127 @@
+"""Independent QA regression suite for Chapter 2 Recovery & Hybrid Acceptance (Task I)."""
+import json
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+
+from backend.app.ai.contracts import Fault
+from backend.app.db import transaction
+from backend.app.story import gates, local
+from backend.app.story.genre_rules import build_extended_contract
+
+
+def test_01_pov_drift_in_narration_is_detected():
+    text = (
+        "Tôi nhìn ông Tư đang đứng cạnh bàn trực, lòng đầy bất an.\n\n"
+        "Tôi bước chậm lại gần cuốn sổ cũ và tôi mở trang cuối ra xem."
+    )
+    res = gates.check_pov_consistency(text, "Ngôi thứ ba giới hạn theo Mai")
+    assert res is not None
+    assert res["type"] == "pov" and res["severity"] == "high"
+    assert res["narration_hits"] == 3 and res["affected_paragraphs"] == [1, 2]
+
+
+def test_02_first_person_dialogue_is_allowed_in_third_person_story():
+    text = (
+        'Mai hỏi khẽ: "Tôi đã kiểm tra lại sổ trực đêm qua, tôi thấy số ca bị lệch."\n\n'
+        'Ông Tư đáp: “Tôi giữ chìa khóa tủ này đã mười chín năm, tôi không làm sai.”\n\n'
+        "Mai khép cuốn sổ lại, ánh mắt dõi theo mặt sông."
+    )
+    assert gates.check_pov_consistency(text, "Ngôi thứ ba giới hạn theo Mai") is None
+
+
+def test_03_authorized_pov_transition_or_first_person_bible_allowed():
+    text = (
+        "Tôi nhìn ông Tư đang đứng cạnh bàn trực, lòng đầy bất an.\n\n"
+        "Tôi bước chậm lại gần cuốn sổ cũ và tôi mở trang cuối ra xem."
+    )
+    assert gates.check_pov_consistency(text, "Ngôi thứ nhất theo Mai") is None
+    assert gates.check_pov_consistency(
+        text, "Ngôi thứ ba giới hạn theo Mai", authorized_transitions=("Chuyển sang ngôi thứ nhất ở hồi ức",)
+    ) is None
+
+
+def test_04_and_05_duplicate_scene_vs_intentional_refrain_dialogue_and_rule_reminder():
+    scene = (
+        "Mai bước tới gần bàn trực, nhìn vào dòng chữ cũ trên cuốn sổ bìa da đã sờn mép "
+        "và nhận ra nét mực đỏ hoàn toàn khác với ca trực buổi sáng hôm qua."
+    )
+    near_scene = (
+        "Mai bước tới gần bàn trực, nhìn vào dòng chữ cũ trên cuốn sổ bìa da đã sờn mép "
+        "và nhận ra nét mực đen hoàn toàn khác với ca trực buổi sáng hôm qua."
+    )
+    # Exact + near duplicate -> detected
+    assert gates._has_duplicate_scene(scene + "\n\n" + scene) is True
+    assert gates.classify_duplicate_scenes(scene + "\n\n" + scene)[0]["kind"] == "EXACT_DUPLICATE"
+    assert gates.classify_duplicate_scenes(scene + "\n\n" + near_scene)[0]["kind"] == "NEAR_DUPLICATE"
+
+    # Intentional short refrain (< 20 words), repeated dialogue, rule reminder, foreshadowing -> 0 false positives
+    refrain = "Tiếng chuông ngân dài trong sương đêm lạnh buốt."
+    dialogue = '"Đừng hỏi thêm nữa, hãy làm đúng phần việc của mình trước khi trời sáng đi thôi."'
+    rule = "Quy tắc của trạm phà nêu rõ trước hồi ba chỉ người ký sai mới được phép sửa tên trong biên bản."
+    foreshadow = "Tiếng loa rè rè báo hiệu sắp đến thời điểm đóng ca và khóa toàn bộ sổ sách trên bến phà cũ kỹ."
+    non_dup_text = "\n\n".join([refrain, refrain, dialogue, dialogue, rule, rule, foreshadow, foreshadow])
+    assert gates.classify_duplicate_scenes(non_dup_text) == []
+    assert gates._has_duplicate_scene(non_dup_text) is False
+
+
+def test_06_07_08_09_routing_blocking_budget_and_blocked_checkpoint_resume():
+    contract = build_extended_contract(["Linh dị/quy tắc"], [], 30)
+    plan = json.loads(Path("docs/benchmarks/hybrid_manual_30m_plan.json").read_text(encoding="utf-8"))
+    state = local.create(uuid4().hex, genre="Linh dị/quy tắc", writing_contract=contract, manual_plan=plan)
+    sid = state["story_id"]
+
+    # 06. Verified finding routes to P10-02
+    verified_issue = dict(id="2-0", chapter_id=2, type="logic", severity="high",
+                          evidence="mẫu", required_action="U05 Sửa", unverified=False,
+                          verification_status="VERIFIED")
+    with transaction(True) as q:
+        story = local.storage.get_story(q, sid)
+        local.reject_draft(q, story, "02", [verified_issue])
+        st_p10 = local.status(q, sid)
+    assert st_p10["stage"] == "P10-02"
+
+    # 07 & 09. Unverified finding blocks immediately and cannot be bypassed via advance()
+    unverified_issue = dict(verified_issue, id="2-1", unverified=True, verification_status="UNVERIFIED")
+    with transaction(True) as q:
+        story = local.storage.get_story(q, sid)
+        local.reject_draft(q, story, "02", [unverified_issue])
+        st_blocked = local.status(q, sid)
+    assert st_blocked["stage"] == "BLOCKED"
+    with pytest.raises(Fault) as exc:
+        local.advance(sid, st_blocked["cursor"])
+    assert exc.value.code == "version"
+
+    # 08. Rewrite budget cap (2 rounds) blocks even for verified findings and does not reset
+    with transaction(True) as q:
+        q("INSERT INTO rewrites VALUES(?,1,0,0,?)", sid, json.dumps({"chapter": 2, "outcome": "p10_echo"}))
+        q("INSERT INTO rewrites VALUES(?,2,0,0,?)", sid, json.dumps({"chapter": 2, "outcome": "p10_echo"}))
+        story = local.storage.get_story(q, sid)
+        local.reject_draft(q, story, "02", [verified_issue])
+        st_cap = local.status(q, sid)
+    assert st_cap["stage"] == "BLOCKED" and len(st_cap["rewrite_history"]) == 2
+
+
+def test_10_and_11_p07_idempotency_and_snapshot_compatibility():
+    contract = build_extended_contract(["Linh dị/quy tắc"], [], 30)
+    # 11. Frozen snapshot hash remains strictly backward-compatible with baseline
+    assert contract["extension_snapshot_hash"] == "7965cd24bb95dc2fb15c2979db99f6516761bd7ed9910e13eda715951c8ee427"
+
+    # 10. P07 idempotency: stale cursor at P07-01 cannot commit P07-01 a second time after advancing to CONTEXT-02
+    plan = json.loads(Path("docs/benchmarks/hybrid_manual_30m_plan.json").read_text(encoding="utf-8"))
+    state = local.create(uuid4().hex, genre="Linh dị/quy tắc", writing_contract=contract, manual_plan=plan)
+    sid = state["story_id"]
+    with transaction(True) as q:
+        job_id = q("SELECT id FROM jobs WHERE story_id=?", sid).first()["id"]
+        q("UPDATE jobs SET stage='P07-01' WHERE id=?", job_id)
+        stale_cursor = local.status(q, sid)["cursor"]
+        q("INSERT INTO artifacts VALUES('art-1',?,'P07-01',1,'p1','s1','[]',1.0)", sid)
+        q("INSERT INTO steps(job_id,stage,unit_index,input_hash,status,output_artifact_id) VALUES(?,?,?,?,?,?)",
+          job_id, "P07-01", 9, "h1", "COMPLETED", "art-1")
+        q("UPDATE jobs SET stage='CONTEXT-02' WHERE id=?", job_id)
+    with pytest.raises(Fault) as exc:
+        local.advance(sid, stale_cursor)
+    assert exc.value.code == "version"
+    with transaction() as q:
+        assert q("SELECT count(*) c FROM artifacts WHERE story_id=? AND kind='P07-01'", sid).first()["c"] == 1

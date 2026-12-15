@@ -1,3 +1,7 @@
+## 15/12/2026 · Wave Chapter 2 Recovery & Hybrid Acceptance (`antigravity/wave-semantic-verification`)
+
+MOCK Pytest mục tiêu (10 file, gồm `test_chapter2_recovery_qa.py` phủ đủ 11 kịch bản Task I, `test_wave_semantic_verification.py`, `test_story_live.py`, `test_local_patch_validation.py`): **79/79 PASSED** (`17,92s`, 1 `StarletteDeprecationWarning`). Frontend build (`npm --prefix frontend run build`): **PASSED** (`1,69s`, 0 lỗi). Playwright E2E (`test_script_only.py`, `test_hybrid_ui.py`): **2/2 PASSED** (`7,95s`). Chưa chạy full regression toàn repo hoặc Gemini LIVE trên mốc này; bằng chứng LIVE Local gần nhất là Job `43c8f5d3...` (`1/7` chương chấp nhận, `P07-01` committed, `BLOCKED` tại `P08-02`).
+
 ## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
 
 Build frontend PASS. 198 test có mục tiêu đạt trong 19,34 giây, gồm bộ Antigravity và Playwright SCRIPT ONLY/Hybrid, một cảnh báo Starlette. Test mô phỏng kiểm tra timeline, tên, vá đúng đoạn, routing Qwen 8192 và phân tầng nhận xét với verdict do backend xác định. Chưa chạy full regression. Lượt thật chạy trước khi tách schema P08 và sửa nhãn usage, cả hai thay đổi sau đó đã qua test có mục tiêu.

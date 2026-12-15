@@ -1,3 +1,7 @@
+## 15/12/2026 · Wave Chapter 2 Recovery & Hybrid Acceptance (Antigravity `antigravity/wave-semantic-verification`)
+
+Hoàn tất audit Chapter 2 (`43c8f5d3...`, Gate H4 PASSED `1/7` chương, `P07-01` committed 1 lần, dừng `BLOCKED` ở `P08-02` do `21/30` đoạn lệch POV + `10/30` đoạn lặp 5× trên Gemma 4B và tag `[P11.S2]` ở finding `2-1`), bổ sung `check_pov_consistency()`, `classify_duplicate_scenes()`, đồng bộ `P06 incomplete` trên `live_execution.py` và bộ test Task I (`79/79` MOCK + `2/2` Playwright + build PASS). Dừng tối ưu Local theo Stop Condition, bàn giao Codex Lead tích hợp và ưu tiên GPT Manual + Gemini Free Tier khi Owner duyệt hồ sơ (`BLOCKED_NEEDS_OWNER_ACTION`).
+
 ## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
 
 Đã nhận báo cáo 336f2ec qua 7464595 và triển khai vá đoạn Local, ràng buộc sự kiện tương lai cùng kiểm tra cơ học trước P08. Qwen 7B là lựa chọn Local cho P08/P10, xác minh đúng digest. Một lượt Gemma viết và Qwen kiểm dừng BLOCKED tại Chương 1 vì còn High chưa xác minh. Chưa chuyển phase.

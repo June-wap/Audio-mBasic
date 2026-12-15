@@ -129,24 +129,98 @@ def mechanical_findings(text, outline, book, ordinal, prior=None):
                        required_action=f"U06 Sự kiện này có lịch tại P04 chương {min(chapters)}.")
 
 
-def _has_duplicate_scene(ch_text, prior_texts=()):
-    """Generic deterministic check for U20 (repeated scene/paragraph >= 15 words, sim >= 0.72)."""
-    paras = [p.strip().split() for p in re.split(r"\r?\n\s*\r?\n", ch_text) if len(p.strip().split()) >= 15]
+def _strip_quoted_speech(text):
+    """Remove dialogue, quotations, and internal monologue markers to isolate narration."""
+    cleaned = re.sub(r'“[^”]*(?:”|$)|«[^»]*(?:»|$)|"[^"]*(?:"|$)|‘[^’]*(?:’|$)', " ", text)
+    cleaned = re.sub(r"(?m)^\s*[-–—][^\n]*", " ", cleaned)
+    return cleaned
+
+
+def check_pov_consistency(text, pov, *, authorized_transitions=()):
+    """Check narration POV against Story Bible without banning 1st-person dialogue or authorized transitions."""
+    pov_low = (pov or "").lower()
+    if not pov_low or "ngôi thứ nhất" in pov_low or "first" in pov_low:
+        return None
+    if any("ngôi thứ nhất" in (t or "").lower() or "first" in (t or "").lower() for t in authorized_transitions):
+        return None
+    if "ngôi thứ ba" not in pov_low and "third" not in pov_low:
+        return None
+    paras = [p.strip() for p in re.split(r"\r?\n\s*\r?\n", text) if p.strip()]
+    hits = []
+    for idx, p in enumerate(paras, 1):
+        narr = _strip_quoted_speech(p)
+        count_toi = len(re.findall(r"\btôi\b", narr, re.I))
+        if count_toi:
+            hits.append((idx, count_toi, p))
+    total = sum(c for _, c, _ in hits)
+    if total >= 3 and len(hits) >= 2:
+        first_para = hits[0][2]
+        return dict(
+            type="pov",
+            severity="high",
+            evidence=first_para[:180],
+            required_action=f"U18 Lời dẫn truyện lệch sang ngôi thứ nhất ({total} lần ở {len(hits)} đoạn), trái với POV '{pov}'.",
+            narration_hits=total,
+            affected_paragraphs=[idx for idx, _, _ in hits],
+        )
+    return None
+
+
+def classify_duplicate_scenes(ch_text, prior_texts=(), *, threshold=0.72):
+    """Distinguish exact/near duplicate scenes from intentional refrains, dialogue, or rule reminders."""
+    def _is_exempt(p_text):
+        stripped = p_text.strip()
+        words = stripped.split()
+        if len(words) < 20:
+            return True  # Short refrain / beat
+        if re.match(r'^[“"‘«\-–—]', stripped):
+            return True  # Dialogue-only paragraph
+        if re.match(r"^(quy tắc|điều luật|luật|nhắc lại|theo quy định)\b", stripped, re.I):
+            return True  # Rule reminder
+        if classify_sentence_modality(stripped) == "FORESHADOWING":
+            return True
+        return False
+
+    paras = [p.strip() for p in re.split(r"\r?\n\s*\r?\n", ch_text) if p.strip()]
+    matches = []
     for idx in range(len(paras)):
+        if _is_exempt(paras[idx]):
+            continue
+        w1 = paras[idx].split()
         for jdx in range(idx + 1, len(paras)):
-            if SequenceMatcher(None, paras[idx], paras[jdx], autojunk=False).ratio() >= 0.72:
-                return True
+            if _is_exempt(paras[jdx]):
+                continue
+            w2 = paras[jdx].split()
+            ratio = SequenceMatcher(None, w1, w2, autojunk=False).ratio()
+            if ratio >= threshold:
+                kind = "EXACT_DUPLICATE" if ratio >= 0.999 else ("NEAR_DUPLICATE" if ratio >= 0.85 else "REPEATED_SCENE")
+                if kind == "REPEATED_SCENE" and min(len(w1), len(w2)) < 25:
+                    continue
+                matches.append(dict(kind=kind, scope="intra_chapter", p1=idx + 1, p2=jdx + 1, similarity=round(ratio, 4)))
     prior_paras = [
-        p.strip().split()
+        p.strip()
         for txt in prior_texts
         for p in re.split(r"\r?\n\s*\r?\n", txt)
-        if len(p.strip().split()) >= 15
+        if p.strip() and not _is_exempt(p.strip())
     ]
-    for cur in paras:
+    for idx, p in enumerate(paras):
+        if _is_exempt(p):
+            continue
+        w1 = p.split()
         for old in prior_paras:
-            if SequenceMatcher(None, cur, old, autojunk=False).ratio() >= 0.72:
-                return True
-    return False
+            w2 = old.split()
+            ratio = SequenceMatcher(None, w1, w2, autojunk=False).ratio()
+            if ratio >= threshold:
+                kind = "EXACT_DUPLICATE" if ratio >= 0.999 else ("NEAR_DUPLICATE" if ratio >= 0.85 else "REPEATED_SCENE")
+                if kind == "REPEATED_SCENE" and min(len(w1), len(w2)) < 25:
+                    continue
+                matches.append(dict(kind=kind, scope="cross_chapter", p1=idx + 1, similarity=round(ratio, 4)))
+    return matches
+
+
+def _has_duplicate_scene(ch_text, prior_texts=()):
+    """Generic deterministic check for U20 (excludes intentional refrains, dialogue, rule reminders)."""
+    return bool(classify_duplicate_scenes(ch_text, prior_texts))
 
 
 def chapter(data, number, check, contract=None):

@@ -216,6 +216,9 @@ class LiveExecution:
                 units = len(result.text.split())
                 if not 800 <= units <= 1200:
                     raise Fault("incomplete", f"Chương có {units} đơn vị, yêu cầu 800–1.200.", 502)
+                import re as _re
+                if not _re.search(r'[.!?…][”’"]?\s*$', result.text):
+                    raise Fault("incomplete", "Chương thiếu dấu câu kết.", 502)
             elif not verify(task, result, args):
                 raise ValueError
         except Fault:

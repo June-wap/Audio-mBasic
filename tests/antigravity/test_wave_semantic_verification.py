@@ -224,8 +224,8 @@ def test_track_a_live_execution_separates_p06_length_from_ordinal():
 
 
 def test_track_b_deterministic_u20_positive_and_negative():
-    p1 = "Mai bước tới gần bàn trực, nhìn vào dòng chữ cũ trên cuốn sổ bìa da đã sờn mép."
-    p2 = "Ông Tư đứng lặng bên cửa sổ nhìn ra mặt sông tối đen, tay vẫn nắm chặt chiếc chìa khóa."
+    p1 = "Mai bước tới gần bàn trực đêm, nhìn kỹ vào dòng chữ cũ trên cuốn sổ bìa da đã sờn mép dưới ánh đèn."
+    p2 = "Ông Tư đứng lặng bên cửa sổ nhìn ra mặt sông tối đen, hai tay vẫn nắm chặt chiếc chìa khóa tủ sổ cũ."
     assert gates._has_duplicate_scene(p1 + "\n\n" + p2) is False
     assert gates._has_duplicate_scene(p1 + "\n\n" + p2 + "\n\n" + p1) is True
     assert gates._has_duplicate_scene(p2, prior_texts=[p1 + "\n\n" + p2]) is True
