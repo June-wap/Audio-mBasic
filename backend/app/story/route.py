@@ -7,6 +7,7 @@ from functools import lru_cache
 from ..ai.contracts import Fault
 from ..ai.local_llm import DEFAULT_LOCAL_MODEL, LOCAL_DIGESTS
 from ..db import DATA
+from .context import count
 from .local_execution import LocalExecution
 
 
@@ -37,6 +38,30 @@ def account_executor(sid, cfg):
                             ledger=account_ledger())
 
 
+def memory_context(args, duration):
+    prior, _, book, plan = args
+    context = dict(
+        chapter_outline=plan.model_dump(),
+        planned_reveals=book.planned_reveals,
+        previously_revealed=prior.revealed,
+        final_chapter=plan.ordinal == count(duration),
+    )
+    return (
+        "\nKế hoạch để đối chiếu, không dùng làm bằng chứng thay cho accepted_chapter.text:\n"
+        + json.dumps(context, ensure_ascii=False)
+        + "\nGiữ mọi previously_revealed trong state.revealed. Chỉ thêm nguyên văn mục trong "
+        "planned_reveals đã được tiết lộ rõ trong chương. Nếu không có, giữ danh sách cũ. "
+        "Ghi dữ kiện thông thường vào known_facts và giữ nguyên các dữ kiện cũ. "
+        "Không coi bí ẩn chưa giải đáp hoặc thông tin nhân vật chưa biết là mâu thuẫn. "
+        "Ghi đầy đủ mâu thuẫn thực tế vào conflicts, nếu không có thì trả []. "
+        "open_threads phải khớp state.open_threads. closed_threads chỉ gồm đúng các nút "
+        "đã bỏ khỏi previous_state.open_threads. Ở chương cuối phải giải quyết hết các nút "
+        "và tiết lộ đủ kế hoạch. Nếu văn bản thiếu, báo conflicts, không bịa thêm. "
+        "Mỗi changes[].evidence phải sao chép nguyên văn một cụm liên tiếp trong chương, "
+        "giữ cả dấu câu và chữ hoa."
+    )
+
+
 class ScriptExecution:
     def __init__(self, sid, config, provider):
         self.sid = sid
@@ -44,6 +69,9 @@ class ScriptExecution:
         self.mode = config["engine"].removeprefix("story_").upper()
         self.provider = provider
         self.attempts = []
+        if config.get("preset"):
+            # One executor per checkpoint. Review and adjudication share its ledger.
+            self.attributed = []
         self.source = None
         self.model = None
 
@@ -53,6 +81,8 @@ class ScriptExecution:
         if self.config.get("writing_contract") and not is_adjudication:
             from .genre_rules import render_contract
             prompt += "\n" + render_contract(self.config["writing_contract"], task, args)
+        if task == "P07" and self.config.get("preset"):
+            prompt += memory_context(args, self.config["duration"])
         if task == "P08" and not is_adjudication:
             prompt += "\nplanned_reveals (kế hoạch toàn truyện): " + json.dumps(
                 args[2].planned_reveals, ensure_ascii=False

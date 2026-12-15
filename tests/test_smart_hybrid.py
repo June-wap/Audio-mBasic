@@ -120,3 +120,94 @@ def test_no_fallback_on_billing_or_review(monkeypatch):
     with pytest.raises(Fault) as exc:
         executor.run("P09", "", OUTPUT["P09"], ())
     assert exc.value.code == "waiting_review"
+
+
+@pytest.mark.parametrize("failure", [None, "schema", "quota"])
+def test_mock_p08_review_and_adjudication_both_accounted(monkeypatch, failure):
+    from backend.app.story.schemas import SemanticAdjudication
+
+    sid = local.create(uuid4().hex, mode="HYBRID", hybrid=config("QUALITY_FIRST"))["story_id"]
+    data = fixtures(sid)
+    data["P08-01"].update(passed=False, reason="MOCK review")
+
+    class MockGemini:
+        def __init__(self):
+            self.attempts = []
+
+        def run(self, task, prompt, contract, args):
+            if contract is SemanticAdjudication:
+                self.attempts.append((task, 0, 874, 140, .2, failure or "stop"))
+                if failure:
+                    raise Fault(failure, "MOCK", 429 if failure == "quota" else 502)
+                return contract(verdicts=[dict(finding_id="1-0", status="DISPROVED",
+                                                reason="MOCK")]), {}
+            self.attempts.append((task, 0, 2835, 313, .4, "stop"))
+            return contract.model_validate(data[inspect(sid)["stage"]]), dict(
+                provider="gemini_free", model="fixture", request_id="mock",
+                input_tokens=2835, output_tokens=313, cost_microusd=0)
+
+    monkeypatch.setattr(route, "gemini_executor", lambda *a: MockGemini())
+    for _ in range(8):
+        local.advance(sid, inspect(sid)["cursor"])
+    before = inspect(sid)
+    assert before["stage"] == "P08-01"
+    finding = dict(id="1-0", severity="high", rule_id="C03", evidence_present=True,
+                   verification_status="UNVERIFIED", verification_reason="semantic_verification_needed")
+    monkeypatch.setattr(gates, "chapter", lambda *a: ([finding], True))
+    if failure == "schema":
+        with pytest.raises(Fault) as error:
+            local.advance(sid, before["cursor"])
+        assert error.value.code == failure
+    else:
+        local.advance(sid, before["cursor"])
+    after = inspect(sid)
+    assert after["stage"] == ("P08-01" if failure else "P07-01")
+    rows = [r for r in after["provenance"] if r["stage"] == "P08-01"]
+    assert [(r["provider"], r["input_tokens"], r["output_tokens"]) for r in rows] == [
+        ("gemini_free", 2835, 313), ("gemini_free", 874, 140)]
+    assert rows[-1]["status"] == (failure or "ok")
+    for key, delta in (("calls", 2), ("input_tokens", 3709), ("output_tokens", 453)):
+        assert after["cost"][key] - before["cost"][key] == delta
+
+
+@pytest.mark.parametrize("number", [1, 7])
+def test_mock_memory_prompt_and_gate(monkeypatch, number):
+    import json
+    from backend.app.story.local_execution import check_quality
+
+    sid = local.create(uuid4().hex)["story_id"]
+    data = fixtures(sid)
+    book = OUTPUT["P03"].model_validate(data["P03"])
+    plan = OUTPUT["P04"].model_validate(data["P04"]).chapters[number - 1]
+    chapter = OUTPUT["P06"].model_validate(data[f"P06-{number:02}"])
+    prior = book.initial_state if number == 1 else OUTPUT["P07"].model_validate(data["P07-06"]).state
+    args = (prior, chapter, book, plan)
+    memory = OUTPUT["P07"].model_validate(data[f"P07-{number:02}"])
+
+    class MockMemory:
+        attempts = ()
+
+        def run(self, task, prompt, contract, call_args):
+            assert call_args == args
+            context = json.loads(next(line for line in prompt.splitlines() if line.startswith("{")))
+            assert context == dict(chapter_outline=plan.model_dump(), planned_reveals=book.planned_reveals,
+                                   previously_revealed=prior.revealed, final_chapter=number == 7)
+            assert "accepted_chapter.text" in prompt and "conflicts" in prompt
+            check_quality(task, memory, args, 30)
+            return memory, {}
+
+    monkeypatch.setattr(route, "gemini_executor", lambda *a: MockMemory())
+    cfg = dict(config("QUALITY_FIRST"), engine="story_hybrid", duration=30)
+    executor = route.ScriptExecution(sid, cfg, None)
+    executor.run("P07", "MOCK", OUTPUT["P07"], args)
+    for field in ("conflicts", "revealed", "evidence"):
+        bad = memory.model_copy(deep=True)
+        if field == "conflicts":
+            bad.conflicts.append("MOCK conflict")
+        elif field == "revealed":
+            bad.state.revealed.append("MOCK unplanned")
+        else:
+            bad.changes[0].evidence = "MOCK absent"
+        with pytest.raises(Fault) as error:
+            check_quality("P07", bad, args, 30)
+        assert error.value.code == "schema"

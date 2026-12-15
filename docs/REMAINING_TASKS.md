@@ -1,3 +1,7 @@
+## 15/12/2026 · P07 Story Memory và accounting P08
+
+P07 và accounting P08 đã qua kiểm thử MOCK. Chưa có phê duyệt Run 3. Khi có lượt LIVE được duyệt, kiểm tra bộ nhớ, hai dòng usage nếu có phân xử, đối chiếu quota và giữ nguyên các điều kiện nghiệm thu. [Báo cáo bản vá](P07_P08_FIX_REPORT.md)
+
 ## 15/12/2026 · Sau First Gemini Free 30m LIVE Benchmark (`d0fd6761...`, `BLOCKED` ở `P08-01`)
 
 - **CR-GEM-01 (Critical):** Mở Bounded Semantic Adjudication (`gates.adjudicate_findings`) cho tuyến `HYBRID` (`gemini_free`) tại `backend/app/story/local.py:317` (hiện chỉ bật cho `executor.mode == "LOCAL"`), tránh khóa `BLOCKED` oan khi P08 trả finding `UNVERIFIED`.

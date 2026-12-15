@@ -1,3 +1,11 @@
+## 15/12/2026 · P07 Story Memory và accounting P08
+
+Full pytest đạt 569/569 trong 833,26 giây, một cảnh báo Starlette về httpx trong TestClient. npm run build đạt. Playwright V1.2 đạt 2/2. SHA-256 của 27 tệp Run 1 và Run 2 không đổi. [Báo cáo bản vá](P07_P08_FIX_REPORT.md)
+
+## 15/12/2026 · Gemini Free Run 2
+
+HEAD 017aa9f · npm run build PASS. Playwright V1.2 đạt 2/2 (Script Only và Hybrid MOCK). Full pytest đạt 564/564 trong 892,86 giây, một cảnh báo Starlette về httpx trong TestClient. Benchmark Gemini LIVE dừng tại P07-01, 0/7 chương commit, 13/32 request. [Báo cáo Run 2](GEMINI_RUN2_017AA9F.md)
+
 ## 15/12/2026 · Windows CI (`49442030155`) PASS & First Gemini Free 30m LIVE (`d0fd6761...`)
 
 - **Windows CI (`codex/integration-v12-script-only` @ `fa39e1e`):** Run `49442030155` (`ASF checks`) — **`SUCCESS`**.

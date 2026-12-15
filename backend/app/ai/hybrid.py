@@ -28,7 +28,6 @@ def primary(cfg, task):
 def run(router, task, prompt, contract, args):
     from ..story import route
     cfg = router.config
-    router.attributed = []
     router.source, router.model = primary(cfg, task)
     if router.source == "algorithm":
         raise Fault("route", "Bước này không sử dụng AI.", 409)

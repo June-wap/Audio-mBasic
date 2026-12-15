@@ -1,3 +1,11 @@
+## 15/12/2026 · P07 Story Memory và accounting P08
+
+Bản vá đã qua kiểm thử cục bộ. Chưa xác minh LIVE. Không tự tiếp tục Run 2 hoặc chạy Run 3. Số liệu lịch sử Run 2 vẫn cần đọc từ sổ quota. Không chuyển phase. [Báo cáo bản vá](P07_P08_FIX_REPORT.md)
+
+## 15/12/2026 · Gemini Free 30 phút · Run 2
+
+Story 39675dd1b0fb47aa840a432e702508ea ở P07-01, queue IDLE. Giữ checkpoint và sổ quota trong .runtime/gemini_30m_017aa9f. Không tự tiếp tục. Cần kiểm tra conflicts, revealed, evidence và ghi nhận đầy đủ cả hai lượt P08. Chưa tới P09 hay duyệt cuối. [Báo cáo Run 2](GEMINI_RUN2_017AA9F.md)
+
 ## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
 
 Xem GENRE_RULE_BENCHMARK_REPORT.md và báo cáo Antigravity LOCAL_CONTROLLED_RETEST_6F4FD2C_REPORT.md. Lượt thử mới dùng dữ liệu cô lập .runtime/qwen-controlled-20261215, job giữ tại BLOCKED. Sau lượt thật đã tách schema review của Qwen và sửa nhãn log Local, kiểm tra bằng MOCK. P10 chưa được kích hoạt ở lượt Qwen thật. Không dùng số đo này tuyên bố giải quyết trọn vẹn vấn đề 4B.

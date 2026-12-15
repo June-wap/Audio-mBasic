@@ -1,3 +1,11 @@
+## 15/12/2026 · P07 Story Memory và accounting P08
+
+Đã vá P07 và accounting P08 trên nhánh integration, kiểm chứng MOCK. Run 2 vẫn dừng tại P07-01, 0/7 chương có bộ nhớ. Chưa chạy Run 3. [Báo cáo bản vá](P07_P08_FIX_REPORT.md)
+
+## 15/12/2026 · Gemini Free 30 phút · Run 2
+
+Run 2 LIVE trên HEAD 017aa9f vượt P08-01 sau phân xử nhưng dừng ở P07-01 sau 6 lỗi schema. 0/7 chương có bộ nhớ đã lưu. Không chuyển phase. [Báo cáo Run 2](GEMINI_RUN2_017AA9F.md)
+
 ## 15/12/2026 · Windows CI PASS (`49442030155`) & First Gemini Free 30m LIVE Benchmark (`d0fd6761...`)
 
 Windows CI run `49442030155` trên `codex/integration-v12-script-only` (`fa39e1e`) đạt **SUCCESS**. Sau khi backend xác minh lại hồ sơ Gemini Free (`profile_id=5fc88f1a...`, `model=gemini-3.1-flash-lite`, live discovery `OK`, `request_cap=32`), đã chạy 1 lượt benchmark LIVE *Biên bản chuông thứ ba* (`d0fd6761...`, `GPT_MANUAL_GEMINI_FREE`, `QUALITY_FIRST`). `P01–P05` qua sạch (`0` LLM calls); `P06-01` viết đạt `863` từ (`6,84s`, đúng POV, 0 lặp đoạn, 1 đoạn gộp) sau 2 lượt sai `ordinal`; `P08-01` (`8,38s`) dừng **`BLOCKED`** (`0/7` chương accepted, `6/32` req, `8.759` in / `3.818` out, `cost_microusd=0`) do 3 lỗi kỹ thuật rõ ràng: `CR-GEM-01` (`local.py:317` chỉ bật `adjudicate_findings` cho `LOCAL`, chưa bật cho `HYBRID`), `CR-GEM-02` (tiền tố `!U08`/`!C02` chưa parse ra rule ID), `CR-GEM-03` (`P06` ordinal & tách đoạn `\n\n`). Chi tiết tại `docs/antigravity/GEMINI_30M_ACCEPTANCE_REPORT.md`.

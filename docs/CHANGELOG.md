@@ -1,3 +1,11 @@
+## 15/12/2026 · P07 Story Memory và accounting P08
+
+Bổ sung dàn ý, kế hoạch tiết lộ và chỉ dẫn trích bằng chứng cho P07 Hybrid. Giữ danh sách lượt gọi trong suốt một checkpoint để ghi đủ review và phân xử P08. Thêm năm ca hồi quy, giữ nguyên Quality Gate. [Báo cáo bản vá](P07_P08_FIX_REPORT.md)
+
+## 15/12/2026 · Gemini Free 30 phút · Run 2
+
+Chạy đối chứng bằng hồ sơ mới, giữ kế hoạch và Quality Gate. Chỉ bổ sung báo cáo, không sửa mã ứng dụng. Ghi nhận thiếu một lượt P08 trong usage. [Báo cáo Run 2](GEMINI_RUN2_017AA9F.md)
+
 ## 15/12/2026 · Vá đoạn và đối chứng Qwen Local
 
 P06 nhận gợi ý chia bốn nhịp và danh sách sự kiện của hai chương kế. Kiểm tra cơ học nhận biết một số mốc chuông khai báo rõ và mẫu giới thiệu nhân vật có tên. P10 ở giai đoạn nháp Local vá một đoạn có bằng chứng duy nhất, tối đa 1.024 token. Backend ghép và kiểm lại chương. Với Qwen tùy chọn, P08 tách rule_violations khỏi style_notes và backend tính passed. Không đổi định dạng checkpoint cũ.
