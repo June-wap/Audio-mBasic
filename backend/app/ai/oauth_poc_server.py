@@ -298,7 +298,7 @@ function runLogout() {{
             )
             state_log["last_error"] = None
             state_log["last_event"] = (
-                f"Đăng nhập thành công (client_id={st['client_id']}, "
+                f"Đăng nhập thành công (OIDC đã xác minh, "
                 f"scope={st['scope'] or '<none>'}, vault_chunked={st['vault_chunked']})."
             )
             return RedirectResponse(url="/?event=connected", status_code=302)

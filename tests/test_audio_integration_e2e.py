@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.asgi_client import TestClient
 
 from backend.app import worker
 from backend.app.api import app

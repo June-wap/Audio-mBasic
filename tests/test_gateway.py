@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
+from tests.asgi_client import TestClient
 from backend.app.ai import api
 from backend.app.ai.contracts import Fault, Request
 from backend.app.ai.gateway import reserve, recover_pending

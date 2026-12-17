@@ -17,7 +17,7 @@ import json
 from uuid import uuid4
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.asgi_client import TestClient
 
 import test_gateway
 import test_story_live

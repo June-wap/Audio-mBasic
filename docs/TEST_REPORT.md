@@ -1,3 +1,7 @@
+## 18/12/2026 · Xác minh OIDC và kiểm thử ASGI
+
+Tái sử dụng xác minh OIDC của dự án tại 786824b. Kiểm tra quyền sau xác minh danh tính. Chuyển test sang HTTPX ASGITransport và AnyIO. 109/109 đạt, không cảnh báo. Chưa xác minh LIVE.
+
 ## 18/12/2026 · Tích hợp Local LLM
 
 Đã gộp 5 commit đến ffe8ceb. Giữ kiểm tra digest và trạng thái Cloud. Sau khi bổ sung scope cho tài khoản MOCK, 36/36 test Local LLM và chống fallback đạt. Tiếp tục xác minh OIDC và 6 API.

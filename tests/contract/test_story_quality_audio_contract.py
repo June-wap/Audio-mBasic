@@ -15,7 +15,7 @@ import sqlite3
 from typing import Literal
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.asgi_client import TestClient
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from backend.app import worker

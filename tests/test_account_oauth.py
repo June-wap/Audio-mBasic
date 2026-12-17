@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
+from tests.asgi_client import TestClient
 
 from backend.app.ai.contracts import Fault, Request
 from backend.app.ai.oauth_openai import (
@@ -39,6 +39,12 @@ from backend.app.ai.oauth_openai import (
 )
 from backend.app.ai.oauth_poc_server import create_poc_app
 from backend.app.ai.vault import WindowsVault
+
+
+@pytest.fixture
+def mock_oidc(monkeypatch):
+    monkeypatch.setattr(OpenAIOAuthManager, "_fetch_jwks", lambda self: [])
+    monkeypatch.setattr("backend.app.ai.oauth_openai.verify_oidc_id_token", lambda *a, **kw: {"sub": "MOCK"})
 
 
 class _MemVault:
@@ -117,13 +123,14 @@ def test_v12_001_accepts_valid_loopback_redirect_uri():
 
 
 @pytest.mark.parametrize("returned_scope", [None, "", "openid profile email"])
-def test_v12_002_missing_or_partial_scope_never_defaults_and_blocks_inference(returned_scope):
+def test_v12_002_missing_or_partial_scope_never_defaults_and_blocks_inference(mock_oidc, returned_scope):
     vault = _MemVault()
     api_calls: list[str] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
         if str(req.url) == OPENAI_TOKEN_URL:
             body: dict = {
+                "id_token": "MOCK",
                 "access_token": "tok-limited",
                 "refresh_token": "ref-limited",
                 "expires_in": 3600,
@@ -155,7 +162,7 @@ def test_v12_002_missing_or_partial_scope_never_defaults_and_blocks_inference(re
 # ---------------------------------------------------------------------------
 
 
-def test_v12_003_concurrent_refresh_executes_exactly_once():
+def test_v12_003_concurrent_refresh_executes_exactly_once(mock_oidc):
     vault = _MemVault()
     refresh_calls = 0
     call_lock = threading.Lock()
@@ -168,6 +175,7 @@ def test_v12_003_concurrent_refresh_executes_exactly_once():
                 return httpx.Response(
                     200,
                     json={
+                        "id_token": "MOCK",
                         "access_token": "tok-old",
                         "refresh_token": "ref-1",
                         "expires_in": 3600,
@@ -228,7 +236,7 @@ def test_v12_003_concurrent_refresh_executes_exactly_once():
 # ---------------------------------------------------------------------------
 
 
-def test_chunked_vault_storage_handles_large_jwt_tokens_within_win32_limit():
+def test_chunked_vault_storage_handles_large_jwt_tokens_within_win32_limit(mock_oidc):
     # _MemVault enforces the exact real Win32 1280-char (2560 UTF-16 byte) ceiling
     vault = _MemVault(max_chars=1280)
     big_access = "eyJhbGciOiJSUzI1NiJ9." + ("A" * 2400) + ".sig"
@@ -239,6 +247,7 @@ def test_chunked_vault_storage_handles_large_jwt_tokens_within_win32_limit():
             return httpx.Response(
                 200,
                 json={
+                    "id_token": "MOCK",
                     "access_token": big_access,
                     "refresh_token": big_refresh,
                     "expires_in": 3600,
@@ -300,7 +309,7 @@ def test_real_windows_credential_manager_chunked_roundtrip():
 # ---------------------------------------------------------------------------
 
 
-def test_dynamic_agent_client_persists_issued_oaiapp_client_id():
+def test_dynamic_agent_client_persists_issued_oaiapp_client_id(mock_oidc):
     vault = _MemVault()
     seen_client_ids: list[str] = []
 
@@ -311,6 +320,7 @@ def test_dynamic_agent_client_persists_issued_oaiapp_client_id():
             return httpx.Response(
                 200,
                 json={
+                    "id_token": "MOCK",
                     "access_token": "tok-dyn",
                     "refresh_token": "ref-dyn",
                     "expires_in": 3600,
@@ -337,7 +347,7 @@ def test_dynamic_agent_client_persists_issued_oaiapp_client_id():
         state=started["state"],
         client_id="oaiapp_issued_999",
     )
-    assert st["client_id"] == "oaiapp_issued_999"
+    assert st["id_token_verified"] is True
     assert oauth.client_id == "oaiapp_issued_999"
 
     # Subsequent login reuses oaiapp_issued_999 without agent_name_hint
@@ -347,7 +357,7 @@ def test_dynamic_agent_client_persists_issued_oaiapp_client_id():
     assert "agent_name_hint" not in qs2
 
     oauth.logout_and_revoke()
-    assert seen_client_ids == ["oaiapp_issued_999", "oaiapp_issued_999"]
+    assert seen_client_ids == ["oaiapp_issued_999"] * 3  # exchange + revoke both tokens
 
 
 # ---------------------------------------------------------------------------
@@ -372,7 +382,7 @@ def test_expired_token_without_refresh_token_raises_oauth_expired():
     assert exc.value.status == 401
 
 
-def test_poc_server_login_callback_approved_request_refresh_and_logout():
+def test_poc_server_login_callback_approved_request_refresh_and_logout(mock_oidc):
     vault = _MemVault()
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -382,6 +392,7 @@ def test_poc_server_login_callback_approved_request_refresh_and_logout():
                 return httpx.Response(
                     200,
                     json={
+                        "id_token": "MOCK",
                         "access_token": "tok-poc-1",
                         "refresh_token": "ref-poc-1",
                         "expires_in": 3600,
@@ -524,7 +535,7 @@ def test_siwc_models_catalog_slug_schema_and_sse_responses():
     oauth = OpenAIOAuthManager(vault=vault, transport=transport)
     oauth._save_record(
         {
-            "access_token": "tok-live",
+            "access_token": "tok-live", "id_token_verified": True,
             "refresh_token": "ref-live",
             "expires_at": time.time() + 3600,
             "scope": OPENAI_SIWC_SCOPE,
@@ -538,3 +549,83 @@ def test_siwc_models_catalog_slug_schema_and_sse_responses():
     assert reply.inputs == 10
     assert reply.outputs == 4
     assert reply.complete is True
+
+
+def test_interrupted_vault_write_preserves_committed_generation(monkeypatch):
+    vault = _MemVault()
+    oauth = OpenAIOAuthManager(vault=vault)
+    previous = {"access_token": "A" * 3000}
+    oauth._save_record(previous)
+    committed = dict(vault.store)
+    put = vault.put
+
+    def fail_manifest(key, value):
+        if key == oauth.vault_key:
+            raise OSError("MOCK interruption")
+        put(key, value)
+
+    monkeypatch.setattr(vault, "put", fail_manifest)
+    with pytest.raises(OSError):
+        oauth._save_record({"access_token": "B" * 4000})
+    assert vault.store == committed
+    assert oauth._load_record() == previous
+    vault.delete(next(key for key in committed if ":part:" in key))
+    assert oauth.status()["connected"] is False
+
+
+def test_mock_multiprocess_rotation(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    vault, lock, counter = [tmp_path / name for name in ("vault", "lock", "counter")]
+    vault.write_text(json.dumps({"ASF:oauth:openai": json.dumps({
+        "access_token": "MOCK", "refresh_token": "MOCK", "expires_at": 0, "id_token_verified": True,
+    })}), encoding="utf8")
+    args = [sys.executable, Path(__file__).with_name("_account_xproc_worker.py"),
+            vault, lock, counter, str(time.time() + 1)]
+    workers = [subprocess.Popen(args) for _ in range(3)]
+    assert [worker.wait(timeout=30) for worker in workers] == [0] * 3
+    assert len(counter.read_text(encoding="utf8").splitlines()) == 1
+
+
+@pytest.mark.parametrize("change", [{}, {"iss": "MOCK_OTHER"}, {"aud": "MOCK_OTHER"},
+                                     {"azp": "MOCK_OTHER"}, {"nonce": "MOCK_OTHER"},
+                                     {"exp": 2}, {"iat": 2000}, {"nbf": 2000}])
+def test_mock_oidc_claims(monkeypatch, change):
+    import base64
+    from backend.app.ai import oauth_openai as oauth
+
+    def encode(value):
+        return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
+
+    claims = dict(iss="MOCK", aud="MOCK", sub="MOCK", nonce="MOCK", exp=1200, iat=800)
+    token = ".".join(map(encode, ({"alg": "RS256"}, claims | change, "MOCK")))
+    options = dict(jwks_keys=[{}], expected_issuer="MOCK", expected_audiences={"MOCK"},
+                   expected_nonce="MOCK", now=1000)
+    with pytest.raises(Fault):
+        oauth.verify_oidc_id_token(token, **options)
+    monkeypatch.setattr(oauth, "verify_rs256_signature", lambda *args: True)
+    if change:
+        with pytest.raises(Fault):
+            oauth.verify_oidc_id_token(token, **options)
+    else:
+        assert oauth.verify_oidc_id_token(token, **options) == claims
+
+
+def test_login_requires_oidc_and_consumes_state_once():
+    transport = httpx.MockTransport(lambda req: httpx.Response(200, json={"access_token": "MOCK"}))
+    oauth = OpenAIOAuthManager(vault=_MemVault(), transport=transport)
+    state = oauth.start_login("http://127.0.0.1:8765/callback")["state"]
+    for code in ("oauth_id_token_invalid", "oauth_state"):
+        with pytest.raises(Fault) as fault:
+            oauth.handle_callback(state=state, code="MOCK")
+        assert fault.value.code == code
+        assert oauth.status()["state"] == "DISCONNECTED"
+
+
+def test_inference_blocked_before_session_access():
+    oauth = OpenAIOAuthManager(vault=_MemVault())
+    with pytest.raises(Fault) as fault:
+        ChatGPTOAuthProvider(oauth).generate("MOCK", Request(task="P01", prompt="MOCK"))
+    assert fault.value.code == "account_included_only"

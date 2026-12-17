@@ -135,7 +135,7 @@ def test_asf043_default_orchestrator_does_not_fallback_to_mock_fixture(monkeypat
 
 def test_asf043_automation_router_mounted_on_app():
     """Verify /api/v1/automation/schedules is mounted behind session/CSRF guard."""
-    from fastapi.testclient import TestClient
+    from tests.asgi_client import TestClient
     from backend.app.api import app
 
     client = TestClient(app, base_url="http://127.0.0.1:8000")

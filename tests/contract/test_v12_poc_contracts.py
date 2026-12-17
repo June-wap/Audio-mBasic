@@ -62,7 +62,7 @@ def _make_wav_bytes(sample_rate: int = 22050, duration_s: float = 0.2) -> bytes:
 # ---------------------------------------------------------------------------
 
 
-def test_v12_poc1_openai_siwc_pkce_login_refresh_revoke_and_quota_guard():
+def test_v12_poc1_openai_siwc_pkce_login_refresh_revoke_and_quota_guard(monkeypatch):
     vault = _MemVault()
     seen_requests: list[tuple[str, str]] = []
 
@@ -78,6 +78,7 @@ def test_v12_poc1_openai_siwc_pkce_login_refresh_revoke_and_quota_guard():
                     200,
                     json={
                         "access_token": "tok-access-1",
+                        "id_token": "MOCK",
                         "refresh_token": "tok-refresh-1",
                         "expires_in": 3600,
                         "scope": OPENAI_SIWC_SCOPE,
@@ -114,6 +115,9 @@ def test_v12_poc1_openai_siwc_pkce_login_refresh_revoke_and_quota_guard():
 
     transport = httpx.MockTransport(handler)
     oauth = OpenAIOAuthManager(vault=vault, transport=transport)
+
+    monkeypatch.setattr(oauth, "_fetch_jwks", lambda: [])
+    monkeypatch.setattr("backend.app.ai.oauth_openai.verify_oidc_id_token", lambda *a, **kw: {"sub": "MOCK"})
 
     # Non-loopback redirect rejected
     with pytest.raises(Fault) as exc:

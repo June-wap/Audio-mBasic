@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
+from tests.asgi_client import TestClient
 
 from backend.app import api as app_api
 from backend.app import worker

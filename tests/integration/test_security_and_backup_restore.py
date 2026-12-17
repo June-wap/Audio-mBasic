@@ -12,7 +12,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.asgi_client import TestClient
 
 from backend.app import queue, worker
 from backend.app.api import app

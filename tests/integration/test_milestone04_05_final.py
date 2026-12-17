@@ -8,7 +8,7 @@ import time
 import zipfile
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.asgi_client import TestClient
 
 from backend.app import api as app_api
 from backend.app.automation.limits import PersistentBudgetGuard
