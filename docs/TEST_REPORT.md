@@ -1,3 +1,9 @@
+## 18/12/2026 · Hoàn tất hồi quy offline V1.2
+
+Bản mã 93a3ae5 đạt 320/320 pytest với -W error trong 1.350,47 giây theo pytest, gồm 9/9 Playwright, 0 lỗi, 0 bỏ qua, 0 cảnh báo. Build TypeScript và Vite 7.3.8 đạt, 1.687 module. Ruff 0.13.2 và git diff --check đạt.
+
+[Kết quả khắc phục V1.2](V12_REMEDIATION_2026-12-18.md)
+
 ## 18/12/2026 · API V1.2 và audio local
 
 OpenAPI 66 đường dẫn, 6 API trạng thái đã trả 200 qua Playwright. Gắn Piper cho nghe thử và Audio Service, thêm phép đo xuất 24 giờ. 50/50 test tập trung đạt, build và Ruff đạt. Còn thiếu binary và giọng thật trong dự án. Chờ hồi quy đầy đủ.

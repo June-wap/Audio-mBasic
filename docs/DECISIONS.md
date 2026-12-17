@@ -1,3 +1,9 @@
+## 18/12/2026 · Hoàn tất hồi quy offline V1.2
+
+Tiếp tục dùng nhánh không CI. Tách kiểm thử MOCK khỏi số liệu sản xuất. Không tự tải model, mở khóa suy luận Account hoặc tự chuyển sang API trả phí. Giữ phê duyệt V1.1.
+
+[Kết quả khắc phục V1.2](V12_REMEDIATION_2026-12-18.md)
+
 ## 18/12/2026 · Kiểm tra V1.2 offline trên codex/audit-local-v12-no-ci
 
 Gỡ GitHub Actions CI theo yêu cầu, giữ kiểm thử local. Tách nhánh codex/audit-local-v12-no-ci để bảo toàn 5 commit đã có trên nhánh GitHub cùng tên với nhánh local ban đầu.

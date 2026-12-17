@@ -1,3 +1,9 @@
+## 18/12/2026 · Hoàn tất hồi quy offline V1.2
+
+Tiếp tục từ codex/audit-local-v12-no-ci. Thiếu Piper và model giọng trong dự án. Chưa có bản xuất thật đủ điều kiện trong 24 giờ. Chỉ chạy kiểm thử local, giữ khóa suy luận Account và fallback trả phí.
+
+[Kết quả khắc phục V1.2](V12_REMEDIATION_2026-12-18.md)
+
 ## 18/12/2026 · API V1.2 và audio local
 
 OpenAPI 66 đường dẫn, 6 API trạng thái đã trả 200 qua Playwright. Gắn Piper cho nghe thử và Audio Service, thêm phép đo xuất 24 giờ. 50/50 test tập trung đạt, build và Ruff đạt. Còn thiếu binary và giọng thật trong dự án. Chờ hồi quy đầy đủ.

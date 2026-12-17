@@ -1,3 +1,11 @@
+## 18/12/2026 · Hoàn tất hồi quy offline V1.2
+
+- [x] Gộp 5 commit, đóng các lỗi lọc Cloud, OIDC, 6 API, kiểm thử giao diện chính và cảnh báo Starlette.
+- [x] Bổ sung phép đo bản xuất local 24 giờ và kiểm tra MOCK 5/10/20.
+- [ ] Nghiệm thu chất lượng giọng Piper thật và sản lượng 5 rồi 20 truyện độc lập trong 24 giờ khi có tài nguyên trong dự án.
+
+[Kết quả khắc phục V1.2](V12_REMEDIATION_2026-12-18.md)
+
 ## 18/12/2026 · Kiểm tra V1.2 offline trên codex/audit-local-v12-no-ci
 
 - [x] Kiểm tra offline và gỡ workflow GitHub Actions trên nhánh kiểm tra.

@@ -1,3 +1,5 @@
+> Báo cáo gốc trước khắc phục. Xem [Kết quả khắc phục V1.2](V12_REMEDIATION_2026-12-18.md) để biết trạng thái hiện tại.
+
 # Kiểm tra hệ thống AI Story Factory ngày 18/12/2026
 
 **Tạm dừng chuyển phase V1.2.** Giao diện Account & Local đã có trong bản build nhưng ứng dụng chính chưa cung cấp API tương ứng. Chưa nên nhập tài khoản thật, dùng dữ liệu riêng hoặc chạy tự động không giám sát.
