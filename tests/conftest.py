@@ -7,11 +7,12 @@ from alembic.config import Config
 
 temp = tempfile.TemporaryDirectory()
 os.environ["ASF_DATA"] = temp.name
-from backend.app.db import engine
 
 
 @pytest.fixture(scope="session", autouse=True)
 def migrate():
+    from backend.app.db import engine
+
     command.upgrade(Config("alembic.ini"), "head")
     yield
     engine.dispose()
@@ -21,7 +22,7 @@ def migrate():
 @pytest.fixture(autouse=True)
 def clean(migrate):
     import shutil
-    from backend.app.db import DATA
+    from backend.app.db import DATA, engine
 
     with engine.begin() as conn:
         conn.exec_driver_sql("UPDATE stories SET approved_script_id=NULL")

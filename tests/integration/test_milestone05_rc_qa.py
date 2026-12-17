@@ -12,19 +12,16 @@ import subprocess
 import time
 import zipfile
 from hashlib import sha256
-from pathlib import Path
 
 import httpx
-import pytest
-from tests.asgi_client import TestClient
+from asgi_client import TestClient
 
 from backend.app import api as app_api
 from backend.app import worker
 from backend.app.audio import service as audio_service
 from backend.app.automation.limits import PersistentBudgetGuard
 from backend.app.automation.scheduler import ProductionScheduler, ScheduleSpec
-from backend.app.db import DATA, DATABASE, transaction
-from backend.app.story import storage as story_storage
+from backend.app.db import DATA, transaction
 
 
 def _client():

@@ -1,3 +1,7 @@
+## 18/12/2026 · API V1.2 và audio local
+
+OpenAPI 66 đường dẫn, 6 API trạng thái đã trả 200 qua Playwright. Gắn Piper cho nghe thử và Audio Service, thêm phép đo xuất 24 giờ. 50/50 test tập trung đạt, build và Ruff đạt. Còn thiếu binary và giọng thật trong dự án. Chờ hồi quy đầy đủ.
+
 ## 18/12/2026 · Xác minh OIDC và kiểm thử ASGI
 
 Tái sử dụng xác minh OIDC của dự án tại 786824b. Kiểm tra quyền sau xác minh danh tính. Chuyển test sang HTTPX ASGITransport và AnyIO. 109/109 đạt, không cảnh báo. Chưa xác minh LIVE.

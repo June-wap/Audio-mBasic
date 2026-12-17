@@ -146,8 +146,12 @@ def generate_pkce_pair() -> tuple[str, str]:
 
 
 def _b64url_decode(segment: str) -> bytes:
-    padding = "=" * (-len(segment) % 4)
-    return base64.urlsafe_b64decode(segment + padding)
+    if not segment or not segment.isascii():
+        raise ValueError("Invalid base64url")
+    decoded = base64.b64decode(segment + "=" * (-len(segment) % 4), altchars=b"-_", validate=True)
+    if base64.urlsafe_b64encode(decoded).rstrip(b"=").decode() != segment:
+        raise ValueError("Invalid base64url")
+    return decoded
 
 
 def verify_rs256_signature(signing_input: bytes, signature: bytes, jwk: dict[str, Any]) -> bool:
@@ -206,14 +210,15 @@ def verify_oidc_id_token(
         raise Fault("oauth_id_token_invalid", "Header hoặc payload ID Token không hợp lệ.", 401)
 
     if header.get("alg") != "RS256":
-        raise Fault("oauth_id_token_invalid", f"Thuật toán ID Token không được phép: {header.get('alg')}.", 401)
+        raise Fault("oauth_id_token_invalid", "Thuật toán ID Token không được phép.", 401)
 
     kid = header.get("kid")
     candidates = [
         k
         for k in jwks_keys
         if isinstance(k, dict)
-        and (not k.get("use") or k.get("use") == "sig")
+        and k.get("use", "sig") == "sig"
+        and k.get("alg", "RS256") == "RS256"
         and (not kid or k.get("kid") == kid)
     ]
     if not candidates:
@@ -837,6 +842,7 @@ class OpenAIOAuthManager:
                 revoke_client_id = str(record.get("client_id") or self.client_id)
                 tokens = [t for t in (record.get("refresh_token"), record.get("access_token")) if t]
                 seen: set[str] = set()
+                revoked_remote = bool(tokens)
                 for tok in tokens:
                     if tok in seen:
                         continue
@@ -847,10 +853,10 @@ class OpenAIOAuthManager:
                                 OPENAI_REVOKE_URL,
                                 data={"client_id": revoke_client_id, "token": tok},
                             )
-                            if r.status_code in (200, 204):
-                                revoked_remote = True
+                            if r.status_code not in (200, 204):
+                                revoked_remote = False
                     except httpx.HTTPError:
-                        pass
+                        revoked_remote = False
             self._delete_record(clear_client_registration=clear_client_registration)
             return {"logged_out": True, "revoked_remote": revoked_remote}
 

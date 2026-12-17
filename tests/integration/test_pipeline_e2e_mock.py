@@ -11,7 +11,7 @@ import json
 from hashlib import sha256
 
 import pytest
-from tests.asgi_client import TestClient
+from asgi_client import TestClient
 
 from backend.app.api import app
 from backend.app.automation import (

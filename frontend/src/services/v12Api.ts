@@ -155,7 +155,7 @@ export function isLoopbackHttpUrl(raw: string): boolean {
 export function isOfficialOpenAIAuthUrl(raw: string): boolean {
   try {
     const u = new URL(raw);
-    return u.protocol === "https:" && u.hostname === "auth.openai.com" && u.pathname.startsWith("/oauth/authorize");
+    return u.protocol === "https:" && u.host === "auth.openai.com" && !u.username && !u.password && u.pathname === "/api/accounts/authorize";
   } catch {
     return false;
   }

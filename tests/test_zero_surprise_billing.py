@@ -109,7 +109,8 @@ def test_p3_no_paid_api_request_when_local_llm_unavailable():
 def test_p3_no_paid_api_fallback_on_account_quota_exhausted():
     """When ChatGPT Account Mode hits 429 quota exhaustion, fail closed without paid API fallback."""
     vault = _MemVault()
-    import json, time
+    import json
+    import time
 
     vault.put(
         VAULT_KEY_OPENAI_OAUTH,

@@ -21,13 +21,14 @@ from backend.app.audio.ffmpeg_processor import FFmpegAudioProcessor, sha256_file
 from backend.app.audio.normalizer import VietnameseTextNormalizer
 from backend.app.audio.processor import ProcessedSegment
 from backend.app.audio.segmenter import AudioSegmenter
-from backend.app.db import DATA, transaction
+from backend.app.db import DATA, ROOT, transaction
 from backend.app.story.binding import approved_binding
 from backend.app.subtitles.engine import SubtitleEngine
 from backend.app.subtitles.exporters import ASSStyleConfig, export_ass, export_srt
 from backend.app.tts.base import BaseTTSProvider
 from backend.app.tts.contracts import TTSFault, TTSRequest
 from backend.app.tts.google_cloud_provider import GoogleCloudTTSProvider
+from backend.app.tts.local_piper import project_piper
 from backend.app.tts.mock_provider import MockTTSProvider
 from backend.app.tts.openai_provider import OpenAITTSProvider
 from backend.app.tts.voice_profiles import VoiceProfile as EngineVoiceProfile
@@ -126,6 +127,11 @@ def _voice_settings_sha256(voice: dict[str, Any]) -> str:
         "options": options,
         "normalizer_version": "p12-v1",
     }
+    if voice.get("provider") == "local":
+        provider = project_piper(ROOT, voice["voice_id"])
+        model = provider.resolve_model_path(voice["voice_id"])
+        payload["piper_files"] = [sha256_file(path) for path in
+                                  (model, model.with_suffix(".onnx.json"), Path(provider.piper_bin))]
     return _sha256_str(_canonical_json(payload))
 
 
@@ -905,13 +911,20 @@ def list_tts_usage(story_id: str | None = None) -> dict[str, Any]:
 
 
 def preview_voice(voice_id: str, text: str) -> bytes:
-    """Generate a short offline WAV preview for MOCK voices (FE-GAP-006). Blocks LIVE without consent."""
+    """Generate a short offline WAV preview for MOCK or local Piper voices. Blocks paid providers."""
     with transaction(write=True) as q:
         ensure_default_voices(q)
         row = q("SELECT * FROM voice_profiles WHERE id=?", voice_id).first()
     if not row:
         raise Fault("not_found", "Không tìm thấy hồ sơ giọng đọc.", 404)
     voice = _row_to_voice_dict(row)
+    if voice["provider"] == "local":
+        provider = _build_provider(voice)
+        return provider.synthesize(TTSRequest(
+            provider="local", model=voice["model"], voice_id=voice["voice_id"],
+            speaking_rate=voice["speaking_rate"], sample_rate_hz=voice["sample_rate"],
+            language=voice["language"], execution_mode="LIVE", text=text,
+        )).audio_bytes
     if voice["provider"] not in ("mock", "mock_tts"):
         raise Fault("live_not_approved", "Nghe thử trực tiếp chỉ hỗ trợ giọng MOCK ngoại tuyến.", 403)
     provider = MockTTSProvider(duration_scale=0.04)
@@ -979,6 +992,12 @@ def _build_provider(voice_snapshot: dict[str, Any]) -> BaseTTSProvider:
     kind = _normalize_provider_kind(voice_snapshot["provider"])
     if kind == "mock":
         return MockTTSProvider(duration_scale=_MOCK_DURATION_SCALE)
+    if voice_snapshot["provider"] == "local":
+        if voice_snapshot["model"] != voice_snapshot["voice_id"] + ".onnx":
+            raise Fault("piper_model", "Tên model phải khớp mã giọng Piper và đuôi .onnx.", 422)
+        if "settings_sha256" in voice_snapshot and _voice_settings_sha256(voice_snapshot) != voice_snapshot["settings_sha256"]:
+            raise Fault("piper_changed", "Tệp Piper đã thay đổi. Hãy tạo lượt xuất mới.", 409)
+        return project_piper(ROOT, voice_snapshot["voice_id"])
     cred_ref = voice_snapshot.get("credential_ref")
     loader = (lambda: SecretStr(vault.get(cred_ref))) if cred_ref else None
     if kind == "openai":
@@ -1221,10 +1240,9 @@ def resume(worker_id: str) -> bool:
 
     ffmpeg = FFmpegAudioProcessor(allowed_root=DATA)
     cache = AudioCache(cache_dir)
-    provider = _build_provider(voice_snap)
-    provider_kind = _normalize_provider_kind(voice_snap["provider"])
-
     try:
+        provider = _build_provider(voice_snap)
+        provider_kind = _normalize_provider_kind(voice_snap["provider"])
         # Stage 1: NORMALIZING (idempotent if chunks already populated in DB)
         if not _renew_lease(run_id, token, status="NORMALIZING", progress=5):
             return True

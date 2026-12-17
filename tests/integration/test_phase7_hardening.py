@@ -5,9 +5,8 @@ from __future__ import annotations
 import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from hashlib import sha256
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -16,7 +15,6 @@ from pydantic import ValidationError
 from backend.app.automation import (
     APPROVED_SAFE_LIVE_DEFAULT,
     AudioRuntimeUnavailableError,
-    BatchOrchestrator,
     BatchProductionSpec,
     BudgetExceededError,
     PersistentBudgetGuard,
@@ -24,7 +22,6 @@ from backend.app.automation import (
     ProductionScheduler,
     RateLimitConfigError,
     RateLimitExceeded,
-    RateLimitPolicy,
     RuntimeAudioAdapter,
     SchedulerRuntime,
     ScheduleSpec,
@@ -32,7 +29,7 @@ from backend.app.automation import (
     automation_tx,
     ensure_wal_once,
 )
-from backend.app.db import DATA, transaction
+from backend.app.db import transaction
 
 
 # ---------------------------------------------------------------------------
@@ -135,7 +132,7 @@ def test_asf043_default_orchestrator_does_not_fallback_to_mock_fixture(monkeypat
 
 def test_asf043_automation_router_mounted_on_app():
     """Verify /api/v1/automation/schedules is mounted behind session/CSRF guard."""
-    from tests.asgi_client import TestClient
+    from asgi_client import TestClient
     from backend.app.api import app
 
     client = TestClient(app, base_url="http://127.0.0.1:8000")

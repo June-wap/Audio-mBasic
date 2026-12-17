@@ -304,13 +304,13 @@ export function DashboardPage({
           <div className="mt-2 pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2 text-xs">
             <span className="flex items-center gap-1 text-[var(--text-muted)]">
               <Cpu className="w-3.5 h-3.5 text-[var(--accent)]" />
-              {resources
+              {resources && resources.cpu_percent !== null && resources.ram_percent !== null
                 ? `CPU ${Math.round(resources.cpu_percent)}% · RAM ${Math.round(resources.ram_percent)}%${
                     resources.gpu_available && resources.vram_percent !== null
                       ? ` · VRAM ${Math.round(resources.vram_percent)}%`
                       : ""
                   }`
-                : "CPU / RAM / VRAM: Chờ API V1.2"}
+                : "Chưa có số liệu CPU / RAM / VRAM"}
             </span>
             <button
               type="button"

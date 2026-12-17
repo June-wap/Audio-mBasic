@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import queue
+from . import queue, local_api
 from .ai.api import router
 from .audio.api import router as audio_router
 from .audio import service as audio_service
@@ -129,6 +129,7 @@ app.include_router(router, prefix=prefix)
 app.include_router(story_router, prefix=prefix)
 app.include_router(audio_router, prefix=prefix)
 app.include_router(automation_router, prefix=prefix)
+app.include_router(local_api.router, prefix=prefix)
 
 
 @app.exception_handler(Fault)
@@ -169,6 +170,7 @@ async def guard(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         if (
             request.url.path != prefix + "/session"
+            and not (request.method == "GET" and request.url.path == local_api.CALLBACK)
             and request.cookies.get("asf") != session
         ):
             return error(401, "session", "Phiên hết hạn, hãy tải lại trang")

@@ -10,6 +10,7 @@ Security & Policy Invariants:
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import subprocess
 import tempfile
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Callable
 from uuid import uuid4
 
+from ..ai.contracts import Fault
 from .base import BaseTTSProvider
 from .contracts import (
     ProviderCapabilities,
@@ -117,8 +119,7 @@ class PiperTTSProvider(BaseTTSProvider):
                 raise TTSFault("TIMEOUT", "Piper TTS vượt quá thời gian xử lý.", retryable=True, status=504, provider="local") from exc
 
             if proc.returncode != 0 or not out_wav.is_file():
-                stderr = (proc.stderr or b"").decode("utf-8", errors="replace")[:300]
-                raise TTSFault("PIPER_ERROR", f"Piper TTS thất bại ({proc.returncode}): {stderr}", retryable=True, status=500, provider="local")
+                raise TTSFault("PIPER_ERROR", f"Piper TTS thất bại ({proc.returncode}).", retryable=True, status=500, provider="local")
 
             audio_bytes = out_wav.read_bytes()
             with wave.open(str(out_wav), "rb") as wf:
@@ -142,3 +143,23 @@ class PiperTTSProvider(BaseTTSProvider):
             usage=self.estimate_cost(request.text, model_path.name, "LOCAL"),
             metadata={"engine": "piper_onnx", "uses_gpu": False, "cost_usd": 0},
         )
+
+def piper_files(root: Path):
+    binary = (root / "data/tools/piper/piper.exe").resolve()
+    models = (root / "data/models/piper").resolve()
+    if not binary.is_relative_to(root) or not models.is_relative_to(root):
+        raise Fault("path", "Piper phải nằm trong dự án.", 403)
+    voices = []
+    for path in sorted(models.glob("*.onnx")):
+        config = path.with_suffix(".onnx.json")
+        if (re.fullmatch(r"[\w-]{1,100}", path.stem)
+                and all(p.is_file() and p.resolve() == p for p in (path, config))):
+            voices.append(path.stem)
+    return binary, models, voices
+
+
+def project_piper(root: Path, voice_id: str) -> PiperTTSProvider:
+    binary, models, voices = piper_files(root)
+    if not binary.is_file() or voice_id not in voices:
+        raise Fault("piper_missing", "Chưa cài Piper và giọng đã chọn trong dự án.", 503)
+    return PiperTTSProvider(models_dir=models, piper_bin=str(binary))

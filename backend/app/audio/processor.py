@@ -253,7 +253,6 @@ class TTSSegmentProcessor:
 
             # 3. Synthesize with bounded retries + budget tracking
             attempt = 0
-            last_error: Exception | None = None
             while True:
                 if control is not None:
                     control.check_control()
@@ -313,7 +312,6 @@ class TTSSegmentProcessor:
                     )
                     break
                 except (TTSFault, CorruptedAudioError, AudioPipelineError) as exc:
-                    last_error = exc
                     if isinstance(exc, TTSFault) and exc.code in ("TIMEOUT", "SERVER_ERROR"):
                         self.cost_tracker.mark_unknown(reservation_id)
                     else:

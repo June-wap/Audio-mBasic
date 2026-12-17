@@ -65,8 +65,7 @@ type AccountLocalTab = "account" | "local-llm" | "local-tts" | "routing" | "reso
 
 const RECOMMENDED_OLLAMA_MODELS = [
   "qwen2.5:7b-instruct-q4_K_M",
-  "qwen2.5:14b-instruct-q4_K_M",
-  "gemma3:12b-it-q4_K_M",
+  "gemma3:4b",
 ];
 
 const RECOMMENDED_PIPER_VOICES = [
@@ -178,10 +177,10 @@ export function AccountLocalPage({
   const [llmEngine, setLlmEngine] = useState<"ollama" | "llamacpp">("ollama");
   const [llmBaseUrl, setLlmBaseUrl] = useState("http://127.0.0.1:11434/v1");
   const [ollamaRootUrl, setOllamaRootUrl] = useState("http://127.0.0.1:11434");
-  const [llmActiveModel, setLlmActiveModel] = useState("qwen2.5:7b-instruct-q4_K_M");
+  const [llmActiveModel, setLlmActiveModel] = useState("gemma3:4b");
   const [llmTimeout, setLlmTimeout] = useState(180);
   const [autoUnloadVram, setAutoUnloadVram] = useState(true);
-  const [pullModelName, setPullModelName] = useState("qwen2.5:7b-instruct-q4_K_M");
+  const [pullModelName, setPullModelName] = useState("gemma3:4b");
   const [llmTestResult, setLlmTestResult] = useState("");
 
   // 5-6: Piper & F5-TTS state + Voice Preview
@@ -236,7 +235,7 @@ export function AccountLocalPage({
 
     if (authRes.ok) {
       setAuthStatus(authRes.data);
-      setAuthEndpointNote("");
+      setAuthEndpointNote(authRes.data.message || "");
     } else {
       setAuthStatus({
         state: authRes.unavailable ? "unavailable" : "disconnected",
@@ -251,7 +250,7 @@ export function AccountLocalPage({
 
     if (llmRes.ok) {
       setLlmStatus(llmRes.data);
-      setLlmEndpointNote("");
+      setLlmEndpointNote(llmRes.data.error || "");
       setLlmEngine(llmRes.data.engine);
       setLlmBaseUrl(llmRes.data.base_url);
       setOllamaRootUrl(llmRes.data.ollama_root_url || "http://127.0.0.1:11434");
@@ -265,10 +264,13 @@ export function AccountLocalPage({
 
     if (ttsRes.ok) {
       setTtsStatus(ttsRes.data);
-      setTtsEndpointNote("");
+      setTtsEndpointNote(ttsRes.data.piper.error || "");
       setPiperBin(ttsRes.data.piper.binary_path || "piper");
       setPiperModelsDir(ttsRes.data.piper.models_dir || "data/models/piper");
-      if (ttsRes.data.piper.default_voice) setPiperVoice(ttsRes.data.piper.default_voice);
+      if (ttsRes.data.piper.default_voice) {
+        setPiperVoice(ttsRes.data.piper.default_voice);
+        setPreviewVoiceId(ttsRes.data.piper.default_voice);
+      }
       setPiperRate(ttsRes.data.piper.speaking_rate || 1.0);
       setF5Endpoint(ttsRes.data.f5tts.endpoint_url || "http://127.0.0.1:8188");
       setF5CheckpointDir(ttsRes.data.f5tts.checkpoint_dir || "data/models/f5tts");
@@ -322,13 +324,13 @@ export function AccountLocalPage({
     const warnings: { stage: string; mode: V12ExecutionMode; reason: string }[] = [];
     for (const s of stages) {
       if (s.execution_mode === "ACCOUNT_MODE") {
-        if (authStatus.state !== "connected") {
+        if (authStatus.state !== "connected" || authStatus.inference_enabled === false) {
           const reasonMap: Record<ChatGPTAuthState, string> = {
             disconnected: "Tài khoản ChatGPT chưa đăng nhập.",
             expired: "Phiên ChatGPT đã hết hạn — cần đăng nhập lại.",
             quota_exhausted: "Tài khoản ChatGPT đã hết quota (không tự fallback sang API trả phí).",
             unavailable: "Endpoint OAuth ChatGPT chưa sẵn sàng trên Backend.",
-            connected: "",
+            connected: "Chưa bật suy luận LIVE từ tài khoản.",
           };
           warnings.push({ stage: s.stage, mode: s.execution_mode, reason: reasonMap[authStatus.state] });
         }
@@ -343,11 +345,11 @@ export function AccountLocalPage({
               reason: "Piper TTS và F5-TTS cục bộ đều chưa được cài đặt hoặc chưa khả dụng.",
             });
           }
-        } else if (!llmStatus?.reachable) {
+        } else if (!llmStatus?.reachable || llmStatus.error) {
           warnings.push({
             stage: s.stage,
             mode: s.execution_mode,
-            reason: "Ollama / Local LLM chưa kết nối được tại loopback 127.0.0.1.",
+            reason: llmStatus?.error || "Ollama / Local LLM chưa kết nối được tại loopback 127.0.0.1.",
           });
         }
       } else if (s.execution_mode === "API_MODE") {
@@ -367,7 +369,7 @@ export function AccountLocalPage({
       }
     }
     return warnings;
-  }, [stages, authStatus.state, llmStatus, ttsStatus, zeroApiCostMode, hasEnabledPaidApiProvider]);
+  }, [stages, authStatus.state, authStatus.inference_enabled, llmStatus, ttsStatus, zeroApiCostMode, hasEnabledPaidApiProvider]);
 
   const warningByStage = useMemo(() => {
     const map = new Map<string, string>();
@@ -383,7 +385,7 @@ export function AccountLocalPage({
       const res = await startOpenAIOAuth();
       if (!isOfficialOpenAIAuthUrl(res.auth_url)) {
         throw new Error(
-          "URL đăng nhập không thuộc tên miền chính thức https://auth.openai.com/oauth/authorize. Đã hủy để bảo vệ tài khoản.",
+          "URL đăng nhập không thuộc tên miền chính thức https://auth.openai.com/api/accounts/authorize. Đã hủy để bảo vệ tài khoản.",
         );
       }
       setPendingAuthUrl(res.auth_url);
@@ -452,6 +454,7 @@ export function AccountLocalPage({
         auto_unload_vram: autoUnloadVram,
       });
       setLlmStatus(updated);
+      setLlmEndpointNote(updated.error || "");
       setNotice("Đã lưu cấu hình Local LLM (chi phí 0 USD).");
       onNotify("success", "Đã lưu cấu hình Local LLM.");
     } catch (err) {
@@ -640,7 +643,7 @@ export function AccountLocalPage({
           execution_mode: useAccount ? "ACCOUNT_MODE" : "LOCAL_MODE",
           provider_hint:
             s.category === "tts"
-              ? "local_f5tts"
+              ? "local_piper"
               : useAccount
                 ? "openai_account"
                 : "local_ollama",
@@ -709,7 +712,7 @@ export function AccountLocalPage({
       setStages(updated.stages);
       onZeroApiCostChange(Boolean(updated.zero_api_cost_mode));
       setAllowPaidFallback(Boolean(updated.allow_paid_fallback) && !updated.zero_api_cost_mode);
-      setNotice("Đã lưu cấu hình định tuyến công đoạn & chính sách chống fallback trả phí.");
+      setNotice("Đã lưu cấu hình định tuyến công đoạn. Các job V1.1 vẫn dùng cấu hình riêng.");
       onNotify("success", "Đã lưu định tuyến AI V1.2.");
     } catch (err) {
       const msg = String(err);
@@ -790,14 +793,14 @@ export function AccountLocalPage({
               </span>
             </div>
             <p className="text-xs text-[var(--text-muted)] mt-1 mb-0">
-              Khi bật, chỉ cho phép <strong>LOCAL_MODE</strong>, <strong>ACCOUNT_MODE</strong> (trong hạn mức gói ChatGPT, không mua thêm credit) và <strong>MOCK_MODE</strong>. Khi hết quota hoặc lỗi kết nối, hệ thống dừng lịch sự và tuyệt đối không tự chuyển sang API trả phí.
+              Bản offline chỉ lưu cấu hình V1.2, chưa dùng tài khoản để suy luận LIVE. Chỉ cho phép <strong>LOCAL_MODE</strong>, <strong>ACCOUNT_MODE</strong> (trong hạn mức gói ChatGPT, không mua thêm credit) và <strong>MOCK_MODE</strong>. Khi hết quota hoặc lỗi kết nối, hệ thống dừng lịch sự và tuyệt đối không tự chuyển sang API trả phí.
             </p>
           </div>
         </div>
         <label className="!flex items-center gap-2 text-xs font-semibold shrink-0 cursor-pointer">
           <input
             type="checkbox"
-            aria-label="Bật chế độ không phát sinh phí API"
+            disabled aria-label="Bật chế độ không phát sinh phí API"
             checked={zeroApiCostMode}
             onChange={(e) => toggleZeroApiCost(e.target.checked)}
           />
@@ -879,13 +882,13 @@ export function AccountLocalPage({
           {resources ? (
             <>
               <div className="text-xs font-semibold">
-                CPU {Math.round(resources.cpu_percent)}% · RAM {Math.round(resources.ram_percent)}%
+                CPU {resources.cpu_percent === null ? "—" : Math.round(resources.cpu_percent) + "%"} · RAM {resources.ram_percent === null ? "—" : Math.round(resources.ram_percent) + "%"}
                 {resources.gpu_available && resources.vram_percent !== null
                   ? ` · VRAM ${Math.round(resources.vram_percent)}%`
                   : ""}
               </div>
               <span className="text-xs text-[var(--text-muted)] truncate">
-                {resources.gpu_name || "Không có GPU CUDA"} · Slot: {resources.gpu_slot}
+                {resources.gpu_name || "Chưa có số liệu GPU"} · Slot: {resources.gpu_slot}
               </span>
             </>
           ) : (
@@ -1065,7 +1068,7 @@ export function AccountLocalPage({
             </h2>
             <ul className="text-xs text-[var(--text-muted)] m-0 pl-5 flex flex-col gap-2">
               <li>
-                <strong>Không bao giờ yêu cầu mật khẩu ChatGPT trong LocalWeb:</strong> Quá trình xác thực diễn ra trực tiếp trên tên miền chính thức <code>https://auth.openai.com/oauth/authorize</code> với PKCE S256 và loopback callback <code>127.0.0.1</code>.
+                <strong>Không bao giờ yêu cầu mật khẩu ChatGPT trong LocalWeb:</strong> Quá trình xác thực diễn ra trực tiếp trên tên miền chính thức <code>https://auth.openai.com/api/accounts/authorize</code> với PKCE S256 và loopback callback <code>127.0.0.1</code>.
               </li>
               <li>
                 <strong>Không lưu token trong localStorage / sessionStorage:</strong> Toàn bộ OAuth token được lưu độc quyền trong <strong>Windows Credential Manager</strong> (<code>ASF:oauth:openai</code>) và không bao giờ trả về trình duyệt hay ghi vào log.
@@ -1120,7 +1123,7 @@ export function AccountLocalPage({
                   }}
                 >
                   <option value="ollama">Ollama (OpenAI-compatible · 127.0.0.1:11434)</option>
-                  <option value="llamacpp">llama.cpp server (llama-server · 127.0.0.1:8080)</option>
+                  <option value="llamacpp" disabled>llama.cpp server (llama-server · 127.0.0.1:8080)</option>
                 </select>
               </label>
 
@@ -1225,7 +1228,7 @@ export function AccountLocalPage({
               Danh sách model cục bộ &amp; Tải model Ollama
             </h2>
             <p className="text-xs text-[var(--text-muted)] m-0">
-              Khuyến nghị cho RTX 4050 6 GB VRAM: <code>qwen2.5:7b-instruct-q4_K_M</code> (~4.7 GB VRAM, 100% GPU, tiếng Việt ổn định). Chi phí API: <strong>$0</strong>.
+              Chỉ dùng model đã xác minh khi Ollama tắt Cloud. Ưu tiên <code>gemma3:4b</code> và duyệt thủ công. Tải từ Internet đang khóa.
             </p>
 
             <div className="flex gap-2 flex-wrap">
@@ -1239,7 +1242,7 @@ export function AccountLocalPage({
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                disabled={busy || !backendReady}
+                disabled title="Không tải model qua Internet"
                 onClick={() => void handlePullModel()}
               >
                 <Download className="w-3.5 h-3.5" />
@@ -1289,7 +1292,7 @@ export function AccountLocalPage({
             ) : (
               <EmptyState
                 title="Chưa phát hiện model Local LLM nào"
-                description="Kết nối Ollama tại 127.0.0.1:11434 hoặc nhấn Tải model để cài đặt model tiếng Việt cục bộ."
+                description="Kiểm tra Ollama, tắt Cloud và dùng model có digest được duyệt."
               />
             )}
           </section>
@@ -1322,7 +1325,7 @@ export function AccountLocalPage({
               <label>
                 Đường dẫn binary Piper
                 <input
-                  value={piperBin}
+                  readOnly value={piperBin}
                   onChange={(e) => setPiperBin(e.target.value)}
                   placeholder="piper hoặc C:\Tools\piper\piper.exe"
                 />
@@ -1331,7 +1334,7 @@ export function AccountLocalPage({
               <label>
                 Thư mục model ONNX (models_dir)
                 <input
-                  value={piperModelsDir}
+                  readOnly value={piperModelsDir}
                   onChange={(e) => setPiperModelsDir(e.target.value)}
                   placeholder="data/models/piper"
                 />
@@ -1341,7 +1344,7 @@ export function AccountLocalPage({
                 <label>
                   Giọng Piper mặc định
                   <select value={piperVoice} onChange={(e) => setPiperVoice(e.target.value)}>
-                    {RECOMMENDED_PIPER_VOICES.map((v) => (
+                    {(ttsStatus?.piper.available_voices.length ? ttsStatus.piper.available_voices.map(v => ({id: v.id, label: v.name})) : RECOMMENDED_PIPER_VOICES).map((v) => (
                       <option key={v.id} value={v.id}>
                         {v.label}
                       </option>
@@ -1365,7 +1368,7 @@ export function AccountLocalPage({
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
-                  disabled={busy || !backendReady}
+                  disabled title="Không tải model qua Internet"
                   onClick={() => void handleInstallTTSModel("piper", piperVoice)}
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1386,7 +1389,7 @@ export function AccountLocalPage({
                 />
               </div>
               <p className="text-xs text-[var(--text-muted)] m-0">
-                Giọng kể chuyện tiếng Việt tự nhiên (~3.5 GB VRAM FP16 trên RTX 4050). Hỗ trợ điều phối <code>GPUCoordinator</code> giải phóng Ollama trước khi nạp F5-TTS.
+                F5-TTS chưa khả dụng trong bản offline. Dùng Piper với model đã cài trong dự án.
               </p>
 
               <label>
@@ -1394,7 +1397,7 @@ export function AccountLocalPage({
                 <input
                   type="url"
                   value={f5Endpoint}
-                  onChange={(e) => setF5Endpoint(e.target.value)}
+                  disabled onChange={(e) => setF5Endpoint(e.target.value)}
                   placeholder="http://127.0.0.1:8188"
                 />
               </label>
@@ -1403,14 +1406,14 @@ export function AccountLocalPage({
                 Thư mục Checkpoint F5-TTS
                 <input
                   value={f5CheckpointDir}
-                  onChange={(e) => setF5CheckpointDir(e.target.value)}
+                  disabled onChange={(e) => setF5CheckpointDir(e.target.value)}
                   placeholder="data/models/f5tts"
                 />
               </label>
 
               <label>
                 Giọng F5-TTS mặc định
-                <select value={f5Voice} onChange={(e) => setF5Voice(e.target.value)}>
+                <select value={f5Voice} disabled onChange={(e) => setF5Voice(e.target.value)}>
                   {RECOMMENDED_F5_VOICES.map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.label}
@@ -1423,7 +1426,7 @@ export function AccountLocalPage({
                 File mẫu giọng tham chiếu 5–10s hợp pháp (tùy chọn)
                 <input
                   value={f5RefAudio}
-                  onChange={(e) => setF5RefAudio(e.target.value)}
+                  disabled onChange={(e) => setF5RefAudio(e.target.value)}
                   placeholder="data/voices/narrator_ref.wav"
                 />
               </label>
@@ -1432,7 +1435,7 @@ export function AccountLocalPage({
                 <input
                   type="checkbox"
                   checked={f5GpuHandoff}
-                  onChange={(e) => setF5GpuHandoff(e.target.checked)}
+                  disabled onChange={(e) => setF5GpuHandoff(e.target.checked)}
                 />
                 <span>Bật GPUCoordinator (tự động unload Ollama trước khi chạy F5-TTS)</span>
               </label>
@@ -1441,7 +1444,7 @@ export function AccountLocalPage({
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
-                  disabled={busy || !backendReady}
+                  disabled title="Không tải model qua Internet"
                   onClick={() => void handleInstallTTSModel("f5tts", f5Voice)}
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1476,7 +1479,7 @@ export function AccountLocalPage({
                   }}
                 >
                   <option value="piper">Piper TTS (CPU · 0 USD)</option>
-                  <option value="f5tts">F5-TTS Vietnamese (GPU · 0 USD)</option>
+                  <option value="f5tts" disabled>F5-TTS Vietnamese (GPU · 0 USD)</option>
                 </select>
               </label>
 
@@ -1694,14 +1697,18 @@ export function AccountLocalPage({
             {resources ? (
               <div className="flex flex-col gap-3">
                 <div className="p-3 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] flex flex-col gap-2">
+                  {resources.cpu_percent !== null && (
                   <ProgressBar
                     value={resources.cpu_percent}
                     label={`CPU (${resources.cpu_cores} luồng${resources.cpu_name ? ` · ${resources.cpu_name}` : ""})`}
                   />
+                  )}
+                  {resources.ram_percent !== null && (
                   <ProgressBar
                     value={resources.ram_percent}
                     label={`RAM (${fmtMb(resources.ram_used_mb)} / ${fmtMb(resources.ram_total_mb)})`}
                   />
+                  )}
                   {resources.gpu_available ? (
                     <ProgressBar
                       value={resources.vram_percent || 0}
@@ -1709,7 +1716,7 @@ export function AccountLocalPage({
                     />
                   ) : (
                     <div className="text-xs text-[var(--text-muted)]">
-                      GPU CUDA: Không phát hiện GPU hỗ trợ VRAM — khuyến nghị dùng Piper TTS (CPU).
+                      GPU CUDA: Chưa đọc được VRAM — khuyến nghị dùng Piper TTS (CPU).
                     </div>
                   )}
                 </div>
@@ -1777,7 +1784,7 @@ export function AccountLocalPage({
             ) : (
               <EmptyState
                 title="Không có tác vụ tải model đang chạy"
-                description="Khi tải model Ollama, Piper ONNX hoặc F5-TTS, tiến độ chi tiết sẽ hiển thị trực tiếp tại đây."
+                description="Chế độ offline không tải model từ Internet."
               />
             )}
           </section>

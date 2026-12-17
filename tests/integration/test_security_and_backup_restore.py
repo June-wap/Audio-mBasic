@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import sqlite3
 import subprocess
 import sys
 from contextlib import closing
-from pathlib import Path
 
 import pytest
-from tests.asgi_client import TestClient
+from asgi_client import TestClient
 
 from backend.app import queue, worker
 from backend.app.api import app

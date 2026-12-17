@@ -13,8 +13,7 @@ import {
 
 const PROVIDERS = [
   { id: "mock_tts", label: "MockTTSProvider (MOCK cục bộ · 0 USD)", defaultModel: "mock-vi-v1" },
-  { id: "local_piper", label: "Piper TTS (Local CPU ONNX · 0 USD · 0 VRAM)", defaultModel: "vi_VN-vais1000-medium.onnx" },
-  { id: "local_f5tts", label: "F5-TTS Vietnamese (Local CUDA GPU · 0 USD)", defaultModel: "f5-tts-vi-vivoice" },
+  { id: "local", label: "Piper TTS (Local CPU ONNX · 0 USD · 0 VRAM)", defaultModel: "vi_VN-vais1000-medium.onnx" },
   { id: "openai", label: "OpenAI TTS (LIVE · cần khóa)", defaultModel: "gpt-4o-mini-tts" },
   { id: "google_cloud", label: "Google Cloud TTS (LIVE · cần khóa)", defaultModel: "vi-VN-Neural2" },
 ];
@@ -70,7 +69,7 @@ export function VoicesPage({
     const body = {
       name: String(f.get("name")),
       provider,
-      model: String(f.get("model") || "mock-vi-v1"),
+      model: provider === "local" ? String(f.get("voice_id")) + ".onnx" : String(f.get("model") || "mock-vi-v1"),
       voice_id: String(f.get("voice_id")),
       language: String(f.get("language") || "vi-VN"),
       speaking_rate: Number(f.get("speaking_rate") || 1.0),
@@ -125,12 +124,12 @@ export function VoicesPage({
       <PageHeader
         eyebrow="E12 · TTS PROVIDER & VOICE MANAGER"
         title="Giọng đọc & TTS"
-        description="Quản lý Voice Profile cố định cho từng truyện. Hỗ trợ Local TTS tiếng Việt không phí API (Piper CPU ONNX, F5-TTS GPU), MockTTSProvider (0 USD), OpenAI TTS và Google Cloud TTS."
+        description="Quản lý Voice Profile cố định cho từng truyện. Hỗ trợ Local TTS tiếng Việt không phí API (Piper CPU ONNX), MockTTSProvider (0 USD), OpenAI TTS và Google Cloud TTS."
       />
 
       <div className="asf-card asf-card-pad mb-4 flex flex-wrap items-end gap-3">
         <label className="flex-1 min-w-[240px]">
-          Câu thoại nghe thử giọng đọc (áp dụng cho MOCK &amp; Local Piper/F5-TTS · 0 USD)
+          Câu thoại nghe thử giọng đọc (áp dụng cho MOCK &amp; Local Piper · 0 USD)
           <input
             value={previewSampleText}
             maxLength={300}
@@ -224,7 +223,7 @@ export function VoicesPage({
                             if (previewUrl) URL.revokeObjectURL(previewUrl);
                             const url = URL.createObjectURL(blob);
                             setPreviewUrl(url);
-                            setPreviewLabel(`Đang phát: ${v.name}`);
+                            setPreviewLabel(`${v.simulation ? "MOCK" : "LOCAL"} · ${v.name}`);
                           } catch (err) {
                             setError(String(err));
                           }

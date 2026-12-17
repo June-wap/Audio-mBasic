@@ -6,9 +6,8 @@ import io
 import sqlite3
 import time
 import zipfile
-from pathlib import Path
 
-from tests.asgi_client import TestClient
+from asgi_client import TestClient
 
 from backend.app import api as app_api
 from backend.app.automation.limits import PersistentBudgetGuard

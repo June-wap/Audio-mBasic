@@ -15,7 +15,9 @@ class TestClient:
         self.app = app
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
-            base_url=base_url, trust_env=False, follow_redirects=True,
+            base_url=base_url,
+            trust_env=False,
+            follow_redirects=True,
         )
         self.headers = self.client.headers
         self.cookies = self.client.cookies

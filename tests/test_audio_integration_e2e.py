@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 import subprocess
@@ -9,7 +8,7 @@ import time
 from pathlib import Path
 
 import pytest
-from tests.asgi_client import TestClient
+from asgi_client import TestClient
 
 from backend.app import worker
 from backend.app.api import app

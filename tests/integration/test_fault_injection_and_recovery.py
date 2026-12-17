@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import sqlite3
 from hashlib import sha256
 from time import time
 
 import pytest
-from tests.asgi_client import TestClient
+from asgi_client import TestClient
 
 from backend.app import queue, worker
 from backend.app.api import app
@@ -23,7 +22,7 @@ from backend.app.automation import (
     verify_audio_entry_gate,
 )
 from backend.app.db import DATA, transaction
-from backend.app.story import catalog, quality as story_quality
+from backend.app.story import catalog
 from tests.fixtures.production_fixtures import MockAudioEngineFixture, make_fault
 
 

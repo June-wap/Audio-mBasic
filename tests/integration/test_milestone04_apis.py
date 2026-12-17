@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.asgi_client import TestClient
+from asgi_client import TestClient
 
 from backend.app.api import app
 

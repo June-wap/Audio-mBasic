@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from tests.asgi_client import TestClient
+from asgi_client import TestClient
 
 from backend.app.ai.contracts import Fault, Request
 from backend.app.ai.oauth_openai import (
@@ -34,7 +34,6 @@ from backend.app.ai.oauth_openai import (
     OPENAI_TOKEN_URL,
     ChatGPTOAuthProvider,
     OpenAIOAuthManager,
-    QuotaExhaustedError,
     validate_loopback_redirect_uri,
 )
 from backend.app.ai.oauth_poc_server import create_poc_app

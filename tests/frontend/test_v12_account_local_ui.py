@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import io
 import json
 import os
@@ -73,17 +74,21 @@ def _launch_page(pw, viewport=(1440, 900)):
 
 
 def test_v12_no_fake_connected_state_no_password_no_localstorage(v12_server):
-    """Verify honest disconnected/unavailable UI when V1.2 backend endpoints are absent (404)."""
+    """Exercise all six live application routes with no intercepted HTTP responses."""
     with sync_playwright() as pw:
         browser, page, errors, failed_assets = _launch_page(pw, (1440, 900))
         page.goto(v12_server)
         expect(page.get_by_text("Backend trực tuyến")).to_be_visible(timeout=8000)
-
-        page.locator("aside[aria-label='Điều hướng chính']").get_by_role("button", name="Tài khoản & Local AI", exact=True).click()
+        paths = ("auth/openai/status", "local-ai/status", "local-tts/status",
+                 "routes/stages", "system/resources", "local-models/downloads")
+        with ExitStack() as stack:
+            pending = [stack.enter_context(page.expect_response(f"{v12_server}/api/v1/{path}"))
+                       for path in paths]
+            page.locator("aside[aria-label='Điều hướng chính']").get_by_role(
+                "button", name="Tài khoản & Local AI", exact=True).click()
+        assert [item.value.status for item in pending] == [200] * len(paths)
         expect(page.get_by_text("Tài khoản ChatGPT & Local AI")).to_be_visible()
-
-        # Must NEVER fake connected state when backend endpoints return 404
-        expect(page.get_by_text("Chưa kết nối (Backend chưa kích hoạt)").first).to_be_visible(timeout=6000)
+        expect(page.get_by_text("Chưa kết nối", exact=True).first).to_be_visible(timeout=10000)
         assert page.get_by_text("Đã kết nối", exact=True).count() == 0
 
         # Must NEVER ask for ChatGPT password in LocalWeb
@@ -96,6 +101,12 @@ def test_v12_no_fake_connected_state_no_password_no_localstorage(v12_server):
         # Zero-API-Cost mode & No-Paid-Fallback policy visible by default
         expect(page.get_by_text("Chế độ không phát sinh phí API ($0 API)")).to_be_visible()
         expect(page.get_by_text("Không tự fallback sang API trả phí", exact=True)).to_be_visible()
+
+        page.get_by_role("tab", name="Định tuyến công đoạn (14)").click()
+        with page.expect_response(lambda r: r.url.endswith("/routes/stages") and r.request.method == "PUT") as saved:
+            page.get_by_role("button", name="Lưu cấu hình định tuyến công đoạn").click()
+        assert saved.value.status == 200
+        assert len(saved.value.json()["stages"]) == 14
 
         # Responsive check on mobile 390px
         page.set_viewport_size({"width": 390, "height": 844})
@@ -111,6 +122,7 @@ def test_v12_oauth_states_and_logout_revoke(v12_server):
     """Verify all 4 ChatGPT OAuth states (disconnected, connected, expired, quota_exhausted) + PKCE login + logout/revoke."""
     with sync_playwright() as pw:
         browser, page, errors, _ = _launch_page(pw, (1440, 900))
+        page.context.route("https://**/*", lambda route: route.abort())
         current_auth = {
             "state": "disconnected",
             "connected": False,
@@ -135,7 +147,7 @@ def test_v12_oauth_states_and_logout_revoke(v12_server):
                 content_type="application/json",
                 body=json.dumps(
                     {
-                        "auth_url": "https://auth.openai.com/oauth/authorize?client_id=dynamic_agent_client&code_challenge_method=S256&state=test123",
+                        "auth_url": "https://auth.openai.com/api/accounts/authorize?client_id=dynamic_agent_client&code_challenge_method=S256&state=test123",
                         "state": "test123",
                         "redirect_uri": f"{v12_server}/api/v1/auth/openai/callback",
                     }

@@ -11,6 +11,7 @@ export interface AccountAuthStatus {
   state: ChatGPTAuthState;
   connected: boolean;
   mode: "ACCOUNT_MODE";
+  inference_enabled?: boolean;
   account_id: string | null;
   email: string | null;
   scope?: string;
@@ -155,12 +156,12 @@ export interface StageRoutingSnapshot {
 }
 
 export interface SystemResourcesSnapshot {
-  cpu_percent: number;
+  cpu_percent: number | null;
   cpu_cores: number;
   cpu_name?: string | null;
-  ram_used_mb: number;
-  ram_total_mb: number;
-  ram_percent: number;
+  ram_used_mb: number | null;
+  ram_total_mb: number | null;
+  ram_percent: number | null;
   gpu_available: boolean;
   gpu_name?: string | null;
   vram_used_mb: number | null;

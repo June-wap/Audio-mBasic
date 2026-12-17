@@ -14,10 +14,9 @@ Covers all required scenarios without making any paid external API calls:
 from __future__ import annotations
 
 import json
-from uuid import uuid4
 
 import pytest
-from tests.asgi_client import TestClient
+from asgi_client import TestClient
 
 import test_gateway
 import test_story_live
