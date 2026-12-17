@@ -1,0 +1,163 @@
+"""Pass 2 Real-hardware Benchmark: ASF Live Inline JSON Schemas + Vietnamese Story & Consistency."""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path.cwd()
+sys.path.insert(0, str(REPO_ROOT))
+
+from backend.app.ai.contracts import Request
+from backend.app.ai.local_llm import LocalOpenAIProvider
+from backend.app.story.live_execution import unpack, wire
+from backend.app.story.schemas import OUTPUT as STORY_SCHEMAS
+
+OLLAMA_ROOT = "http://127.0.0.1:11434"
+OLLAMA_V1 = "http://127.0.0.1:11434/v1"
+
+
+def call_wired(prov: LocalOpenAIProvider, model: str, task: str, prompt: str, max_tokens: int) -> tuple[Any, dict[str, Any]]:
+    contract = STORY_SCHEMAS[task]
+    spec = contract.model_json_schema()
+    defs = spec.get("$defs", {})
+    schema = wire(spec, defs)
+    t0 = time.perf_counter()
+    rep = prov.generate(model, Request(task=task, prompt=prompt, max_tokens=max_tokens, output_schema=schema))
+    dt = round(time.perf_counter() - t0, 3)
+    raw = json.loads(rep.text)
+    unpacked = unpack(raw, spec, defs)
+    obj = contract.model_validate(unpacked, strict=True)
+    meta = {
+        "elapsed_s": dt,
+        "inputs": rep.inputs,
+        "outputs": rep.outputs,
+        "complete": rep.complete,
+        "eff_tok_s": round(rep.outputs / dt, 2) if dt > 0 else 0.0,
+    }
+    return obj, meta
+
+
+def run_for_model(model: str) -> dict[str, Any]:
+    prov = LocalOpenAIProvider(base_url=OLLAMA_V1, ollama_root_url=OLLAMA_ROOT, timeout=240.0, num_ctx=4096)
+    res: dict[str, Any] = {"model": model, "json_schemas": [], "story_consistency": {}}
+
+    # 1. JSON Schema suite: P01, P03, P06, P07
+    schema_cases = [
+        (
+            "P01",
+            "Tạo đúng 3 ý tưởng truyện audio trinh thám Việt Nam bối cảnh miền núi sương mù, ngắn gọn bằng tiếng Việt. Trả đúng JSON schema.",
+            1400,
+        ),
+        (
+            "P03",
+            "Tạo Story Bible tiếng Việt cho truyện audio trinh thám: thám tử Minh An điều tra vụ mất tích tại ga tàu cổ Đà Lạt. Tối thiểu 2 nhân vật, 2 world_rules. Trả đúng JSON schema.",
+            1600,
+        ),
+        (
+            "P06",
+            "Viết chương 1 (ordinal=1) dài khoảng 300-400 từ tiếng Việt giàu hình ảnh, dễ nghe audio, về việc Minh An đến ga tàu cổ lúc nửa đêm và gặp người gác ghi tên Toàn. Trả đúng JSON schema.",
+            2048,
+        ),
+        (
+            "P07",
+            "Cập nhật Story Memory sau khi Minh An nhặt được chiếc chìa khóa đồng số 7 ở sân ga cổ và Toàn tiết lộ chuyến tàu cuối dừng chạy năm 2016. Trả đúng JSON schema.",
+            1600,
+        ),
+    ]
+    for task, prompt, max_tok in schema_cases:
+        print(f"  [{model}] schema {task}...", flush=True)
+        entry: dict[str, Any] = {"task": task, "passed": False, "error": None}
+        try:
+            obj, meta = call_wired(prov, model, task, prompt, max_tok)
+            entry.update(meta)
+            entry["passed"] = True
+            entry["preview"] = obj.model_dump_json(ensure_ascii=False)[:220]
+        except Exception as exc:
+            entry["error"] = f"{type(exc).__name__}: {str(exc)[:300]}"
+        res["json_schemas"].append(entry)
+        print(f"    -> passed={entry['passed']} s={entry.get('elapsed_s')} out={entry.get('outputs')} err={entry['error']}", flush=True)
+
+    # 2. Multi-turn Vietnamese story & consistency: P03 -> Ch1 -> P07 -> Ch2
+    print(f"  [{model}] story consistency pipeline...", flush=True)
+    steps: dict[str, Any] = {}
+    try:
+        p03_prompt = (
+            "Tạo Story Bible tiếng Việt cho truyện audio trinh thám gồm đúng 2 nhân vật chính: "
+            "(1) id='nv1', name='Minh An' (nữ phóng viên mang máy ghi âm Sony màu bạc, sợ độ cao), "
+            "(2) id='nv2', name='Ông Toàn' (người gác đèn hải đăng 62 tuổi, bị khập khiễng chân trái). "
+            "Bối cảnh: Đảo Hòn Sương, đêm bão tháng 11. Luật thế giới: không có sóng điện thoại trên đảo, phà chỉ chạy lúc 6 giờ sáng. "
+            "Ngắn gọn, rõ ràng, trả đúng JSON schema."
+        )
+        bible, m_p03 = call_wired(prov, model, "P03", p03_prompt, 1600)
+        steps["P03"] = {"ok": True, **m_p03}
+
+        p06_ch1_prompt = (
+            f"Story Bible cố định:\n{bible.fixed.model_dump_json(ensure_ascii=False)}\n"
+            f"Trạng thái ban đầu:\n{bible.initial_state.model_dump_json(ensure_ascii=False)}\n\n"
+            "Viết Chương 1 (ordinal=1) dài khoảng 450-550 từ tiếng Việt văn phong truyện audio lôi cuốn, câu văn mượt dễ đọc thành tiếng. "
+            "Yêu cầu bắt buộc: Minh An đến đảo Hòn Sương trong đêm bão, điện thoại mất sóng hoàn toàn, "
+            "cô bật máy ghi âm Sony màu bạc và gặp Ông Toàn bước khập khiễng chân trái ra mở cửa hải đăng. "
+            "Ông Toàn đưa cho cô một chiếc hộp sắt khóa bằng mật mã 4 chữ số. Trả đúng JSON schema."
+        )
+        ch1, m_ch1 = call_wired(prov, model, "P06", p06_ch1_prompt, 2400)
+        steps["P06_ch1"] = {"ok": True, **m_ch1, "word_count": len(ch1.text.split()), "text": ch1.text, "summary": ch1.summary}
+
+        p07_prompt = (
+            f"Cập nhật Story Memory sau Chương 1.\n"
+            f"Tóm tắt Chương 1: {ch1.summary}\n"
+            f"Đề xuất delta: {json.dumps(ch1.proposed_state_delta, ensure_ascii=False)}\n"
+            f"Trích đoạn cuối Chương 1: {ch1.text[-500:]}\n"
+            "Trả đúng JSON schema."
+        )
+        mem, m_p07 = call_wired(prov, model, "P07", p07_prompt, 1600)
+        steps["P07"] = {"ok": True, **m_p07}
+
+        p06_ch2_prompt = (
+            f"Story Bible cố định:\n{bible.fixed.model_dump_json(ensure_ascii=False)}\n"
+            f"Trạng thái sau Chương 1:\n{mem.state.model_dump_json(ensure_ascii=False)}\n"
+            f"Đoạn cuối Chương 1:\n{ch1.text[-450:]}\n\n"
+            "Viết Chương 2 (ordinal=2) dài khoảng 450-550 từ tiếng Việt nối tiếp ngay sau Chương 1. "
+            "Yêu cầu kiểm tra nhất quán: Minh An leo cầu thang xoắn lên đỉnh hải đăng (cô sợ độ cao), "
+            "tìm manh mối mở chiếc hộp sắt 4 chữ số, không được gọi điện thoại vì đảo không có sóng, "
+            "và giữ nguyên chi tiết Ông Toàn khập khiễng chân trái cùng máy ghi âm Sony màu bạc. Trả đúng JSON schema."
+        )
+        ch2, m_ch2 = call_wired(prov, model, "P06", p06_ch2_prompt, 2400)
+        steps["P06_ch2"] = {"ok": True, **m_ch2, "word_count": len(ch2.text.split()), "text": ch2.text, "summary": ch2.summary}
+
+        ch2_low = ch2.text.lower()
+        comb_low = (ch1.text + "\n" + ch2.text).lower()
+        checks = {
+            "minh_an_present": "minh an" in ch2_low,
+            "ong_toan_present": "toàn" in ch2_low,
+            "sony_recorder_kept": ("ghi âm" in ch2_low or "sony" in ch2_low),
+            "fear_of_heights_kept": any(k in ch2_low for k in ("độ cao", "chóng mặt", "choáng", "run", "sợ")),
+            "iron_box_kept": ("hộp sắt" in ch2_low or "mật mã" in ch2_low),
+            "left_leg_limp_kept": ("khập khiễng" in ch2_low or "chân trái" in ch2_low),
+            "no_phone_signal_respected": any(k in comb_low for k in ("không có sóng", "mất sóng", "không sóng")),
+        }
+        res["story_consistency"] = {"ok": True, "steps": steps, "consistency_checks": checks}
+        print(f"    -> story OK! ch1={steps['P06_ch1']['word_count']}w, ch2={steps['P06_ch2']['word_count']}w, checks={checks}", flush=True)
+    except Exception as exc:
+        res["story_consistency"] = {"ok": False, "steps": steps, "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+        print(f"    -> story ERROR: {exc}", flush=True)
+
+    prov.unload_model(model, verify_evicted=True)
+    return res
+
+
+def main() -> None:
+    out = {"timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "models": {}}
+    for m in ["gemma3:4b", "qwen2.5:7b-instruct-q4_K_M"]:
+        print(f"=== PASS 2: {m} ===", flush=True)
+        out["models"][m] = run_for_model(m)
+    out_path = REPO_ROOT / ".runtime" / "bench_pass2_schemas_story.json"
+    out_path.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"SAVED: {out_path}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

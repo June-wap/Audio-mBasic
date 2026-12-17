@@ -144,3 +144,20 @@ Kiểm thử thực tế trên `RTX 4050 6 GB` bằng `LocalOpenAIProvider(..., 
 1. **Chọn `gemma3:4b` làm model mặc định PoC cho RTX 4050 6 GB** (thay vì `qwen2.5:7b-instruct-q4_K_M`).
 2. **Thử nghiệm thêm model trung gian (nếu được phê duyệt sau):** Ví dụ `qwen3:4b` (tắt thinking) hoặc `gemma3:4b` bản Q6_K/Q8_0 (nếu vừa ≤ 4.0 GiB WDDM) để cải thiện độ chặt ngôn từ và khắc phục lỗi hụt câu cuối.
 3. **Chưa tuyên bố đạt 20 truyện/ngày** cho đến khi tích hợp hoàn chỉnh và chạy benchmark toàn tuyến 1 truyện 30 phút + 5 truyện liên tiếp (Local LLM + Quality Gate + Local Piper/F5-TTS + FFmpeg).
+## 9. Cập nhật 14/12/2026 · V12-011 và P1
+
+Chọn gemma3:4b mặc định cho RTX 4050 6 GB. Qwen 2.5 7B là tùy chọn. Không tải model. Theo [Ollama FAQ](https://docs.ollama.com/faq), đặt OLLAMA_NO_CLOUD=1 cho tiến trình serve hoặc disable_ollama_cloud=true trong ~/.ollama/server.json rồi khởi động lại. Lọc hậu tố trong PoC cũ không đủ. Cổng mặc định khi đo báo Cloud chưa tắt, provider từ chối gửi prompt. Chỉ dùng cùng máy chủ loopback, kiểm tra /api/status và digest đã ghim từ hai bản cài được duyệt trong /api/tags mỗi lần sinh hoặc unload. Máy chủ thiếu bằng chứng bị chặn, kể cả llama.cpp chưa có cơ chế xác minh tương ứng.
+
+Ollama 0.40.22 chạy riêng với Cloud tắt bằng env và HTTP(S) proxy trỏ cổng đóng. Hai lượt Gemma hoàn tất và xác nhận unload. Lượt 1 mất 7,38 s (23/5 token), không khớp câu mong đợi. Lượt 2 đổi chỉ dẫn lặp nguyên văn, 7,23 s (29/3), khớp Xin chào. Chưa cách ly mạng ở cấp hệ điều hành. Máy chủ mặc định không bị sửa. Dữ liệu PoC rút gọn ở benchmarks/local_llm, bản gốc lưu riêng ngoài Git.
+
+## 10. P2 và bàn giao Agent C · 14/12/2026
+
+- LocalExecution trong backend/app/story/local_execution.py triển khai Execution cho P01–P11. Không cấu hình gateway hoặc fallback. P06 bị giới hạn token được thử lại một lần (4.096 → 8.192). Nếu có câu hoàn chỉnh, bắt buộc giữ nguyên đoạn đầu và trả lại cả JSON. Không lưu bản dang dở. Sai schema, sai trạng thái, hụt câu hoặc cắt lần hai đều chặn. attempts ghi task, số lần thử từ 0, token vào/ra, giây và lý do dừng khi stop hoặc length.
+- Giữ điều kiện P06 từ 800 đến 1.200 đơn vị, kiểm tra P07 theo timeline, nhân vật, quy luật và nút thắt cuối. P08 dùng cả validators.validate(live=True). P09 áp dụng validators.passed, ngưỡng 85 và chặn high/critical. Đây là kiểm thử cấu trúc MOCK 7 chương. Không suy ra chất lượng sáng tác.
+- Agent C cần nối LocalExecution vào route LOCAL duy nhất, tách khỏi MOCK/LIVE, gọi P09 trước duyệt và giữ giới hạn hai vòng P10. Khi hợp nhất d8b28d6 cần giữ policy cấm fallback của Agent C cùng kiểm tra phía server và digest của D. Test discovery cũ chỉ giả lập /v1/models cần chuyển sang /api/status và /api/tags.
+- GPUCoordinator(lease_path=...) phải dùng cùng một đường dẫn tuyệt đối trong runtime của dự án cho mọi worker. Mỗi tiến trình cần đăng ký hook thu hồi của cả hai slot. Thiếu hook khi đổi slot hoặc /api/ps lỗi sẽ chặn. Cấu hình không truyền đường dẫn vẫn chỉ khóa trong tiến trình. Đã thử bằng hai tiến trình Windows, chưa thử với F5 thật.
+- Pytest provider và contract 24/24, Playwright 6/6, npm run build đạt. Chưa chạy truyện thật 30 phút vì Agent C chưa nối route. Chưa có điểm QC thật, đánh giá người đọc, số liệu toàn tuyến hoặc batch 5/10/20. Không công bố năng suất.
+
+## 11. Đồng bộ với Agent C · 14/12/2026
+
+Đã tích hợp commit d8b28d6 của Agent C trên nhánh D và xử lý xung đột provider nêu ở mục 10. Giữ policy cấm fallback trong registry, mã lỗi cloud_model_forbidden, kiểm tra Cloud và digest trước khi gọi model. Kiểm thử policy, gateway, provider và contract đạt 76/76. Trên Gemma thật, ép P06 dừng ở 16 token đã nhận TruncatedOutput sau 10,98 giây và xác minh unload. Xem [số đo](benchmarks/local_llm/smoke_20261214.json). Việc nối route, kiểm tra khi ngắt mạng hoàn toàn và benchmark P3 vẫn còn mở.

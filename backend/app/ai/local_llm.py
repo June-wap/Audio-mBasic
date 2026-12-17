@@ -1,4 +1,4 @@
-"""PoC 2A — Local LLM Provider for Ollama and llama.cpp (OpenAI-compatible loopback).
+"""PoC 2A — Local LLM Provider for verified Ollama (OpenAI-compatible loopback).
 
 Security & Hardware Invariants:
 - Strict loopback-only host enforcement (`127.0.0.1` or `localhost`); rejects all remote URLs.
@@ -11,7 +11,9 @@ Security & Hardware Invariants:
 
 from __future__ import annotations
 
+import json
 import time
+from jsonschema import Draft202012Validator
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
@@ -19,11 +21,19 @@ import httpx
 
 from .contracts import Fault, Reply, Request
 from .providers import BaseLLMProvider
+from .zero_billing_policy import is_cloud_model
 
 if TYPE_CHECKING:
     from ..core.gpu_coordinator import GPUCoordinator
 
 ALLOWED_LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost"})
+
+DEFAULT_LOCAL_MODEL = "gemma3:4b"
+# Exact digests from the two owner-approved installations. No automatic pull or tag upgrades.
+LOCAL_DIGESTS = {
+    DEFAULT_LOCAL_MODEL: "68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7",
+    "qwen2.5:7b-instruct-q4_K_M": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+}
 
 _OOM_MARKERS = (
     "out of memory",
@@ -45,8 +55,17 @@ _MISSING_MODEL_MARKERS = (
 
 
 def validate_loopback_url(base_url: str) -> str:
-    parsed = urlparse(base_url)
-    if parsed.scheme != "http" or parsed.hostname not in ALLOWED_LOCAL_HOSTS:
+    try:
+        parsed = urlparse(base_url)
+        valid = (
+            parsed.scheme == "http" and parsed.hostname in ALLOWED_LOCAL_HOSTS
+            and parsed.port and parsed.netloc == f"{parsed.hostname}:{parsed.port}"
+            and parsed.path in ("", "/", "/v1", "/v1/")
+            and not (parsed.query or parsed.fragment or parsed.params)
+        )
+    except ValueError:
+        valid = False
+    if not valid:
         raise Fault(
             "local_endpoint",
             "Local LLM chỉ được phép kết nối http://127.0.0.1:<port> hoặc http://localhost:<port>.",
@@ -76,7 +95,7 @@ def _classify_http_error(res: httpx.Response, *, model_name: str | None = None) 
     if any(marker in lower for marker in _OOM_MARKERS):
         return Fault(
             "local_oom",
-            f"Local LLM thiếu VRAM/RAM (OOM, HTTP {status}): {detail or 'out of memory'}",
+            f"Local LLM thiếu VRAM/RAM (HTTP {status}).",
             507,
         )
     if status == 404 or any(marker in lower for marker in _MISSING_MODEL_MARKERS):
@@ -89,19 +108,38 @@ def _classify_http_error(res: httpx.Response, *, model_name: str | None = None) 
     if status == 503:
         return Fault(
             "local_busy",
-            f"Local LLM đang bận hoặc đang nạp model (HTTP 503): {detail}",
+            "Local LLM đang bận hoặc đang nạp model (HTTP 503).",
             503,
             delay=5,
         )
     return Fault(
         "local_llm",
-        f"Local LLM trả lỗi ({status}){': ' + detail if detail else '.'}",
+        f"Local LLM trả lỗi ({status}).",
         502,
     )
 
 
+def _unique_keys(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError
+    return obj
+
+
+def _invalid_number(_):
+    raise ValueError
+
+
+class TruncatedOutput(Fault):
+    def __init__(self, partial, inputs, outputs):
+        super().__init__("incomplete", "Đạt giới hạn token.", 502)
+        self.partial = partial
+        self.inputs = inputs
+        self.outputs = outputs
+
+
 class LocalOpenAIProvider(BaseLLMProvider):
-    """OpenAI-compatible loopback adapter for Ollama (:11434) and llama-server (:8080)."""
+    """OpenAI-compatible loopback adapter for verified Ollama runtimes."""
 
     def __init__(
         self,
@@ -117,6 +155,8 @@ class LocalOpenAIProvider(BaseLLMProvider):
     ) -> None:
         self.base_url = validate_loopback_url(base_url)
         self.ollama_root_url = validate_loopback_url(ollama_root_url)
+        if self.base_url != self.ollama_root_url + "/v1":
+            raise Fault("local_endpoint", "Phải xác minh trên cùng máy chủ Ollama.", 400)
         self.transport = transport
         self.timeout = timeout
         self.temperature = temperature
@@ -128,12 +168,17 @@ class LocalOpenAIProvider(BaseLLMProvider):
             self.gpu_coordinator.register_unload_hook("llm_local", self._unload_last_model)
 
     def _unload_last_model(self) -> None:
-        if self._last_loaded_model:
-            self.unload_model(self._last_loaded_model)
+        names = {m.get("name") or m.get("model") for m in self.loaded_models(strict=True)}
+        for name in names:
+            if name not in LOCAL_DIGESTS or not self.unload_model(name, verify_evicted=True):
+                raise Fault("local_busy", "Chưa giải phóng được GPU.", 503)
+        if self.loaded_models(strict=True):
+            raise Fault("local_busy", "GPU vẫn còn model.", 503)
+        self._last_loaded_model = None
 
     def _client(self, base_url: str, *, timeout: float | None = None) -> httpx.Client:
         return httpx.Client(
-            base_url=base_url,
+            base_url=base_url.replace("://localhost:", "://127.0.0.1:"),
             transport=self.transport,
             timeout=self.timeout if timeout is None else timeout,
             follow_redirects=False,
@@ -164,52 +209,67 @@ class LocalOpenAIProvider(BaseLLMProvider):
 
     def models(self, *, timeout: float | None = None) -> list[str]:
         try:
-            with self._client(self.base_url, timeout=timeout) as client:
-                res = client.get("/models")
-        except httpx.TimeoutException:
-            raise Fault("timeout", "Local LLM quá thời gian chờ khi lấy danh sách model.", 504) from None
-        except httpx.HTTPError:
-            raise Fault(
-                "local_unavailable",
-                "Không thể kết nối Local LLM runtime tại loopback endpoint.",
-                503,
-            ) from None
-        if res.status_code != 200:
-            raise _classify_http_error(res)
-        try:
-            data = res.json()
-        except ValueError:
-            raise Fault("invalid_response", "Phản hồi danh sách model không phải JSON hợp lệ.", 502) from None
-        return sorted(
-            {
-                m["id"]
-                for m in data.get("data", [])
-                if isinstance(m, dict)
-                and isinstance(m.get("id"), str)
-                and not m["id"].lower().endswith(":cloud")
-            }
-        )
+            with self._client(self.ollama_root_url, timeout=timeout) as client:
+                def read(path):
+                    response = client.get(path)
+                    if response.status_code != 200:
+                        raise _classify_http_error(response)
+                    obj = response.json()
+                    if not isinstance(obj, dict):
+                        raise ValueError
+                    return obj
 
-    def loaded_models(self, *, timeout: float = 5.0) -> list[dict[str, Any]]:
-        """Query Ollama `/api/ps` for models currently resident in VRAM/RAM."""
+                cloud = read("/api/status").get("cloud")
+                if not isinstance(cloud, dict) or cloud.get("disabled") is not True:
+                    raise Fault("local_cloud", "Chưa xác minh Ollama đã tắt Cloud.", 403)
+                tags = read("/api/tags").get("models")
+                if not isinstance(tags, list):
+                    raise ValueError
+                verified = []
+                for name, digest in LOCAL_DIGESTS.items():
+                    matches = [m for m in tags if isinstance(m, dict) and m.get("name") == name]
+                    if len(matches) != 1:
+                        continue
+                    tag = matches[0]
+                    if (tag.get("digest") == digest and tag.get("model", name) == name
+                            and not tag.get("remote_host") and not tag.get("remote_model")):
+                        verified.append(name)
+                return verified
+        except httpx.TimeoutException:
+            raise Fault("timeout", "Hết thời gian xác minh Ollama.", 504) from None
+        except httpx.HTTPError:
+            raise Fault("local_unavailable", "Không kết nối được Ollama.", 503) from None
+        except ValueError:
+            raise Fault("invalid_response", "Metadata Ollama không hợp lệ.", 502) from None
+
+    def _verify_model(self, name: str) -> None:
+        if is_cloud_model(name):
+            raise Fault("cloud_model_forbidden", "Không cho phép model Cloud.", 403)
+        if name not in LOCAL_DIGESTS:
+            raise Fault("local_endpoint", "Model chưa được phê duyệt.", 400)
+        if name not in self.models():
+            raise Fault("model_unavailable", "Không xác minh được model cục bộ.", 404)
+
+    def loaded_models(self, *, timeout: float = 5.0, strict: bool = False) -> list[dict[str, Any]]:
+        """Never interpret an unavailable runtime as an empty GPU during handoff."""
         try:
             with self._client(self.ollama_root_url, timeout=timeout) as client:
                 res = client.get("/api/ps")
-            if res.status_code != 200:
-                return []
-            data = res.json()
-            models = data.get("models")
-            return [m for m in models if isinstance(m, dict)] if isinstance(models, list) else []
-        except (httpx.HTTPError, ValueError):
+            res.raise_for_status()
+            models = res.json()["models"]
+            if not isinstance(models, list) or not all(
+                isinstance(m, dict) and isinstance(m.get("name") or m.get("model"), str)
+                for m in models
+            ):
+                raise ValueError
+            return models
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            if strict:
+                raise Fault("local_busy", "Không xác minh được VRAM.", 503) from None
             return []
 
     def _execute_generate(self, name: str, request: Request) -> Reply:
-        if name.strip().lower().endswith(":cloud"):
-            raise Fault(
-                "local_endpoint",
-                f"Model '{name}' là Ollama cloud model; LOCAL_MODE cấm gửi dữ liệu ra ngoài.",
-                400,
-            )
+        self._verify_model(name)
         body: dict[str, Any] = {
             "model": name,
             "messages": [{"role": "user", "content": request.prompt}],
@@ -248,18 +308,30 @@ class LocalOpenAIProvider(BaseLLMProvider):
             data = res.json()
         except ValueError:
             raise Fault("invalid_response", "Local LLM trả phản hồi không phải JSON hợp lệ.", 502) from None
-        choices = data.get("choices") or []
-        if not choices or not isinstance(choices[0], dict):
-            raise Fault("local_llm", "Local LLM không trả về choices.", 502)
-        msg = choices[0].get("message") or {}
-        usage = data.get("usage") or {}
+        try:
+            choice = data["choices"][0]
+            text = choice["message"]["content"]
+            usage = data["usage"]
+            inputs, outputs = usage["prompt_tokens"], usage["completion_tokens"]
+            if not isinstance(text, str) or any(type(n) is not int or n < 0 for n in (inputs, outputs)):
+                raise ValueError
+            reason = choice["finish_reason"]
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise Fault("invalid_response", "Phản hồi Ollama thiếu dữ liệu.", 502) from None
         self._last_loaded_model = name
-        return Reply(
-            text=str(msg.get("content") or ""),
-            inputs=int(usage.get("prompt_tokens", 0)),
-            outputs=int(usage.get("completion_tokens", 0)),
-            complete=choices[0].get("finish_reason") == "stop",
-        )
+        if reason == "length":
+            # Never expose a truncated answer as a successful Reply.
+            raise TruncatedOutput(text, inputs, outputs)
+        if reason != "stop" or not text.strip():
+            raise Fault("incomplete", "Ollama chưa hoàn tất.", 502)
+        if request.output_schema is not None:
+            try:
+                obj = json.loads(text, object_pairs_hook=_unique_keys, parse_constant=_invalid_number)
+                if not Draft202012Validator(request.output_schema).is_valid(obj):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise Fault("schema", "JSON không khớp hợp đồng.", 502) from None
+        return Reply(text=text, inputs=inputs, outputs=outputs)
 
     def generate(self, name: str, request: Request) -> Reply:
         if self.gpu_coordinator is not None:
@@ -275,6 +347,7 @@ class LocalOpenAIProvider(BaseLLMProvider):
         poll_timeout: float = 10.0,
     ) -> bool:
         """Request Ollama to evict the model from GPU VRAM immediately (`keep_alive: 0`)."""
+        self._verify_model(name)
         try:
             with self._client(self.ollama_root_url, timeout=min(self.timeout, 30.0)) as client:
                 res = client.post("/api/generate", json={"model": name, "keep_alive": 0})
@@ -290,7 +363,7 @@ class LocalOpenAIProvider(BaseLLMProvider):
         while time.monotonic() < deadline:
             resident = [
                 str(m.get("name") or m.get("model") or "")
-                for m in self.loaded_models(timeout=3.0)
+                for m in self.loaded_models(timeout=3.0, strict=True)
             ]
             if not any(item == name or item.startswith(f"{name}:") for item in resident):
                 return True

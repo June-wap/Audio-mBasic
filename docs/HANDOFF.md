@@ -1,3 +1,7 @@
+## 18/12/2026 · Tích hợp Local LLM
+
+Đã gộp 5 commit đến ffe8ceb. Giữ kiểm tra digest và trạng thái Cloud. Sau khi bổ sung scope cho tài khoản MOCK, 36/36 test Local LLM và chống fallback đạt. Tiếp tục xác minh OIDC và 6 API.
+
 ## 18/12/2026 · Kiểm tra V1.2 offline trên codex/audit-local-v12-no-ci
 
 Giữ các bảo vệ Local LLM ở ffe8ceb khi tích hợp. Xác minh ID token, nối router, chạy Playwright không thay phản hồi API chính. Chưa bật LIVE. Chạy kiểm thử local sau khi gỡ CI.
@@ -131,3 +135,15 @@ Mở README.md để chạy bản đã cài. API và worker của phiên test đ
 Đã xác minh luồng mô phỏng bằng Edge và pytest. Một cảnh báo TestClient còn tồn tại. Nếu thay đổi giao diện, build lại trước khi chạy test. Đã kiểm tra phục hồi DB thử vào thư mục mới.
 
 Đọc AI_GATEWAY.md và LIVE_SMOKE.md nếu Project Owner quyết định thử LIVE riêng. Không nhập khóa vào chat hoặc CI. Phase 2 đã đạt 51 bài offline.
+
+### V12-011 · Agent D · 14/12/2026
+Đã đối chiếu SHA-256 của 7 tệp PoC trong agent-d-v12. Bản thô ở .runtime/V12-011-D (ngoài Git). Bản lưu script .py.txt chỉ dùng để đối chiếu, chưa có kiểm tra Cloud. JSON trong docs/benchmarks/local_llm chỉ giữ số liệu và mã tác vụ. Pytest Local LLM trước sửa đạt 5/5 MOCK. Agent C cần đối chiếu local_llm.py với d8b28d6 trước tích hợp. Không thay đổi thư mục chung.
+
+### Agent D · P1 · 14/12/2026
+Gemma mặc định, Qwen tùy chọn. Chỉ chấp nhận Ollama tắt Cloud với digest khớp. 14/14 test MOCK provider và contract đạt, build đạt. Smoke Gemma thật khớp 1/2 câu, hai lần unload thành công. Chưa chứng minh ngắt mạng vật lý. Xem LOCAL_LLM_POC_REPORT.md mục 9.
+
+### Agent D · P2 và GPU · 14/12/2026
+Agent C xem mục 10 LOCAL_LLM_POC_REPORT.md. Nối LocalExecution, P09 và hooks GPU hai chiều với cùng lease_path. Giữ chặn Paid API và kiểm tra Cloud/digest khi hợp nhất d8b28d6.
+
+### Agent D · Đồng bộ d8b28d6 · 14/12/2026
+Đã giải quyết xung đột local_llm.py với policy Agent C. 76/76 test provider, policy, gateway và contract đạt. Thử thật Gemma P06 bị cắt ở 16 token đã bị từ chối và unload thành công. P3 vẫn chờ tích hợp route.

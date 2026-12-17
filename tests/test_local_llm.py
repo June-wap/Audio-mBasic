@@ -14,9 +14,21 @@ import httpx
 import pytest
 
 from backend.app.ai.contracts import Fault, Request
-from backend.app.ai.local_llm import LocalOpenAIProvider, validate_loopback_url
+from backend.app.ai.local_llm import LOCAL_DIGESTS, LocalOpenAIProvider, validate_loopback_url
 from backend.app.core.gpu_coordinator import GPUBusyError, GPUCoordinator
 from backend.app.story.schemas import OUTPUT as STORY_OUTPUT_SCHEMAS
+
+
+def verified_transport(handler):
+    def wrapped(req):
+        if req.url.path == "/api/status":
+            return httpx.Response(200, json={"cloud": {"disabled": True}})
+        if req.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [
+                {"name": name, "digest": digest} for name, digest in LOCAL_DIGESTS.items()
+            ]})
+        return handler(req)
+    return httpx.MockTransport(wrapped)
 
 
 def test_loopback_enforcement_rejects_non_local_endpoints():
@@ -41,7 +53,7 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
     def timeout_handler(_req: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("timed out")
 
-    prov = LocalOpenAIProvider(transport=httpx.MockTransport(timeout_handler), timeout=2.0)
+    prov = LocalOpenAIProvider(transport=verified_transport(timeout_handler), timeout=2.0)
     with pytest.raises(Fault) as exc:
         prov.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P01", prompt="Hi", max_tokens=64))
     assert exc.value.code == "timeout"
@@ -62,11 +74,11 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
 
     # 3. Model unavailable (404)
     def missing_handler(_req: httpx.Request) -> httpx.Response:
-        return httpx.Response(404, json={"error": {"message": "model 'qwen2.5:99b' not found"}})
+        return httpx.Response(404, json={"error": {"message": "model 'gemma3:4b' not found"}})
 
-    prov_missing = LocalOpenAIProvider(transport=httpx.MockTransport(missing_handler))
+    prov_missing = LocalOpenAIProvider(transport=verified_transport(missing_handler))
     with pytest.raises(Fault) as exc:
-        prov_missing.generate("qwen2.5:99b", Request(task="P01", prompt="Hi", max_tokens=64))
+        prov_missing.generate("gemma3:4b", Request(task="P01", prompt="Hi", max_tokens=64))
     assert exc.value.code == "model_unavailable"
     assert exc.value.status == 404
 
@@ -77,9 +89,9 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
             json={"error": "model requires more system memory (9.4 GiB) than is available (3.1 GiB)"},
         )
 
-    prov_oom = LocalOpenAIProvider(transport=httpx.MockTransport(oom_handler))
+    prov_oom = LocalOpenAIProvider(transport=verified_transport(oom_handler))
     with pytest.raises(Fault) as exc:
-        prov_oom.generate("qwen2.5:14b-instruct-q4_K_M", Request(task="P06", prompt="Hi", max_tokens=64))
+        prov_oom.generate("gemma3:4b", Request(task="P06", prompt="Hi", max_tokens=64))
     assert exc.value.code == "local_oom"
     assert exc.value.status == 507
 
@@ -87,7 +99,7 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
     def busy_handler(_req: httpx.Request) -> httpx.Response:
         return httpx.Response(503, json={"error": "server busy loading model"})
 
-    prov_busy = LocalOpenAIProvider(transport=httpx.MockTransport(busy_handler))
+    prov_busy = LocalOpenAIProvider(transport=verified_transport(busy_handler))
     with pytest.raises(Fault) as exc:
         prov_busy.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P06", prompt="Hi", max_tokens=64))
     assert exc.value.code == "local_busy"
@@ -98,7 +110,7 @@ def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
     def bad_json_handler(_req: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"not-json")
 
-    prov_bad = LocalOpenAIProvider(transport=httpx.MockTransport(bad_json_handler))
+    prov_bad = LocalOpenAIProvider(transport=verified_transport(bad_json_handler))
     with pytest.raises(Fault) as exc:
         prov_bad.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P01", prompt="Hi", max_tokens=64))
     assert exc.value.code == "invalid_response"
@@ -144,7 +156,7 @@ def test_json_schema_forwarding_and_unload_verify_and_recover():
             )
         return httpx.Response(404)
 
-    prov = LocalOpenAIProvider(transport=httpx.MockTransport(handler), num_ctx=4096)
+    prov = LocalOpenAIProvider(transport=verified_transport(handler), num_ctx=4096)
     schema = STORY_OUTPUT_SCHEMAS["P06"].model_json_schema()
     reply = prov.generate(
         "qwen2.5:7b-instruct-q4_K_M",
@@ -170,6 +182,9 @@ def test_gpu_coordinator_lease_and_automatic_unload_handoff():
     release = threading.Event()
 
     def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/api/ps":
+            models = [] if events else [{"name": "qwen2.5:7b-instruct-q4_K_M"}]
+            return httpx.Response(200, json={"models": models})
         if req.url.path == "/v1/chat/completions":
             entered.set()
             release.wait(timeout=5.0)
@@ -187,7 +202,7 @@ def test_gpu_coordinator_lease_and_automatic_unload_handoff():
         return httpx.Response(404)
 
     prov = LocalOpenAIProvider(
-        transport=httpx.MockTransport(handler),
+        transport=verified_transport(handler),
         gpu_coordinator=coord,
     )
 
@@ -227,9 +242,169 @@ def test_local_mode_blocks_ollama_cloud_models():
             )
         return httpx.Response(404)
 
-    prov = LocalOpenAIProvider(transport=httpx.MockTransport(handler))
-    assert prov.models() == ["gemma3:4b"]
+    prov = LocalOpenAIProvider(transport=verified_transport(handler))
+    assert prov.models() == list(LOCAL_DIGESTS)
     with pytest.raises(Fault) as exc:
         prov.generate("glm-5.3-flash:cloud", Request(task="P01", prompt="Hi", max_tokens=32))
-    assert exc.value.code == "local_endpoint"
-    assert exc.value.status == 400
+    assert exc.value.code == "cloud_model_forbidden"
+    assert exc.value.status == 403
+
+
+@pytest.mark.parametrize("disabled", [False, None, 1, "true"])
+def test_cloud_proof_required_before_prompt_or_unload(disabled):
+    def handler(req):
+        assert req.url.path == "/api/status"
+        return httpx.Response(200, json={"cloud": {"disabled": disabled}})
+
+    provider = LocalOpenAIProvider(transport=httpx.MockTransport(handler))
+    with pytest.raises(Fault, match="Cloud"):
+        provider.generate("gemma3:4b", Request(task="P01", prompt="MOCK"))
+    with pytest.raises(Fault, match="Cloud"):
+        provider.unload_model("gemma3:4b")
+
+
+def test_digest_remote_metadata_and_recheck():
+    tag = {"name": "gemma3:4b", "digest": LOCAL_DIGESTS["gemma3:4b"]}
+
+    def handler(req):
+        assert req.method == "GET"
+        if req.url.path == "/api/status":
+            return httpx.Response(200, json={"cloud": {"disabled": True}})
+        return httpx.Response(200, json={"models": [tag]})
+
+    provider = LocalOpenAIProvider(transport=httpx.MockTransport(handler))
+    assert provider.models() == ["gemma3:4b"]
+    tag["remote_host"] = "remote"
+    assert not provider.models()
+    del tag["remote_host"]
+    tag["digest"] = "0" * 64
+    for name in ("gemma3:4b", "alias", "gemma3:4b-cloud"):
+        with pytest.raises(Fault):
+            provider.generate(name, Request(task="P01", prompt="MOCK"))
+    with pytest.raises(Fault):
+        LocalOpenAIProvider(base_url="http://127.0.0.1:1234/v1")
+
+def mock_execution(responses, bodies):
+    from backend.app.story.local_execution import LocalExecution
+
+    def handler(req):
+        bodies.append(json.loads(req.content))
+        text, reason = responses.pop(0)
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": text}, "finish_reason": reason}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 20},
+        })
+
+    return LocalExecution(LocalOpenAIProvider(transport=verified_transport(handler)), 30)
+
+
+@pytest.mark.parametrize("text", ['{"a":', '{"a":1,"a":2}', '[]', '{"a":NaN}'])
+def test_invalid_structured_output_rejected(text):
+    provider = mock_execution([(text, "stop")], []).provider
+    with pytest.raises(Fault) as exc:
+        provider.generate("gemma3:4b", Request(task="P01", prompt="MOCK", output_schema={"type":"object"}))
+    assert exc.value.code == "schema"
+
+
+@pytest.mark.parametrize("ending", ["ok", "cut", "changed", "unfinished"])
+def test_mock_chapter_continuation(ending):
+    from types import SimpleNamespace
+
+    start = "Mưa đã tạnh."
+    partial = '{"ordinal":1,"text":"Mưa đã tạnh. Đường'
+    final = dict(ordinal=1, text=("Khác." if ending == "changed" else start) + " Mưa rơi." * 410,
+                 summary="Mưa", proposed_state_delta=[], thread_updates=[])
+    if ending == "unfinished":
+        final["text"] += " nhưng"
+    bodies = []
+    executor = mock_execution([(partial, "length"), (json.dumps(final), "length" if ending == "cut" else "stop")], bodies)
+    ctx = SimpleNamespace(chapter_outline=SimpleNamespace(ordinal=1))
+    args = ("P06", "MOCK", STORY_OUTPUT_SCHEMAS["P06"], (ctx,))
+    if ending == "ok":
+        chapter, usage = executor.run(*args)
+        assert chapter.text == final["text"]
+        assert usage["input_tokens"] == 24 and usage["output_tokens"] == 40
+    else:
+        with pytest.raises(Fault) as exc:
+            executor.run(*args)
+        assert exc.value.code == "incomplete"
+    assert [b["max_tokens"] for b in bodies] == [4096, 8192]
+    assert start in bodies[1]["messages"][0]["content"]
+
+
+def test_mock_seven_chapters_and_global_threshold():
+    from backend.app.story import simulation, validators
+    from backend.app.story.context import context
+    from backend.app.story.local_execution import check_quality
+    from backend.app.story.schemas import Selection
+
+    choice = Selection(genre="MOCK", trope="MOCK", setting="bến đò", pov="tôi",
+                       ending="MOCK", seed=1, rule="MOCK")
+    idea = simulation.ideas(choice).ideas[0]
+    book = simulation.bible(choice, idea)
+    plans = simulation.outline(book, idea, 30).chapters
+    assert len(plans) == 7
+    prior, previous = book.initial_state, None
+    for plan in plans:
+        ctx = context(book, plan, prior, previous, simulation.hooks(idea).hooks[0].text)
+        chapter = simulation.write(ctx)
+        check_quality("P06", chapter, (ctx,), 30)
+        args = (chapter, plan, book)
+        review = simulation.inspect_chapter(*args)
+        executor = mock_execution([(review.model_dump_json(), "stop")], [])
+        executor.run("P08", "MOCK", STORY_OUTPUT_SCHEMAS["P08"], args)
+        memory_args = (prior, chapter, book, plan)
+        memory = simulation.remember(*memory_args)
+        check_quality("P07", memory, memory_args, 30)
+        bad = memory.model_copy(deep=True)
+        bad.state.timeline.clear()
+        with pytest.raises(Fault):
+            check_quality("P07", bad, memory_args, 30)
+        prior, previous = memory.state, chapter
+    for score in [85, 84]:
+        scores = dict(validators.LIMITS, logic=score-80)
+        result = dict(scores=[dict(key=k, value=v) for k,v in scores.items()],
+                      issues=[], coverage="MOCK", passed=True)
+        executor = mock_execution([(json.dumps(result), "stop")], [])
+        args = ("P09", "MOCK", STORY_OUTPUT_SCHEMAS["P09"], ())
+        if score == 85:
+            executor.run(*args)
+        else:
+            with pytest.raises(Fault, match="P09"):
+                executor.run(*args)
+
+
+def _mock_gpu_worker(path, events):
+    coord = GPUCoordinator(path)
+    coord.register_unload_hook("llm_local", lambda: events.put("unload"))
+    try:
+        with coord.acquire("tts_f5", blocking=False):
+            events.put("tts")
+    except GPUBusyError:
+        events.put("busy")
+
+
+def test_multiprocess_gpu_lease(tmp_path):
+    import multiprocessing
+
+    ctx = multiprocessing.get_context("spawn")
+    path = tmp_path / "gpu.lock"
+    coord = GPUCoordinator(path)
+    events = ctx.Queue()
+
+    def worker():
+        proc = ctx.Process(target=_mock_gpu_worker, args=(path, events))
+        proc.start()
+        proc.join(30)
+        assert proc.exitcode == 0
+
+    with coord.acquire("llm_local"):
+        worker()
+        assert events.get(timeout=3) == "busy"
+    other = GPUCoordinator(path)
+    LocalOpenAIProvider(transport=verified_transport(lambda req: httpx.Response(503)), gpu_coordinator=other)
+    with pytest.raises(Fault, match="VRAM"):
+        with other.acquire("tts_f5"):
+            pytest.fail("Missing VRAM proof")
+    worker()
+    assert [events.get(timeout=3), events.get(timeout=3)] == ["unload", "tts"]

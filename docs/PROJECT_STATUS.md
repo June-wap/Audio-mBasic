@@ -1,3 +1,7 @@
+## 18/12/2026 · Tích hợp Local LLM
+
+Đã gộp 5 commit đến ffe8ceb. Giữ kiểm tra digest và trạng thái Cloud. Sau khi bổ sung scope cho tài khoản MOCK, 36/36 test Local LLM và chống fallback đạt. Tiếp tục xác minh OIDC và 6 API.
+
 ## 18/12/2026 · Kiểm tra V1.2 offline trên codex/audit-local-v12-no-ci
 
 V1.2 tạm dừng chuyển phase. Sáu API trạng thái chưa tích hợp, còn rủi ro lọc model và xác minh danh tính OAuth.
@@ -105,3 +109,15 @@ Hoàn tất xử lý toàn bộ review findings **ASF-037 đến ASF-042** trên
 Phase 4 Quality Engine MOCK trên feature/phase-4-quality-engine từ 2b300f87356dbaa792ea2fa0ce5c8bd5a57aa1e4, chờ Project Owner review. Phase 2 được duyệt offline. Phase 2 và 3 chưa merge. Bản nháp riêng trong [PR 2](pr/PHASE_2.md) và [PR 3](pr/PHASE_3.md).
 
 Đã bổ sung kiểm tra chương và toàn truyện, đối chiếu kho cục bộ, sửa có giới hạn và duyệt theo phiên bản. DB 005 đã được sao lưu trước nâng cấp. Xem TEST_REPORT.md và HANDOFF.md. Chưa nghiệm thu LIVE, chưa đánh giá sáng tác hay âm thanh. Dừng trước Phase 5.
+
+### V12-011 · Agent D · 14/12/2026
+Đã đối chiếu SHA-256 của 7 tệp PoC trong agent-d-v12. Bản thô ở .runtime/V12-011-D (ngoài Git). Bản lưu script .py.txt chỉ dùng để đối chiếu, chưa có kiểm tra Cloud. JSON trong docs/benchmarks/local_llm chỉ giữ số liệu và mã tác vụ. Pytest Local LLM trước sửa đạt 5/5 MOCK. Agent C cần đối chiếu local_llm.py với d8b28d6 trước tích hợp. Không thay đổi thư mục chung.
+
+### Agent D · P1 · 14/12/2026
+Gemma mặc định, Qwen tùy chọn. Chỉ chấp nhận Ollama tắt Cloud với digest khớp. 14/14 test MOCK provider và contract đạt, build đạt. Smoke Gemma thật khớp 1/2 câu, hai lần unload thành công. Chưa chứng minh ngắt mạng vật lý. Xem LOCAL_LLM_POC_REPORT.md mục 9.
+
+### Agent D · P2 và GPU · 14/12/2026
+P2 có adapter LocalExecution và test MOCK 7 chương. P3 chờ route Local của Agent C. Chưa đánh giá truyện thật hoặc mở batch.
+
+### Agent D · Đồng bộ d8b28d6 · 14/12/2026
+Đã giải quyết xung đột local_llm.py với policy Agent C. 76/76 test provider, policy, gateway và contract đạt. Thử thật Gemma P06 bị cắt ở 16 token đã bị từ chối và unload thành công. P3 vẫn chờ tích hợp route.
