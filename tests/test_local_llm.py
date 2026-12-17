@@ -1,0 +1,235 @@
+"""Unit and contract tests for LocalOpenAIProvider (V1.2 Agent D / V12-006).
+
+Covers loopback enforcement, JSON Schema structured outputs, timeout/OOM/model-unavailable/busy
+fault classification, unload verification, recovery, and GPUCoordinator lease handoff with Agent C.
+100% offline/deterministic (no network, no paid API, no model download required).
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+
+import httpx
+import pytest
+
+from backend.app.ai.contracts import Fault, Request
+from backend.app.ai.local_llm import LocalOpenAIProvider, validate_loopback_url
+from backend.app.core.gpu_coordinator import GPUBusyError, GPUCoordinator
+from backend.app.story.schemas import OUTPUT as STORY_OUTPUT_SCHEMAS
+
+
+def test_loopback_enforcement_rejects_non_local_endpoints():
+    assert validate_loopback_url("http://127.0.0.1:11434/v1/") == "http://127.0.0.1:11434/v1"
+    assert validate_loopback_url("http://localhost:8080/v1") == "http://localhost:8080/v1"
+
+    for bad_url in (
+        "https://127.0.0.1:11434/v1",
+        "https://api.openai.com/v1",
+        "http://0.0.0.0:11434/v1",
+        "http://192.168.1.10:11434/v1",
+        "http://example.com:11434/v1",
+    ):
+        with pytest.raises(Fault) as exc:
+            validate_loopback_url(bad_url)
+        assert exc.value.code == "local_endpoint"
+        assert exc.value.status == 400
+
+
+def test_fault_classification_timeout_unavailable_oom_missing_and_busy():
+    # 1. Timeout
+    def timeout_handler(_req: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("timed out")
+
+    prov = LocalOpenAIProvider(transport=httpx.MockTransport(timeout_handler), timeout=2.0)
+    with pytest.raises(Fault) as exc:
+        prov.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P01", prompt="Hi", max_tokens=64))
+    assert exc.value.code == "timeout"
+    assert exc.value.status == 504
+
+    # 2. Connection refused / runtime unavailable
+    def connect_handler(_req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused")
+
+    prov_down = LocalOpenAIProvider(transport=httpx.MockTransport(connect_handler))
+    with pytest.raises(Fault) as exc:
+        prov_down.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P01", prompt="Hi", max_tokens=64))
+    assert exc.value.code == "local_unavailable"
+    assert exc.value.status == 503
+    health = prov_down.health()
+    assert health["ok"] is False
+    assert health["error_code"] == "local_unavailable"
+
+    # 3. Model unavailable (404)
+    def missing_handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": {"message": "model 'qwen2.5:99b' not found"}})
+
+    prov_missing = LocalOpenAIProvider(transport=httpx.MockTransport(missing_handler))
+    with pytest.raises(Fault) as exc:
+        prov_missing.generate("qwen2.5:99b", Request(task="P01", prompt="Hi", max_tokens=64))
+    assert exc.value.code == "model_unavailable"
+    assert exc.value.status == 404
+
+    # 4. OOM (500 with CUDA/memory message)
+    def oom_handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            500,
+            json={"error": "model requires more system memory (9.4 GiB) than is available (3.1 GiB)"},
+        )
+
+    prov_oom = LocalOpenAIProvider(transport=httpx.MockTransport(oom_handler))
+    with pytest.raises(Fault) as exc:
+        prov_oom.generate("qwen2.5:14b-instruct-q4_K_M", Request(task="P06", prompt="Hi", max_tokens=64))
+    assert exc.value.code == "local_oom"
+    assert exc.value.status == 507
+
+    # 5. Server busy (503)
+    def busy_handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"error": "server busy loading model"})
+
+    prov_busy = LocalOpenAIProvider(transport=httpx.MockTransport(busy_handler))
+    with pytest.raises(Fault) as exc:
+        prov_busy.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P06", prompt="Hi", max_tokens=64))
+    assert exc.value.code == "local_busy"
+    assert exc.value.status == 503
+    assert exc.value.delay == 5
+
+    # 6. Invalid JSON response
+    def bad_json_handler(_req: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"not-json")
+
+    prov_bad = LocalOpenAIProvider(transport=httpx.MockTransport(bad_json_handler))
+    with pytest.raises(Fault) as exc:
+        prov_bad.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P01", prompt="Hi", max_tokens=64))
+    assert exc.value.code == "invalid_response"
+    assert exc.value.status == 502
+
+
+def test_json_schema_forwarding_and_unload_verify_and_recover():
+    state = {"resident": True, "unloaded_calls": 0}
+    captured_bodies: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": [{"id": "qwen2.5:7b-instruct-q4_K_M"}]})
+        if req.url.path == "/api/ps":
+            models = (
+                [{"name": "qwen2.5:7b-instruct-q4_K_M", "size_vram": 5100000000}]
+                if state["resident"]
+                else []
+            )
+            return httpx.Response(200, json={"models": models})
+        if req.url.path == "/api/generate":
+            body = json.loads(req.content)
+            assert body["keep_alive"] == 0
+            state["unloaded_calls"] += 1
+            state["resident"] = False
+            return httpx.Response(200, json={"done": True})
+        if req.url.path == "/v1/chat/completions":
+            body = json.loads(req.content)
+            captured_bodies.append(body)
+            sample = {
+                "ordinal": 1,
+                "text": "Đêm mưa trên bến cũ, Minh bật đèn pin soi dọc lối đi.",
+                "summary": "Minh đến bến cũ trong đêm mưa.",
+                "proposed_state_delta": {"minh": "đã đến bến cũ"},
+                "thread_updates": ["mở đầu cuộc tìm kiếm"],
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": json.dumps(sample, ensure_ascii=False)}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 120, "completion_tokens": 85},
+                },
+            )
+        return httpx.Response(404)
+
+    prov = LocalOpenAIProvider(transport=httpx.MockTransport(handler), num_ctx=4096)
+    schema = STORY_OUTPUT_SCHEMAS["P06"].model_json_schema()
+    reply = prov.generate(
+        "qwen2.5:7b-instruct-q4_K_M",
+        Request(task="P06", prompt="Viết chương 1", max_tokens=512, output_schema=schema),
+    )
+    assert reply.complete is True
+    assert captured_bodies[0]["options"] == {"num_ctx": 4096}
+    assert captured_bodies[0]["response_format"]["type"] == "json_schema"
+    validated = STORY_OUTPUT_SCHEMAS["P06"].model_validate_json(reply.text)
+    assert validated.ordinal == 1
+
+    rec = prov.recover()
+    assert rec["recovered"] is True
+    assert rec["unloaded"] is True
+    assert state["unloaded_calls"] == 1
+    assert rec["health"]["loaded_models"] == []
+
+
+def test_gpu_coordinator_lease_and_automatic_unload_handoff():
+    coord = GPUCoordinator()
+    events: list[str] = []
+    entered = threading.Event()
+    release = threading.Event()
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/v1/chat/completions":
+            entered.set()
+            release.wait(timeout=5.0)
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 5, "completion_tokens": 2},
+                },
+            )
+        if req.url.path == "/api/generate":
+            payload = json.loads(req.content)
+            events.append(f"unload:{payload['model']}:{payload['keep_alive']}")
+            return httpx.Response(200, json={"done": True})
+        return httpx.Response(404)
+
+    prov = LocalOpenAIProvider(
+        transport=httpx.MockTransport(handler),
+        gpu_coordinator=coord,
+    )
+
+    result_box: list[str] = []
+
+    def run_llm() -> None:
+        rep = prov.generate("qwen2.5:7b-instruct-q4_K_M", Request(task="P01", prompt="Hi", max_tokens=32))
+        result_box.append(rep.text)
+
+    t = threading.Thread(target=run_llm)
+    t.start()
+    assert entered.wait(timeout=3.0)
+    assert coord.active_slot == "llm_local"
+
+    # While LLM holds the GPU lease, F5-TTS non-blocking acquire must be rejected.
+    with pytest.raises(GPUBusyError):
+        with coord.acquire("tts_f5", blocking=False):
+            pass
+
+    release.set()
+    t.join(timeout=5.0)
+    assert result_box == ["ok"]
+    assert coord.active_slot is None
+
+    # Switching to tts_f5 must invoke LocalOpenAIProvider's registered unload hook.
+    with coord.acquire("tts_f5"):
+        assert events == ["unload:qwen2.5:7b-instruct-q4_K_M:0"]
+        assert coord.active_slot == "tts_f5"
+
+
+def test_local_mode_blocks_ollama_cloud_models():
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/v1/models":
+            return httpx.Response(
+                200,
+                json={"data": [{"id": "gemma3:4b"}, {"id": "glm-5.3-flash:cloud"}]},
+            )
+        return httpx.Response(404)
+
+    prov = LocalOpenAIProvider(transport=httpx.MockTransport(handler))
+    assert prov.models() == ["gemma3:4b"]
+    with pytest.raises(Fault) as exc:
+        prov.generate("glm-5.3-flash:cloud", Request(task="P01", prompt="Hi", max_tokens=32))
+    assert exc.value.code == "local_endpoint"
+    assert exc.value.status == 400

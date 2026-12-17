@@ -1,3 +1,9 @@
+## 18/12/2026 · Kiểm tra V1.2 offline trên codex/audit-local-v12-no-ci
+
+Build frontend đạt (TypeScript và Vite 7.3.8, 1.687 module). Pytest 270/270 đạt trong 1.016,85 giây, gồm 9/9 Playwright, không bỏ qua, 1 cảnh báo Starlette về httpx trong TestClient.
+
+[Báo cáo kiểm tra hệ thống](SYSTEM_AUDIT_2026-12-18.md)
+
 # Kiểm thử
 ## Milestone 05 · Final Offline Release Candidate V1.1 (ASF-072..ASF-081) · 14/12/2026
 

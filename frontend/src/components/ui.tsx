@@ -23,8 +23,14 @@ export function ModeIndicator({
   mode,
 }: {
   simulation?: boolean;
-  mode?: "MOCK" | "LIVE" | string;
+  mode?: "MOCK" | "LIVE" | "LOCAL" | "ACCOUNT" | string;
 }) {
+  if (mode === "LOCAL") {
+    return <span className="badge badge-mock">LOCAL · 0 USD</span>;
+  }
+  if (mode === "ACCOUNT") {
+    return <span className="badge badge-info">ACCOUNT · CHATGPT</span>;
+  }
   const isMock = mode ? mode === "MOCK" : simulation !== false;
   return (
     <span className={`badge ${isMock ? "badge-mock" : "badge-live"}`}>

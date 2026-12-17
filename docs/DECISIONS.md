@@ -1,3 +1,9 @@
+## 18/12/2026 · Kiểm tra V1.2 offline trên codex/audit-local-v12-no-ci
+
+Gỡ GitHub Actions CI theo yêu cầu, giữ kiểm thử local. Tách nhánh codex/audit-local-v12-no-ci để bảo toàn 5 commit đã có trên nhánh GitHub cùng tên với nhánh local ban đầu.
+
+[Báo cáo kiểm tra hệ thống](SYSTEM_AUDIT_2026-12-18.md)
+
 # Quyết định
 ## Final Offline RC Acceptance · ASF-078, ASF-080, ASF-081 (FEATURE FREEZE)
 

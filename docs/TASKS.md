@@ -1,3 +1,10 @@
+## 18/12/2026 · Kiểm tra V1.2 offline trên codex/audit-local-v12-no-ci
+
+- [x] Kiểm tra offline và gỡ workflow GitHub Actions trên nhánh kiểm tra.
+- [ ] Hoàn tất ba mục ưu tiên cao trong báo cáo trước khi chuyển phase.
+
+[Báo cáo kiểm tra hệ thống](SYSTEM_AUDIT_2026-12-18.md)
+
 # Lộ trình và điều kiện nghiệm thu
 Ngày 13/12/2026 đã kiểm thử nội bộ mốc 0–1. Phase 2 được chấp thuận offline. Phase 3 được review tại 2b300f8. Chủ dự án cho phép Phase 4 MOCK.
 

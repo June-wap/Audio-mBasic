@@ -20,8 +20,12 @@ function readFields(e: FormEvent<HTMLFormElement>): Record<string, string> {
 
 export function ProvidersPage({
   onNotify,
+  zeroApiCostMode = false,
+  onOpenAccountLocal,
 }: {
   onNotify: (tone: "success" | "error" | "info" | "warning", message: string) => void;
+  zeroApiCostMode?: boolean;
+  onOpenAccountLocal?: () => void;
 }) {
   const [kind, setKind] = useState("mock");
   const [settings, setSettings] = useState<ProvidersSnapshot>({
@@ -239,7 +243,24 @@ export function ProvidersPage({
         eyebrow="E11 · AI PROVIDER MANAGER (PHASE 2 GATEWAY)"
         title="Nhà cung cấp AI"
         description="Cấu hình OpenAI, Google Gemini và MOCK nội bộ. Khóa API được lưu an toàn trong Windows Credential Manager, không hiển thị lại và không lưu ở trình duyệt."
+        actions={
+          onOpenAccountLocal && (
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={onOpenAccountLocal}
+            >
+              Mở Tài khoản ChatGPT &amp; Local AI (V1.2)
+            </button>
+          )
+        }
       />
+
+      {zeroApiCostMode && (
+        <div className="asf-alert asf-alert-info my-3 text-xs">
+          <strong>Chế độ không phát sinh phí API ($0 API) đang bật:</strong> Hệ thống ưu tiên Tài khoản ChatGPT (OAuth) &amp; Local AI (Ollama/Piper/F5-TTS) và <strong>không tự động fallback sang API trả phí</strong>.
+        </div>
+      )}
 
       {error && <ErrorState message={error} />}
       {message && (

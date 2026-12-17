@@ -1,3 +1,9 @@
+## 18/12/2026 · Kiểm tra V1.2 offline trên codex/audit-local-v12-no-ci
+
+Giữ các bảo vệ Local LLM ở ffe8ceb khi tích hợp. Xác minh ID token, nối router, chạy Playwright không thay phản hồi API chính. Chưa bật LIVE. Chạy kiểm thử local sau khi gỡ CI.
+
+[Báo cáo kiểm tra hệ thống](SYSTEM_AUDIT_2026-12-18.md)
+
 # Bàn giao Hotfix ASF-079 · Story LIVE Production Status (`integration/audio-only-v1.1`)
 
 - **Trạng thái ASF-079:** **DONE** (đã sửa, kiểm thử hồi quy, cập nhật OpenAPI `docs/openapi_v1.1.json`, build Frontend và push lên `integration/audio-only-v1.1`).

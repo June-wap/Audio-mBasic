@@ -68,7 +68,7 @@ def test_v12_poc1_openai_siwc_pkce_login_refresh_revoke_and_quota_guard():
 
     def handler(req: httpx.Request) -> httpx.Response:
         seen_requests.append((req.method, str(req.url)))
-        if str(req.url) == "https://auth.openai.com/oauth/token":
+        if str(req.url) == "https://auth.openai.com/api/accounts/oauth/token":
             body = parse_qs(req.content.decode())
             grant = body["grant_type"][0]
             if grant == "authorization_code":
@@ -95,7 +95,7 @@ def test_v12_poc1_openai_siwc_pkce_login_refresh_revoke_and_quota_guard():
                         "expires_in": 3600,
                     },
                 )
-        if str(req.url) == "https://auth.openai.com/oauth/revoke":
+        if str(req.url) == "https://auth.openai.com/api/accounts/oauth/revoke":
             return httpx.Response(200)
         if str(req.url) == "https://api.openai.com/v1/responses":
             auth = req.headers.get("authorization")

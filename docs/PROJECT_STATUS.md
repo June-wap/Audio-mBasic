@@ -1,3 +1,9 @@
+## 18/12/2026 · Kiểm tra V1.2 offline trên codex/audit-local-v12-no-ci
+
+V1.2 tạm dừng chuyển phase. Sáu API trạng thái chưa tích hợp, còn rủi ro lọc model và xác minh danh tính OAuth.
+
+[Báo cáo kiểm tra hệ thống](SYSTEM_AUDIT_2026-12-18.md)
+
 # Trạng thái ngày 13/12/2026
 
 ## Milestone 05 · Final Offline Release Candidate V1.1 (`integration/audio-only-v1.1`, `ASF-072` → `ASF-081`, FEATURE FREEZE)
