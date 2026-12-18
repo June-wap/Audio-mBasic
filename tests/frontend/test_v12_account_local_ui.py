@@ -79,16 +79,27 @@ def test_v12_no_fake_connected_state_no_password_no_localstorage(v12_server):
         browser, page, errors, failed_assets = _launch_page(pw, (1440, 900))
         page.goto(v12_server)
         expect(page.get_by_text("Backend trực tuyến")).to_be_visible(timeout=8000)
-        paths = ("auth/openai/status", "local-ai/status", "local-tts/status",
-                 "routes/stages", "system/resources", "local-models/downloads")
+        paths = (
+            "auth/openai/status",
+            "local-ai/status",
+            "local-tts/status",
+            "routes/stages",
+            "system/resources",
+            "local-models/downloads",
+        )
         with ExitStack() as stack:
-            pending = [stack.enter_context(page.expect_response(f"{v12_server}/api/v1/{path}"))
-                       for path in paths]
+            pending = [
+                stack.enter_context(page.expect_response(f"{v12_server}/api/v1/{path}"))
+                for path in paths
+            ]
             page.locator("aside[aria-label='Điều hướng chính']").get_by_role(
-                "button", name="Tài khoản & Local AI", exact=True).click()
+                "button", name="Tài khoản & Local AI", exact=True
+            ).click()
         assert [item.value.status for item in pending] == [200] * len(paths)
         expect(page.get_by_text("Tài khoản ChatGPT & Local AI")).to_be_visible()
-        expect(page.get_by_text("Chưa kết nối", exact=True).first).to_be_visible(timeout=10000)
+        expect(page.get_by_text("Chưa kết nối", exact=True).first).to_be_visible(
+            timeout=10000
+        )
         assert page.get_by_text("Đã kết nối", exact=True).count() == 0
 
         # Must NEVER ask for ChatGPT password in LocalWeb
@@ -99,11 +110,17 @@ def test_v12_no_fake_connected_state_no_password_no_localstorage(v12_server):
         assert page.evaluate("sessionStorage.length") == 0
 
         # Zero-API-Cost mode & No-Paid-Fallback policy visible by default
-        expect(page.get_by_text("Chế độ không phát sinh phí API ($0 API)")).to_be_visible()
-        expect(page.get_by_text("Không tự fallback sang API trả phí", exact=True)).to_be_visible()
+        expect(
+            page.get_by_text("Chế độ không phát sinh phí API ($0 API)")
+        ).to_be_visible()
+        expect(
+            page.get_by_text("Không tự fallback sang API trả phí", exact=True)
+        ).to_be_visible()
 
         page.get_by_role("tab", name="Định tuyến công đoạn (14)").click()
-        with page.expect_response(lambda r: r.url.endswith("/routes/stages") and r.request.method == "PUT") as saved:
+        with page.expect_response(
+            lambda r: r.url.endswith("/routes/stages") and r.request.method == "PUT"
+        ) as saved:
             page.get_by_role("button", name="Lưu cấu hình định tuyến công đoạn").click()
         assert saved.value.status == 200
         assert len(saved.value.json()["stages"]) == 14
@@ -176,12 +193,20 @@ def test_v12_oauth_states_and_logout_revoke(v12_server):
 
         page.goto(v12_server)
         expect(page.get_by_text("Backend trực tuyến")).to_be_visible(timeout=8000)
-        page.locator("aside[aria-label='Điều hướng chính']").get_by_role("button", name="Tài khoản & Local AI", exact=True).click()
+        page.locator("aside[aria-label='Điều hướng chính']").get_by_role(
+            "button", name="Tài khoản & Local AI", exact=True
+        ).click()
 
         # 1. Disconnected + Official OAuth start
-        expect(page.get_by_text("Chưa kết nối", exact=True).first).to_be_visible(timeout=6000)
-        page.get_by_role("button", name="Đăng nhập với ChatGPT (OAuth chính thức)").click()
-        expect(page.get_by_text("Mở lại trang đăng nhập auth.openai.com")).to_be_visible(timeout=6000)
+        expect(page.get_by_text("Chưa kết nối", exact=True).first).to_be_visible(
+            timeout=6000
+        )
+        page.get_by_role(
+            "button", name="Đăng nhập với ChatGPT (OAuth chính thức)"
+        ).click()
+        expect(
+            page.get_by_text("Mở lại trang đăng nhập auth.openai.com")
+        ).to_be_visible(timeout=6000)
 
         # 2. Connected state
         current_auth.update(
@@ -195,14 +220,20 @@ def test_v12_oauth_states_and_logout_revoke(v12_server):
             }
         )
         page.get_by_role("button", name="Làm mới trạng thái").click()
-        expect(page.get_by_text("Đã kết nối", exact=True).first).to_be_visible(timeout=6000)
+        expect(page.get_by_text("Đã kết nối", exact=True).first).to_be_visible(
+            timeout=6000
+        )
         expect(page.get_by_text("creator@example.com").first).to_be_visible()
 
         # 3. Expired state
         current_auth.update({"state": "expired", "connected": False})
         page.get_by_role("button", name="Làm mới trạng thái").click()
-        expect(page.get_by_text("Hết hạn phiên", exact=True).first).to_be_visible(timeout=6000)
-        expect(page.get_by_role("button", name="Đăng nhập lại với ChatGPT")).to_be_visible()
+        expect(page.get_by_text("Hết hạn phiên", exact=True).first).to_be_visible(
+            timeout=6000
+        )
+        expect(
+            page.get_by_role("button", name="Đăng nhập lại với ChatGPT")
+        ).to_be_visible()
 
         # 4. Quota exhausted state + no paid fallback notice
         current_auth.update(
@@ -213,13 +244,17 @@ def test_v12_oauth_states_and_logout_revoke(v12_server):
             }
         )
         page.get_by_role("button", name="Làm mới trạng thái").click()
-        expect(page.get_by_text("Hết quota", exact=True).first).to_be_visible(timeout=6000)
+        expect(page.get_by_text("Hết quota", exact=True).first).to_be_visible(
+            timeout=6000
+        )
         expect(page.get_by_text("Đã hết quota gói ChatGPT")).to_be_visible()
 
         # 5. Logout & revoke
         page.get_by_role("button", name="Đăng xuất & Thu hồi quyền").click()
         page.get_by_role("button", name="Đăng xuất & Thu hồi", exact=True).click()
-        expect(page.get_by_text("Đã đăng xuất, thu hồi quyền tại OpenAI").first).to_be_visible(timeout=6000)
+        expect(
+            page.get_by_text("Đã đăng xuất, thu hồi quyền tại OpenAI").first
+        ).to_be_visible(timeout=6000)
         assert len(logout_called) == 1
         assert page.evaluate("localStorage.length") == 0
         assert not errors, f"Page errors: {errors}"
@@ -359,15 +394,23 @@ def test_v12_local_llm_tts_preview_routing_resources_and_warnings(v12_server):
 
         page.goto(v12_server)
         expect(page.get_by_text("Backend trực tuyến")).to_be_visible(timeout=8000)
-        page.locator("aside[aria-label='Điều hướng chính']").get_by_role("button", name="Tài khoản & Local AI", exact=True).click()
+        page.locator("aside[aria-label='Điều hướng chính']").get_by_role(
+            "button", name="Tài khoản & Local AI", exact=True
+        ).click()
 
         # Tab 2: Local LLM loopback validation rejects remote URL
         page.get_by_role("tab", name="Ollama & Local LLM").click()
-        url_input = page.get_by_label("Base URL (chỉ chấp nhận loopback 127.0.0.1 / localhost)")
+        url_input = page.get_by_label(
+            "Base URL (chỉ chấp nhận loopback 127.0.0.1 / localhost)"
+        )
         url_input.fill("https://remote-llm.example.com/v1")
         page.get_by_role("button", name="Lưu cấu hình Local LLM").click()
-        expect(page.get_by_text("bắt buộc dùng loopback").first).to_be_visible(timeout=5000)
-        assert len(saved_llm_posts) == 0, "Remote Local LLM URL must be rejected client-side"
+        expect(page.get_by_text("bắt buộc dùng loopback").first).to_be_visible(
+            timeout=5000
+        )
+        assert len(saved_llm_posts) == 0, (
+            "Remote Local LLM URL must be rejected client-side"
+        )
 
         # Tab 3: Piper & F5-TTS + Voice Preview
         page.get_by_role("tab", name="Piper & F5-TTS").click()
@@ -384,14 +427,48 @@ def test_v12_local_llm_tts_preview_routing_resources_and_warnings(v12_server):
 
         # Hybrid preset assigns P01..P05, P09 to ACCOUNT_MODE -> ChatGPT is unavailable -> warning banner MUST appear
         page.get_by_role("button", name="Mẫu Hybrid ChatGPT + Local ($0)").click()
-        expect(page.get_by_text("công đoạn đang chọn phương thức AI không khả dụng")).to_be_visible(timeout=6000)
+        expect(
+            page.get_by_text("công đoạn đang chọn phương thức AI không khả dụng")
+        ).to_be_visible(timeout=6000)
 
         # Tab 5: CPU, RAM, VRAM & Model Download Progress
         page.get_by_role("tab", name="CPU/RAM/VRAM & Tải model").click()
-        expect(page.get_by_text("NVIDIA GeForce RTX 4050 Laptop GPU").first).to_be_visible(timeout=6000)
+        expect(
+            page.get_by_text("NVIDIA GeForce RTX 4050 Laptop GPU").first
+        ).to_be_visible(timeout=6000)
         expect(page.get_by_text("Đang giữ cho Local LLM")).to_be_visible()
         expect(page.get_by_text("vi_VN-vais1000-medium.onnx")).to_be_visible()
         expect(page.get_by_text("64%")).to_be_visible()
 
         assert not errors, f"Page errors: {errors}"
+        browser.close()
+
+
+def test_local_studio_health_and_queue(v12_server):
+    with sync_playwright() as pw:
+        browser, page, errors, failed = _launch_page(pw)
+        page.context.route("https://**/*", lambda route: route.abort())
+        page.goto(v12_server)
+        expect(page.get_by_text("Backend trực tuyến")).to_be_visible(timeout=10000)
+        with page.expect_response("**/api/v1/studio/health") as health:
+            page.get_by_role("button", name="Xưởng Local", exact=True).click()
+        assert health.value.status == 200
+        info = health.value.json()
+        assert info["db"] == "009"
+        expect(page.get_by_text("Kịch bản mới", exact=True)).to_be_visible()
+        page.get_by_label("Chủ đề", exact=True).fill("MOCK · một chuyến tàu")
+        if info["llm_error"]:
+            expect(page.get_by_role("button", name="Tạo tác vụ Local")).to_be_disabled()
+        page.get_by_role("combobox", name="Quy trình", exact=True).select_option(
+            "manual_plan"
+        )
+        expect(page.get_by_label("Kế hoạch JSON gồm P01–P05")).to_be_visible()
+        page.get_by_role("combobox", name="Điều phối", exact=True).select_option(
+            "manual"
+        )
+        assert not page.locator('input[name="start"]').count()
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.wait_for_timeout(200)
+        assert page.evaluate("document.documentElement.scrollWidth") <= 390
+        assert not errors and not failed
         browser.close()

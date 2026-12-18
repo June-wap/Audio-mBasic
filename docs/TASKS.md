@@ -1,3 +1,10 @@
+## 18/12/2026 · Xưởng Local
+
+- [x] Hàng đợi thủ công và bán tự động, duyệt kịch bản, nghe soát và đóng gói Windows.
+- [x] Kiểm thử cục bộ, kiểm tra nâng cấp và khôi phục không ghi đè.
+- [ ] Xác minh Ollama đã tắt Cloud, model viết và giọng Piper. Nghe bản thật 30 phút trước khi nâng quy mô lên 5, 10 rồi 20 truyện mỗi ngày.
+- [ ] Thử nhận dạng Whisper với tài nguyên thật. F5-TTS và VietTTS chưa có bộ chạy được tích hợp.
+
 ## 18/12/2026 · Hoàn tất hồi quy offline V1.2
 
 - [x] Gộp 5 commit, đóng các lỗi lọc Cloud, OIDC, 6 API, kiểm thử giao diện chính và cảnh báo Starlette.

@@ -32,9 +32,15 @@ def approved_binding(q, sid, version, *, mode, expected=None):
         ) from None
     if mode not in ("MOCK", "LIVE") or (
         mode == "LIVE"
-        and (script.get("mode") != "LIVE" or script.get("simulation") is not False)
+        and (script.get("mode") not in ("LIVE", "LOCAL") or script.get("simulation") is not False)
     ):
         raise Fault("mode_mismatch", "Cấm dùng bản MOCK cho LIVE.", 409)
+    if script.get("mode") == "LOCAL":
+        job = q("SELECT status,config_snapshot FROM jobs WHERE story_id=?", sid).first()
+        cfg = json.loads(job["config_snapshot"])
+        if (mode != "LIVE" or job["status"] != "COMPLETED" or cfg["engine"] != "story_local"
+                or cfg.get("studio", {}).get("stages", {}).get("TTS") != "LOCAL_MODE"):
+            raise Fault("mode_mismatch", "Chưa hoàn tất quy trình local.", 409)
     binding = dict(
         story_id=sid,
         script_version=version,

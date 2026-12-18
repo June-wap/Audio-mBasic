@@ -27,6 +27,8 @@ def clean(migrate):
     with engine.begin() as conn:
         conn.exec_driver_sql("UPDATE stories SET approved_script_id=NULL")
         for table in (
+            "script_queue",
+            "account_sessions",
             "tts_usage",
             "audio_exports",
             "audio_chunks",
@@ -57,4 +59,6 @@ def clean(migrate):
         shutil.rmtree(auto_dir, ignore_errors=True)
     import backend.app.api as _api_mod
 
+    from backend.app.core import gpu_coordinator
+    gpu_coordinator._default_gpu_coordinator = None
     _api_mod._scheduler_runtime = None

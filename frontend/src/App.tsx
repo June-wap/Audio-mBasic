@@ -26,6 +26,7 @@ import { AudioStudioPage } from "./pages/AudioStudioPage";
 import { SchedulerPage } from "./pages/SchedulerPage";
 import { GenreManagerPage } from "./pages/GenreManagerPage";
 import { PromptLibraryPage } from "./pages/PromptLibraryPage";
+import { LocalStudio } from "./pages/LocalStudio";
 import { AccountLocalPage } from "./pages/AccountLocalPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
 import { VoicesPage } from "./pages/VoicesPage";
@@ -280,6 +281,7 @@ export function App() {
 
         {page === "prompts" && <PromptLibraryPage onNotify={pushToast} />}
 
+        {page === "local-studio" && <LocalStudio configure={() => navigate("account-local")} />}
         {page === "account-local" && (
           <AccountLocalPage
             providers={providers}

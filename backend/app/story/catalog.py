@@ -155,7 +155,7 @@ def select(entries, seed, genre, trope, recent):
     )
 
 
-def pin(q, batch, n, story, common):
+def pin(q, batch, n, story, common, writing_contract=None):
     recent = [
         (r["g"], r["t"])
         for r in q("""SELECT json_extract(genre_json,'$.genre') g,
@@ -165,7 +165,18 @@ def pin(q, batch, n, story, common):
     seed = (
         batch.seed if batch.seed is not None else random.SystemRandom().randrange(2**31)
     ) + n
-    choice = select(common["catalog"], seed, batch.genre, batch.trope, recent)
+    if writing_contract:
+        genre = writing_contract["genres"][0]
+        tropes = writing_contract["tropes"]
+        for entry in common["catalog"]:
+            names = writing_contract["genres"] if entry["kind"] == "genre" else tropes
+            if entry["name"] in names and (entry["locked"] or entry["weight"] <= 0):
+                raise Fault("catalog", "Tổ hợp có mục đã khóa.", 409)
+        choice = dict(genre=genre, trope=", ".join(tropes), seed=seed,
+                      setting="Theo hồ sơ truyện", pov="Theo hồ sơ truyện",
+                      ending="Theo dàn ý", rule=RULES.get(genre, "Theo hợp đồng sáng tác"))
+    else:
+        choice = select(common["catalog"], seed, batch.genre, batch.trope, recent)
     q(
         "UPDATE stories SET genre_json=? WHERE id=?",
         json.dumps(choice, ensure_ascii=False),

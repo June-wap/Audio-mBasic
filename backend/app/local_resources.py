@@ -74,4 +74,6 @@ def snapshot():
                 ram_percent=round(100 * (1 - mem[2] / mem[1]), 1),
             )
         info.update(gpu())
+    from .core.gpu_coordinator import get_gpu_coordinator
+    info["gpu_slot"] = get_gpu_coordinator().active_slot or "idle"
     return info

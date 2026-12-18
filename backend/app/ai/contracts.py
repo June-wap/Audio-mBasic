@@ -30,7 +30,7 @@ class Provider(Input):
 
 class Model(Input):
     provider: Name
-    name: Name
+    name: Annotated[str, Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,119}$")]
     input_price: Money
     output_price: Money
 

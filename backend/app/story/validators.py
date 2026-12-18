@@ -1,6 +1,7 @@
 """Structural and fixture-specific checks, never a creative assessment."""
 
 import re
+import unicodedata
 from .schemas import Finding
 from .similarity import canonical
 
@@ -62,7 +63,14 @@ def repetitions(text):
         seen.add(key)
 
 
-def validate(ch, plan, book, *, live=False):
+def mentions(text, name):
+    def normalized(value):
+        return " ".join(unicodedata.normalize("NFC", value).casefold().split())
+
+    return bool(name.strip() and re.search(r"(?<!\w)" + re.escape(normalized(name)) + r"(?!\w)", normalized(text)))
+
+
+def validate(ch, plan, book, *, live=False, script=False, unicode_names=False):
     text = ch.text
     i = plan.ordinal
     issues = []
@@ -80,7 +88,8 @@ def validate(ch, plan, book, *, live=False):
         )
         break
     for person in book.fixed.characters:
-        if person.id in plan.characters and person.name not in text and not issues:
+        present = mentions(text, person.name) if script or unicode_names else person.name in text
+        if person.id in plan.characters and not present and (script or not issues):
             add(
                 "character",
                 "high",
@@ -145,7 +154,8 @@ def validate(ch, plan, book, *, live=False):
         add(
             "audio_prose", "medium", "Câu dài khi đọc.", long, "Chia câu tại điểm ngắt."
         )
-    if not text.rstrip() or text.rstrip()[-1] not in ".!?…":
+    ending = text.rstrip().rstrip("”’\"')»") if script else text.rstrip()
+    if not ending or ending[-1] not in ".!?…":
         add("punctuation", "low", "Thiếu dấu kết.", text[-40:], "Thêm dấu câu.")
     return issues
 

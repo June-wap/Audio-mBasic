@@ -38,6 +38,13 @@ def accounting(q, sid):
 
 def manifest(story, version, script, prompts, usage):
     mode = "LIVE" if any(u["provider"] != "mock" for u in usage) else "MOCK"
+    sources = {u["provider"] for u in usage}
+    if sources == {"local_llm"}:
+        mode = "LOCAL"
+    elif sources == {"openai_account"}:
+        mode = "ACCOUNT"
+    elif "gemini_free" in sources or sources == {"openai_account", "local_llm"}:
+        mode = "HYBRID"
     return Manifest(
         simulation=mode == "MOCK",
         mode=mode,
@@ -57,7 +64,7 @@ def execute(task, records, executor: Execution | None = None):
     executor = executor or MockExecution()
     args = ()
     cfg = json.loads(task["config_snapshot"])
-    if (cfg["engine"] == "story_live") != (executor.mode == "LIVE"):
+    if cfg["engine"] != "story_" + executor.mode.lower():
         raise ValueError("Chế độ thực thi không khớp.")
     stage = task["stage"]
     name, _, num = stage.partition("-")
@@ -70,6 +77,11 @@ def execute(task, records, executor: Execution | None = None):
     ):
         raise ValueError("Checkpoint không đúng thứ tự.")
     data = unpack(records)
+    gated = bool(cfg.get("writing_contract") or cfg.get("preset"))
+    if gated:
+        from .gates import preflight
+        if stage in ("CONTEXT-01", "P06-01"):
+            preflight(data, duration, quality_ext_inputs=cfg.get("writing_contract"))
     prompt = None
     usage = None
     inputs = {}
@@ -134,6 +146,24 @@ def execute(task, records, executor: Execution | None = None):
         elif name == "P06":
             ctx = data["CONTEXT-" + num]
             inputs = ctx.model_dump()
+            if cfg.get("writing_contract"):
+                frozen = cfg["writing_contract"]
+                if frozen.get("extension_snapshot_hash"):
+                    from .context import build_budgeted_context
+                    focused = build_budgeted_context(
+                        book, plan, state, data.get(f"P06-{i - 1:02}"), data["P05"].hooks[0].text,
+                        genres=frozen["genres"])
+                    # The full checkpoint, timeline, open threads and world rules
+                    # remain authoritative. Scope only the P06 wire payload.
+                    inputs["previous_summary"] = focused.previous_summary
+                    inputs["previous_tail"] = focused.previous_tail
+                    inputs["story_state"]["known_facts"] = list(dict.fromkeys(
+                        [*plan.required_facts, *focused.story_state.known_facts]))
+                ids = set(plan.characters)
+                inputs["fixed_bible"]["characters"] = [
+                    c for c in inputs["fixed_bible"]["characters"] if c["id"] in ids]
+                inputs["story_state"]["character_states"] = {
+                    k: v for k, v in state.character_states.items() if k in ids}
             args = (ctx,)
         elif name == "P08":
             chapter = data["P06-" + num]
@@ -143,11 +173,14 @@ def execute(task, records, executor: Execution | None = None):
                 fixed_bible=book.fixed.model_dump(),
                 previous_state=state.model_dump(),
             )
-            args = (
-                chapter,
-                plan,
-                book,
-            )
+            args = (chapter, plan, book)
+            if gated:
+                from .gates import mechanical_findings
+                violations = list(mechanical_findings(chapter.text, data["P04"], book, i, state))
+                if violations:
+                    result = OUTPUT["P08"](issues=violations, passed=False,
+                                           reason="Kiểm tra cơ học trước khi gọi reviewer.")
+                    inputs = {}
         else:
             if executor.mode == "MOCK" and not data["P08-" + num].passed:
                 raise ValueError("Chương không khớp hồ sơ hoặc dàn ý.")
@@ -182,15 +215,26 @@ def execute(task, records, executor: Execution | None = None):
         with transaction() as q:
             source = history(q, story)[name]
         text = render(source["template"], inputs)
+        if gated and name == "P06":
+            from .gates import draft_constraints
+            constraints = draft_constraints(data["P04"], int(num))
+            text += ("\nforbidden_future_events: chưa cho các sự kiện sau xảy ra ở chương này. "
+                     "Có thể nhắc luật hoặc dự báo. Chia nhịp theo các sự kiện của chương để đạt độ dài "
+                     "mà không mượn sự kiện chương sau.\n" + json.dumps(constraints, ensure_ascii=False))
         if executor.mode == "LIVE":
             from .live_execution import instructions
 
-            text += instructions(name, duration)
+            text += instructions(name, duration, script=False)
         result, usage = executor.run(name, text, OUTPUT[name], args)
+        if (cfg.get("writing_contract") or cfg.get("preset")) and name in ("P02", "P03", "P04", "P05"):
+            # Validate the candidate before freezing this step, so failed plans
+            # can be corrected without replaying earlier accepted stages.
+            preflight({**data, name: result}, duration, partial=True,
+                      quality_ext_inputs=cfg.get("writing_contract"))
         prompt = dict(
             task=name,
             version=source["version"],
-            sha256=hashlib.sha256(text.encode()).hexdigest(),
+            sha256=getattr(executor, "prompt_hash", hashlib.sha256(text.encode()).hexdigest()),
         )
     output = dict(
         simulation=executor.mode == "MOCK",

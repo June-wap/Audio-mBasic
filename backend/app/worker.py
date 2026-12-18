@@ -106,7 +106,10 @@ def tick(delay=0):
     if task is None:
         if quality.resume():
             return True
-        return audio_service.resume(WORKER)
+        if audio_service.resume(WORKER):
+            return True
+        from . import script_queue
+        return script_queue.run_once(WORKER) is not None
     stop = Event()
     pulse = Thread(target=renew, args=(task, stop), daemon=True)
     pulse.start()

@@ -76,7 +76,7 @@ def save(q, task, output, aid):
 def get_story(q, sid):
     row = q(
         """SELECT s.*,j.status,j.stage,j.progress,j.id job_id,j.config_snapshot,j.error FROM stories s
-             JOIN jobs j ON j.story_id=s.id WHERE s.id=? AND json_extract(j.config_snapshot,'$.engine') IN ('story_mock','story_live')""",
+             JOIN jobs j ON j.story_id=s.id WHERE s.id=? AND json_extract(j.config_snapshot,'$.engine') IN ('story_mock','story_live','story_local','story_account','story_hybrid')""",
         sid,
     ).first()
     if not row:
@@ -107,9 +107,7 @@ def get_story(q, sid):
         ],
         cost=cost(q, sid),
         simulation=json.loads(row["config_snapshot"])["engine"] == "story_mock",
-        mode="MOCK"
-        if json.loads(row["config_snapshot"])["engine"] == "story_mock"
-        else "LIVE",
+        mode=json.loads(row["config_snapshot"])["engine"].removeprefix("story_").upper(),
     )
 
 
@@ -205,3 +203,49 @@ def edit(q, cid, text, expected):
         row["script_version"],
     ).first()
     return publish(q, sid, parent["manifest_id"])
+
+
+def save_step(q, task, output, parents):
+    from . import pipeline
+    from .similarity import digest
+
+    aid = uuid4().hex
+    path = DATA / "workspace" / task["story_id"] / (aid + ".json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    raw = json.dumps(output, ensure_ascii=False)
+    q.write_new(path, raw.encode())
+    q(
+        "INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?)",
+        aid,
+        task["story_id"],
+        task["stage"],
+        1,
+        str(path.relative_to(DATA)),
+        digest(raw),
+        json.dumps(parents),
+        time(),
+    )
+    job = task["job_id"]
+    index = task["unit_index"]
+    task["id"] = q(
+        """INSERT INTO steps(job_id,stage,unit_index,input_hash,status,attempts,output_artifact_id)
+               VALUES(?,?,?,?,'COMPLETED',1,?) RETURNING id""",
+        job,
+        task["stage"],
+        index,
+        digest(task["config_snapshot"] + str(parents)),
+        aid,
+    ).first()["id"]
+    save(q, task, output, aid)
+    stages = pipeline.stages(json.loads(task["config_snapshot"])["duration"])
+    done = index + 1 == len(stages)
+    local = output["mode"] in ("LOCAL", "ACCOUNT", "HYBRID")
+    draft = done and local
+    q(
+        "UPDATE jobs SET status=?,stage=?,progress=?,updated_at=? WHERE id=?",
+        "COMPLETED" if done and not draft else "WAITING_APPROVAL",
+        "CHECK" if draft else "EXPORT" if done else stages[index + 1],
+        (90 if local else 100) * (index + 1) // len(stages),
+        time(),
+        job,
+    )

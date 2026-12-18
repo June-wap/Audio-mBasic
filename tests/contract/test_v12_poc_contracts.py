@@ -197,6 +197,8 @@ def test_v12_poc2a_local_llm_loopback_json_schema_and_unload():
                     "usage": {"prompt_tokens": 20, "completion_tokens": 10},
                 },
             )
+        if req.url.path == "/api/ps":
+            return httpx.Response(200, json={"models": []})
         if req.url.path == "/api/generate":
             payload = json.loads(req.content)
             assert payload["keep_alive"] == 0
@@ -266,8 +268,8 @@ def test_v12_poc2b_local_piper_tts_offline_and_path_safety(tmp_path: Path):
 def test_v12_poc2c_gpu_coordinator_mutual_exclusion_and_vram_handoff():
     coord = GPUCoordinator()
     events: list[str] = []
-    coord.register_unload_hook("llm_local", lambda: events.append("unload_ollama"))
-    coord.register_unload_hook("tts_f5", lambda: events.append("unload_f5"))
+    coord.register_unload_hook("llm_local", lambda: events.append("unload_ollama") is None, verify_hook=lambda: True)
+    coord.register_unload_hook("tts_f5", lambda: events.append("unload_f5") is None, verify_hook=lambda: True)
 
     with coord.acquire("llm_local"):
         assert coord.active_slot == "llm_local"

@@ -376,7 +376,7 @@ def test_mock_seven_chapters_and_global_threshold():
 
 def _mock_gpu_worker(path, events):
     coord = GPUCoordinator(path)
-    coord.register_unload_hook("llm_local", lambda: events.put("unload"))
+    coord.register_unload_hook("llm_local", lambda: events.put("unload") is None, verify_hook=lambda: True)
     try:
         with coord.acquire("tts_f5", blocking=False):
             events.put("tts")
@@ -403,7 +403,8 @@ def test_multiprocess_gpu_lease(tmp_path):
         assert events.get(timeout=3) == "busy"
     other = GPUCoordinator(path)
     LocalOpenAIProvider(transport=verified_transport(lambda req: httpx.Response(503)), gpu_coordinator=other)
-    with pytest.raises(Fault, match="VRAM"):
+    from backend.app.core.gpu_coordinator import GPUUnloadError
+    with pytest.raises(GPUUnloadError, match="VRAM"):
         with other.acquire("tts_f5"):
             pytest.fail("Missing VRAM proof")
     worker()

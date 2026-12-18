@@ -16,6 +16,7 @@ from backend.app.ai.contracts import Fault
 from backend.app.ai.vault import WindowsVault
 from backend.app.audio.assembler import AudioAssembler
 from backend.app.audio.cache import AudioCache
+from backend.app.audio.listening import inspect_pcm
 from backend.app.audio.contracts import CorruptedAudioError, ScriptChapter
 from backend.app.audio.ffmpeg_processor import FFmpegAudioProcessor, sha256_file
 from backend.app.audio.normalizer import VietnameseTextNormalizer
@@ -393,13 +394,17 @@ def enqueue_audio_run(
                 raise Fault("conflict", "Idempotency-Key đã dùng cho truyện hoặc nội dung khác.", 409)
             return _format_enqueue_response(dict(existing))
 
-        binding, _ = verify_approval_gate(q, story_id, req.script_version, req.mode)
+        binding, script = verify_approval_gate(q, story_id, req.script_version, req.mode)
 
         voice_row = q("SELECT * FROM voice_profiles WHERE id=?", req.voice_profile_id).first()
         if not voice_row or not voice_row["enabled"]:
             raise Fault("not_found", "Không tìm thấy hồ sơ giọng đọc đang bật.", 404)
 
         voice_dict = _row_to_voice_dict(voice_row)
+        if script.get("mode") == "LOCAL":
+            cfg = json.loads(q("SELECT config_snapshot FROM jobs WHERE story_id=?", story_id).first()["config_snapshot"])
+            if voice_dict["provider"] != "local" or voice_dict["voice_id"] != cfg["studio"]["voice"]:
+                raise Fault("voice", "Yêu cầu đúng giọng Piper đã chọn khi tạo truyện.", 409)
         is_mock_provider = voice_dict["provider"] in ("mock", "mock_tts")
         if req.mode == "MOCK" and not is_mock_provider:
             raise Fault("mode_mismatch", "Chế độ MOCK chỉ được dùng với mock_tts provider.", 409)
@@ -1385,6 +1390,8 @@ def resume(worker_id: str) -> bool:
                 try:
                     probe = ffmpeg.probe_audio(cached.audio_path)
                     shutil.copyfile(cached.audio_path, chunk_abs)
+                    if provider_kind == 'local':
+                        inspect_pcm(chunk_abs)
                     c_sha = sha256_file(chunk_abs)
                     est = provider.estimate_cost(ch_row["text"], tts_req.model, mode)
                     _record_cache_hit_usage(
@@ -1465,6 +1472,8 @@ def resume(worker_id: str) -> bool:
                             channels=1,
                         )
                         os.replace(norm_tmp, chunk_abs)
+                    if provider_kind == 'local':
+                        inspect_pcm(chunk_abs)
                     c_sha = sha256_file(chunk_abs)
                     _finalize_tts_cost(
                         usage_id,

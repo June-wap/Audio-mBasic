@@ -1,0 +1,266 @@
+{
+  "P01": {
+    "ideas": [
+      {
+        "id": "bien-ban",
+        "title": "Biên bản chuông thứ ba",
+        "hook": "Sau hồi chuông thứ nhất, Mai nghe loa gọi tên mình từ ca trực mười chín năm trước.",
+        "premise": "Một nhân viên trạm phà kiểm tra sổ trực trước khi tiếng chuông thứ ba xóa tên người trong ca.",
+        "protagonist_goal": "Khôi phục sổ và tìm người mất tích trước hồi chuông thứ ba.",
+        "antagonist_motive": "Ông Tư muốn giữ phà hoạt động và giấu chữ ký bàn giao sai để bảo vệ sinh kế.",
+        "central_conflict": "Mai cần ông Tư trực tiếp xác nhận sai sót mà ông đã giấu.",
+        "stakes": "Người có tên bị ghi nhầm có thể mắc kẹt và chuyến phà phải dừng.",
+        "twist": "Tiếng chuông lặp vì sổ bàn giao ghi sai tên người trực, không phải vì người mất muốn đổi mạng.",
+        "ending": "Phà dừng chuyến để sửa quy trình. Tên người trực được phục hồi và người mất trở về.",
+        "distinctive_element": "Mỗi tiếng chuông khóa một phần của biên bản, buộc nhân vật giải bằng chứng hành chính."
+      },
+      {
+        "id": "song",
+        "title": "Tờ phiếu chìm",
+        "premise": "Một phiếu qua phà tự trở về khi nước đổi dòng.",
+        "hook": "Một phiếu qua phà tự trở về khi nước đổi dòng.",
+        "protagonist_goal": "Giải dấu hiệu trước giờ đóng bến.",
+        "antagonist_motive": "Giấu sai sót trong ca trực.",
+        "central_conflict": "Bằng chứng biến mất khi ca trực kết thúc.",
+        "stakes": "Người trực bị mắc kẹt.",
+        "twist": "Dấu hiệu lưu lại thời điểm đổi ca.",
+        "ending": "Nhân vật sửa quy trình bàn giao.",
+        "distinctive_element": "Một phiếu qua phà tự trở về khi nước đổi dòng."
+      },
+      {
+        "id": "den",
+        "title": "Bóng đèn ghế cuối",
+        "premise": "Một ghế trống có bóng đèn sáng mỗi khi người soát vé bỏ qua nó.",
+        "hook": "Một ghế trống có bóng đèn sáng mỗi khi người soát vé bỏ qua nó.",
+        "protagonist_goal": "Giải dấu hiệu trước giờ đóng bến.",
+        "antagonist_motive": "Giấu sai sót trong ca trực.",
+        "central_conflict": "Bằng chứng biến mất khi ca trực kết thúc.",
+        "stakes": "Người trực bị mắc kẹt.",
+        "twist": "Dấu hiệu lưu lại thời điểm đổi ca.",
+        "ending": "Nhân vật sửa quy trình bàn giao.",
+        "distinctive_element": "Một ghế trống có bóng đèn sáng mỗi khi người soát vé bỏ qua nó."
+      }
+    ]
+  },
+  "P02": {
+    "reviews": [
+      {
+        "id": "bien-ban",
+        "score": 93,
+        "issues": [],
+        "blocking": false,
+        "reason": "Có đồng hồ đếm ngược và bằng chứng độc lập."
+      },
+      {
+        "id": "song",
+        "score": 78,
+        "issues": [],
+        "blocking": false,
+        "reason": "Cơ chế chưa gắn với quyết định của nhân vật."
+      },
+      {
+        "id": "den",
+        "score": 73,
+        "issues": [],
+        "blocking": false,
+        "reason": "Chưa thấy cái giá phải trả."
+      }
+    ],
+    "recommended_id": "bien-ban"
+  },
+  "P03": {
+    "fixed": {
+      "characters": [
+        {
+          "id": "mai",
+          "name": "Mai",
+          "goal": "Đưa người bị mắc kẹt về và công bố sổ đúng.",
+          "motive": "Từng im lặng trước sai sót và sợ lặp lại hậu quả."
+        },
+        {
+          "id": "tu",
+          "name": "Ông Tư",
+          "goal": "Giữ bến hoạt động và giấu chữ ký sai.",
+          "motive": "Nuôi gia đình bằng chuyến phà và sợ phải chịu trách nhiệm."
+        }
+      ],
+      "world_rules": [
+        "Khi đổi ca, hồi chuông đầu khóa giờ trực, hồi hai khóa tên đã ghi, hồi ba giữ người mang tên sai ở bến cũ.",
+        "Trước hồi ba, chỉ người ký sai được sửa tên bằng đối chiếu biên bản giấy và bản ghi máy chấm ca còn nguyên.",
+        "Sau khi ký sửa đúng, người bị giữ trở lại ở vị trí bàn giao. Tiếng loa chỉ đọc nội dung đã bị khóa."
+      ],
+      "setting": "Trạm phà hư cấu ven một con sông miền Nam",
+      "pov": "Ngôi thứ ba giới hạn theo Mai",
+      "timeline_constraints": "Bảy cảnh liên tục từ cuối ca đêm tới bàn giao sáng. Hồi hai đứng trước hồi ba."
+    },
+    "initial_state": {
+      "character_states": {
+        "mai": "Chưa biết vì sao tên mình xuất hiện trong ca cũ.",
+        "tu": "Biết chữ ký sai, giữ chìa tủ."
+      },
+      "relationships": {
+        "mai-tu": "Cùng ca, Mai nghi ông che giấu sổ."
+      },
+      "known_facts": [
+        "Trạm giữ cả sổ giấy lẫn bản ghi máy chấm ca.",
+        "Ông Tư giữ chìa khóa tủ sổ."
+      ],
+      "resources": [
+        "sổ giấy",
+        "máy chấm ca"
+      ],
+      "open_threads": [
+        "Ai đã sửa tên người trực và vì sao loa gọi Mai?"
+      ],
+      "timeline": [],
+      "revealed": [],
+      "summary": "Ca đêm chuẩn bị bàn giao.",
+      "world_rules": [
+        "Khi đổi ca, hồi chuông đầu khóa giờ trực, hồi hai khóa tên đã ghi, hồi ba giữ người mang tên sai ở bến cũ.",
+        "Trước hồi ba, chỉ người ký sai được sửa tên bằng đối chiếu biên bản giấy và bản ghi máy chấm ca còn nguyên.",
+        "Sau khi ký sửa đúng, người bị giữ trở lại ở vị trí bàn giao. Tiếng loa chỉ đọc nội dung đã bị khóa."
+      ]
+    },
+    "planned_reveals": [
+      "Tiếng chuông lặp vì sổ bàn giao ghi sai tên người trực, không phải vì người mất muốn đổi mạng."
+    ]
+  },
+  "P04": {
+    "chapters": [
+      {
+        "ordinal": 1,
+        "target_units": 986,
+        "goal": "Kiểm tra tiếng loa bất thường",
+        "events": [
+          "Hồi một đã khóa giờ. Mai nhận ra số ca trên loa cũ hơn sổ hiện tại."
+        ],
+        "characters": [
+          "mai",
+          "tu"
+        ],
+        "required_facts": [],
+        "thread_updates": [],
+        "transition": "Mai thấy khoảng trống giữa hai bản ghi."
+      },
+      {
+        "ordinal": 2,
+        "target_units": 986,
+        "goal": "Thử quy luật bằng hai nguồn thời gian",
+        "events": [
+          "Mai đối chiếu vết bấm trên phiếu với máy chấm ca. Ông Tư né tủ sổ."
+        ],
+        "characters": [
+          "mai",
+          "tu"
+        ],
+        "required_facts": [
+          "Trạm giữ cả sổ giấy lẫn bản ghi máy chấm ca."
+        ],
+        "thread_updates": [],
+        "transition": "Hồi hai khóa tên đã ghi."
+      },
+      {
+        "ordinal": 3,
+        "target_units": 986,
+        "goal": "Xác định ai đang bị giữ",
+        "events": [
+          "Mai thấy người trực cũ sau kính buồng phà, biết tên của mình bị gán vào ô ca cũ."
+        ],
+        "characters": [
+          "mai",
+          "tu"
+        ],
+        "required_facts": [],
+        "thread_updates": [],
+        "transition": "Mai tìm người có quyền mở tủ."
+      },
+      {
+        "ordinal": 4,
+        "target_units": 986,
+        "goal": "Buộc người ký đối diện chứng cứ",
+        "events": [
+          "Mai ghép vết mực với chữ ký cũ. Ông Tư thừa nhận từng giữ phà chạy bằng cách ghi tên thay."
+        ],
+        "characters": [
+          "mai",
+          "tu"
+        ],
+        "required_facts": [],
+        "thread_updates": [],
+        "transition": "Mai đem hai nguồn chứng cứ tới bàn giao."
+      },
+      {
+        "ordinal": 5,
+        "target_units": 986,
+        "goal": "Chuẩn bị sửa trước hạn",
+        "events": [
+          "Bến yêu cầu mở chuyến. Mai khóa cầu dẫn, chịu trách nhiệm hoãn chuyến để giữ thời gian."
+        ],
+        "characters": [
+          "mai",
+          "tu"
+        ],
+        "required_facts": [],
+        "thread_updates": [],
+        "transition": "Ông Tư đứng trước sổ đã mở."
+      },
+      {
+        "ordinal": 6,
+        "target_units": 985,
+        "goal": "Hoàn tất lựa chọn và trả giá",
+        "events": [
+          "Ông Tư ký tên thật trước hồi ba sau khi đối chiếu hai chứng cứ. Người bị giữ trở về."
+        ],
+        "characters": [
+          "mai",
+          "tu"
+        ],
+        "required_facts": [
+          "Trạm giữ cả sổ giấy lẫn bản ghi máy chấm ca."
+        ],
+        "thread_updates": [
+          "Ai đã sửa tên người trực và vì sao loa gọi Mai?"
+        ],
+        "transition": "Sổ đúng phải được đọc lại trước người đợi phà."
+      },
+      {
+        "ordinal": 7,
+        "target_units": 985,
+        "goal": "Khép sổ và công bố quy trình mới",
+        "events": [
+          "Mai công bố biên bản sửa. Ông Tư bàn giao chìa khóa trước khi tạm nghỉ ca."
+        ],
+        "characters": [
+          "mai",
+          "tu"
+        ],
+        "required_facts": [],
+        "thread_updates": [],
+        "transition": "Mai nghe chuông bình thường trong ca sáng."
+      }
+    ],
+    "ending_payoffs": [
+      "Tên người trực được phục hồi bằng chữ ký và hai nguồn chứng cứ.",
+      "Người mất trở lại. Bến công bố biên bản và đổi quy trình bàn giao."
+    ]
+  },
+  "P05": {
+    "hooks": [
+      {
+        "text": "Sau hồi chuông thứ nhất, Mai nghe loa gọi tên mình từ ca trực mười chín năm trước.",
+        "question": "Ai đã đưa tên Mai vào một ca trước khi cô làm việc ở bến?",
+        "outline_reference": 1
+      },
+      {
+        "text": "Mai nhìn giờ trực vừa bị chốt trên sổ. Loa phát lại cùng giờ, nhưng đọc tên khác.",
+        "question": "Tên nào sẽ bị khóa ở hồi hai?",
+        "outline_reference": 1
+      },
+      {
+        "text": "Trước ca sáng, Mai phải mở một tủ sổ mà chỉ người trực cũ có chìa khóa.",
+        "question": "Vì sao người giữ chìa khóa né tiếng chuông?",
+        "outline_reference": 1
+      }
+    ]
+  }
+}

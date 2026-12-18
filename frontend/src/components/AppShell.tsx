@@ -39,6 +39,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "Sản xuất",
     items: [
       { id: "dashboard", label: "Tổng quan", icon: LayoutDashboard },
+      { id: "local-studio", label: "Xưởng Local", icon: Cpu },
       { id: "studio", label: "Sản xuất mới", icon: Sparkles },
       { id: "queue", label: "Hàng đợi sản xuất", icon: ListChecks },
       { id: "stories", label: "Kho truyện", icon: BookOpen },

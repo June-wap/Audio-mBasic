@@ -346,6 +346,7 @@ export type NavPageId =
   | "scheduler"
   | "genres"
   | "prompts"
+  | "local-studio"
   | "account-local"
   | "providers"
   | "voices"

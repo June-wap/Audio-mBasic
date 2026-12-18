@@ -2,7 +2,6 @@ import asyncio
 from contextlib import asynccontextmanager
 import io
 import json
-import re
 import secrets
 import shutil
 import sqlite3
@@ -18,7 +17,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from . import queue, local_api
+from . import queue, local_api, script_api
 from .ai.api import router
 from .audio.api import router as audio_router
 from .audio import service as audio_service
@@ -32,10 +31,7 @@ from .ai.contracts import Fault
 from .tts.contracts import TTSFault
 from .db import DATA, DATABASE, ROOT, transaction
 from .mock import Batch
-
-_LOG_SECRET_RE = re.compile(
-    r"(sk-[A-Za-z0-9_\-]{12,}|AIza[0-9A-Za-z_\-]{16,}|ghp_[A-Za-z0-9]{16,}|Bearer\s+[A-Za-z0-9._\-]{12,})"
-)
+from .backup import copy_database, clean_message
 
 
 def _dispatch_scheduled_batch(spec: ScheduleSpec, idempotency_key: str) -> str:
@@ -130,6 +126,7 @@ app.include_router(story_router, prefix=prefix)
 app.include_router(audio_router, prefix=prefix)
 app.include_router(automation_router, prefix=prefix)
 app.include_router(local_api.router, prefix=prefix)
+app.include_router(script_api.router, prefix=prefix)
 
 
 @app.exception_handler(Fault)
@@ -261,7 +258,7 @@ for action in queue.ACTIONS:
 def history(job, after, limit=100):
     with transaction() as q:
         return [
-            dict(r)
+            dict(r, message=clean_message(r["message"]))
             for r in q(
                 """SELECT * FROM events WHERE job_id=? AND id>?
                                        ORDER BY id LIMIT ?""",
@@ -335,7 +332,7 @@ def system_diagnostics():
                 rev = q("SELECT version_num FROM alembic_version LIMIT 1").first()
                 schema_revision = str(rev["version_num"]) if rev else "unknown"
             except Exception:
-                schema_revision = "006"
+                db_ok = False
     except Exception:
         db_ok = False
     try:
@@ -401,7 +398,7 @@ def create_system_backup():
     src = sqlite3.connect(str(db_file), timeout=10.0)
     dst = sqlite3.connect(str(target))
     try:
-        src.backup(dst)
+        copy_database(src, dst)
     finally:
         dst.close()
         src.close()
@@ -416,7 +413,7 @@ def create_system_backup():
             csrc = sqlite3.connect(str(cpath), timeout=10.0)
             cdst = sqlite3.connect(str(ctarget))
             try:
-                csrc.backup(cdst)
+                copy_database(csrc, cdst)
             finally:
                 cdst.close()
                 csrc.close()
@@ -460,7 +457,7 @@ def system_logs(limit: int = 100):
         ]
     for row in rows:
         if row.get("message"):
-            row["message"] = _LOG_SECRET_RE.sub("[REDACTED]", str(row["message"]))
+            row["message"] = clean_message(str(row["message"]))
     return {"logs": rows, "sanitized": True}
 
 

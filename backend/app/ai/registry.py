@@ -169,13 +169,14 @@ class Registry:
                         "Chọn hai model LIVE khác nhau và cho phép dự phòng.",
                     )
             q(
-                """INSERT INTO routes VALUES(?,?,?,?) ON CONFLICT(task) DO UPDATE SET
+                """INSERT INTO routes(task,primary_model,fallback_model,options_json,execution_mode) VALUES(?,?,?,?,?) ON CONFLICT(task) DO UPDATE SET
                  primary_model=excluded.primary_model,fallback_model=excluded.fallback_model,
-                 options_json=excluded.options_json""",
+                 options_json=excluded.options_json,execution_mode=excluded.execution_mode""",
                 r.task,
                 r.primary_model,
                 r.fallback_model,
                 json.dumps({"allow_fallback": r.allow_fallback}),
+                "MOCK" if primary["provider"] == "mock" else "API",
             )
 
     def snapshot(self):

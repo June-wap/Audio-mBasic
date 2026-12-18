@@ -103,6 +103,8 @@ def control(job, action):
         current = q("SELECT status,stage FROM jobs WHERE id=?", job).first()
         if not current:
             raise KeyError(job)
+        if q("SELECT 1 FROM jobs WHERE id=? AND json_extract(config_snapshot, '$.studio') IS NOT NULL", job).first():
+            raise Conflict("Dùng Xưởng Local để điều khiển kịch bản này.")
         if current["status"] not in allowed:
             raise Conflict("Trạng thái đã thay đổi hoặc thao tác không hợp lệ.")
         q(

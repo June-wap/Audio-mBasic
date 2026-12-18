@@ -712,7 +712,7 @@ export function AccountLocalPage({
       setStages(updated.stages);
       onZeroApiCostChange(Boolean(updated.zero_api_cost_mode));
       setAllowPaidFallback(Boolean(updated.allow_paid_fallback) && !updated.zero_api_cost_mode);
-      setNotice("Đã lưu cấu hình định tuyến công đoạn. Các job V1.1 vẫn dùng cấu hình riêng.");
+      setNotice("Đã lưu cấu hình. Chọn Hồ sơ đã lưu tại Xưởng Local cho tác vụ mới.");
       onNotify("success", "Đã lưu định tuyến AI V1.2.");
     } catch (err) {
       const msg = String(err);
@@ -793,7 +793,7 @@ export function AccountLocalPage({
               </span>
             </div>
             <p className="text-xs text-[var(--text-muted)] mt-1 mb-0">
-              Bản offline chỉ lưu cấu hình V1.2, chưa dùng tài khoản để suy luận LIVE. Chỉ cho phép <strong>LOCAL_MODE</strong>, <strong>ACCOUNT_MODE</strong> (trong hạn mức gói ChatGPT, không mua thêm credit) và <strong>MOCK_MODE</strong>. Khi hết quota hoặc lỗi kết nối, hệ thống dừng lịch sự và tuyệt đối không tự chuyển sang API trả phí.
+              Xưởng Local dùng cấu hình đã lưu khi cả 14 bước đều chọn LOCAL. Suy luận bằng tài khoản đang khóa. Chỉ cho phép <strong>LOCAL_MODE</strong>, <strong>ACCOUNT_MODE</strong> (trong hạn mức gói ChatGPT, không mua thêm credit) và <strong>MOCK_MODE</strong>. Khi hết quota hoặc lỗi kết nối, hệ thống dừng lịch sự và tuyệt đối không tự chuyển sang API trả phí.
             </p>
           </div>
         </div>

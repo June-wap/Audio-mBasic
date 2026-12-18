@@ -127,6 +127,8 @@ def review(sid: str, data: ReviewRequest):
 def approve(sid: str, data: Approval):
     with transaction() as q:
         story = quality.current(q, sid, data.script_version, allow_live=True)
+        if story["mode"] == "LOCAL":
+            raise Fault("approval_gate", "Duyệt bản đọc tại Xưởng Local.", 409)
         initial = (
             story["simulation"]
             and data.script_version == 1

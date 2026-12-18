@@ -1,3 +1,19 @@
+## 18/12/2026 · Kết quả kiểm thử Xưởng Local
+
+CHECK_LOCAL.bat đã build 1.688 module và chạy 497/497 ca đạt trong 980,89 giây, gồm 10 ca Playwright. Hai ca mới cho công cụ thử giọng chạy riêng đạt 2/2. Tổng cộng 499 ca khác nhau, Ruff và git diff --check đạt. Không chạy Git CI. Đã thử cài ZIP Windows vào thư mục riêng. Chưa có giọng Piper, Whisper hoặc model viết đã xác minh, chưa nghiệm thu sản lượng. [Báo cáo chi tiết](STUDIO_ACCEPTANCE_2026-12-18.md).
+
+## 18/12/2026 · Khôi phục dữ liệu và bộ cài Windows
+
+Đã thử giải nén, SETUP_KIT, mở giao diện, kiểm tra API 200, hàng đợi trống, schema 009 và dừng dịch vụ trên bản riêng. Bổ sung sao lưu trước nâng cấp và lệnh restore-copy có kiểm tra checksum, không ghi đè dữ liệu đang dùng. Ca thử nâng cấp 006 → 009, khôi phục và chặn bản sao hỏng đã đạt. 31/31 ca kiểm tra lại sau lỗi sao lưu đã đạt. 2/2 ca CHECK_VOICE với MOCK đạt. Kiểm tra tại máy chưa thấy model đủ điều kiện, Piper và Whisper. Xem [hướng dẫn](LOCAL_STUDIO.md).
+
+## 18/12/2026 · Xưởng Local · kiểm tra tích hợp
+
+Đã chạy lại build 1.688 module và đạt 9/9 ca Studio cùng giao diện trên Edge. Bao gồm kế hoạch nhập P01–P05, lịch chạy, kiểm tra model phụ, duyệt thủ công và một luồng MOCK thay hai model, dùng bộ ghép audio thật. Lần chạy đầu định vị sai ô chọn trong Playwright, đã chuyển sang vai trò combobox và kiểm tra ở 390 px. Chưa đủ tài nguyên chạy giọng thật. Đang kiểm tra hồi quy, chưa xác nhận sản lượng.
+
+## 18/12/2026 · Xưởng Local · tích hợp bộ viết truyện
+
+Đã ghép chọn lọc mô-đun truyện và kiểm duyệt có sẵn từ 786824b, mở rộng schema đến 009, giữ phê duyệt thủ công và chặn chuyển sang dịch vụ trả phí. 192 bài về kiểm duyệt, hàng đợi, checkpoint và GPU đạt, 80 bài kiểm tra tương thích đạt. Đang tích hợp UI và kiểm tra audio. Chưa nghiệm thu truyện thật.
+
 ## 18/12/2026 · Hoàn tất hồi quy offline V1.2
 
 Bản mã 93a3ae5 đạt 320/320 pytest với -W error trong 1.350,47 giây theo pytest, gồm 9/9 Playwright, 0 lỗi, 0 bỏ qua, 0 cảnh báo. Build TypeScript và Vite 7.3.8 đạt, 1.687 module. Ruff 0.13.2 và git diff --check đạt.
